@@ -216,3 +216,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Equinox trained models
+*.eqx
+
+# Results
+*.png
+
+# Data
+*.h5
+
+# Mac
+.DS_Store
