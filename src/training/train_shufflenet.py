@@ -1,4 +1,6 @@
+import sys
 import os
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 #os.environ['MKL_THREADING_LAYER'] = 'GNU'
 os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 
@@ -15,11 +17,11 @@ from jaxtyping import Array, Float, Int, PyTree, PRNGKeyArray
 from tqdm import tqdm
 import matplotlib.pyplot as plt
 
-from models_shufflenet import ShuffleNetV2, loss
+from models.shufflenet import ShuffleNetV2, loss
 
 
 
-from datasets import InMemoryLaguerreDataset, numpy_collate
+from data.datasets import InMemoryLaguerreDataset, numpy_collate
 
 
 @jax.jit

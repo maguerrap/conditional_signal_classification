@@ -13,17 +13,17 @@ from jaxtyping import Array, Float, Int, PRNGKeyArray
 import matplotlib.pyplot as plt
 
 # Import model architectures and dataset
-from models_cnn import CNN
-from models_film import FiLM_CNN, FiLM_ShuffleNet
-from models_shufflenet import ShuffleNetV2
+from models.cnn import CNN
+from models.film_cnn import FiLM_CNN, FiLM_ShuffleNet
+from models.shufflenet import ShuffleNetV2
 
 # Import evaluation steps
-from models_cnn import evaluate_step as evaluate_step_std
-from models_film import evaluate_step as evaluate_step_film
+from models.cnn import evaluate_step as evaluate_step_std
+from models.film_cnn import evaluate_step as evaluate_step_film
 
 
 
-from datasets import UnifiedInMemoryLaguerreDataset, numpy_collate
+from data.datasets import UnifiedInMemoryLaguerreDataset, numpy_collate
 
 # ==========================================
 # Testing loops

@@ -3,7 +3,7 @@ import jax.numpy as jnp
 import equinox as eqx
 from jaxtyping import Array, Float, Int, PRNGKeyArray
 from typing import Callable
-from models_shufflenet import ShuffleNetV2Block, channel_shuffle
+from models.shufflenet import ShuffleNetV2Block, channel_shuffle
 
 class FiLMConditioningNetwork(eqx.Module):
     """Processes the known turbulent beam to extract a turbulence embedding."""

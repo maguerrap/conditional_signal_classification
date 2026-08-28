@@ -1,4 +1,6 @@
+import sys
 import os
+sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 #os.environ['MKL_THREADING_LAYER'] = 'GNU'
 os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 
@@ -13,9 +15,9 @@ import optax
 from jaxtyping import Array, Float, Int, PRNGKeyArray
 from tqdm import tqdm
 
-from models_film import FiLM_ShuffleNet, loss
+from models.film_cnn import FiLM_ShuffleNet, loss
 
-from datasets import InMemoryLaguerreFiLMDataset, numpy_collate
+from data.datasets import InMemoryLaguerreFiLMDataset, numpy_collate
 
 @jax.jit
 def add_measurement_noise(x: Array, key: PRNGKeyArray, noise_std: float = 0.05) -> Array:
