@@ -71,7 +71,7 @@ All models are implemented in **[Equinox](https://github.com/patrick-kidger/equi
 ### FiLM-Conditioned Architectures
 - **FiLM CNN & FiLM ShuffleNet**: Incorporate a secondary *Conditioning Network* that extracts a latent turbulence representation vector $\mathbf{z}_{\text{cond}}$ from $K$ auxiliary reference beam samples transmitted through the same turbulent channel realization.
 - **Feature Modulation**: FiLM generator heads produce channel-wise scale ($\gamma$) and shift ($\beta$) vectors to dynamically modulate intermediate activations:
-  $$\text{FiLM}(\mathbf{x}) = (1 + \gamma(\mathbf{z}_{\text{cond}})) \odot \mathbf{x} + \beta(\mathbf{z}_{\text{cond}})$$
+  $$\text{FiLM}(\mathbf{x}) = (1 + \gamma(\mathbf{z}\_{\text{cond}})) \odot \mathbf{x} + \beta(\mathbf{z}_{\text{cond}})$$
 
 ---
 
