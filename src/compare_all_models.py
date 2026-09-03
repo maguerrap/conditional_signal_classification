@@ -1,6 +1,18 @@
 import os
+import sys
 #os.environ['MKL_THREADING_LAYER'] = 'GNU'
 os.environ["CUDA_VISIBLE_DEVICES"] = "1"
+
+# Ensure src is in sys.path
+SRC_DIR = os.path.dirname(os.path.abspath(__file__))
+if SRC_DIR not in sys.path:
+    sys.path.append(SRC_DIR)
+
+PROJECT_ROOT = os.path.abspath(os.path.join(SRC_DIR, ".."))
+DATA_DIR = os.path.join(PROJECT_ROOT, "data", "100x100")
+MODELS_DIR = os.path.join(PROJECT_ROOT, "models")
+RESULTS_DIR = os.path.join(PROJECT_ROOT, "results")
+os.makedirs(RESULTS_DIR, exist_ok=True)
 
 import numpy as np
 import torch
@@ -20,8 +32,6 @@ from models.shufflenet import ShuffleNetV2
 # Import evaluation steps
 from models.cnn import evaluate_step as evaluate_step_std
 from models.film_cnn import evaluate_step as evaluate_step_film
-
-
 
 from data.datasets import UnifiedInMemoryLaguerreDataset, numpy_collate
 
@@ -134,33 +144,33 @@ def testing_function_film(ModelClass, model_path: str, test_datasets_info: list,
 if __name__ == "__main__":
     BATCH_SIZE = 50
     test_datasets_info = [
-        ('Easy', 'new_data_coarse/100x100/laguerre_gaussian_data_test_easy.h5', 4.4e-10),
-        ('E-M 1', 'new_data_coarse/100x100/laguerre_gaussian_data_test_e-m_1.h5', 6e-10),
-        ('E-M 2', 'new_data_coarse/100x100/laguerre_gaussian_data_test_e-m_2.h5', 8e-10),
-        ('E-M 3', 'new_data_coarse/100x100/laguerre_gaussian_data_test_e-m_3.h5', 1e-9),
-        ('E-M 4', 'new_data_coarse/100x100/laguerre_gaussian_data_test_e-m_4.h5', 3e-9),
-        ('Medium', 'new_data_coarse/100x100/laguerre_gaussian_data_test_medium.h5', 4.4e-9),
-        ('M-H 1', 'new_data_coarse/100x100/laguerre_gaussian_data_test_m-h_1.h5', 6e-9),
-        ('M-H 2', 'new_data_coarse/100x100/laguerre_gaussian_data_test_m-h_2.h5', 8e-9),
-        ('M-H 3', 'new_data_coarse/100x100/laguerre_gaussian_data_test_m-h_3.h5', 1e-8),
-        ('M-H 4', 'new_data_coarse/100x100/laguerre_gaussian_data_test_m-h_4.h5', 3e-8),
-        ('Hard', 'new_data_coarse/100x100/laguerre_gaussian_data_test_hard.h5', 4.4e-8),
-        ('V-Hard 1', 'new_data_coarse/100x100/laguerre_gaussian_data_test_v-hard.h5', 6e-8),
-        ('V-Hard 2', 'new_data_coarse/100x100/laguerre_gaussian_data_test_v-hard_1.h5', 8e-8)
+        ('Easy', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_easy.h5'), 4.4e-10),
+        ('E-M 1', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_e-m_1.h5'), 6e-10),
+        ('E-M 2', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_e-m_2.h5'), 8e-10),
+        ('E-M 3', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_e-m_3.h5'), 1e-9),
+        ('E-M 4', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_e-m_4.h5'), 3e-9),
+        ('Medium', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_medium.h5'), 4.4e-9),
+        ('M-H 1', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_m-h_1.h5'), 6e-9),
+        ('M-H 2', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_m-h_2.h5'), 8e-9),
+        ('M-H 3', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_m-h_3.h5'), 1e-8),
+        ('M-H 4', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_m-h_4.h5'), 3e-8),
+        ('Hard', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_hard.h5'), 4.4e-8),
+        ('V-Hard 1', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_v-hard.h5'), 6e-8),
+        ('V-Hard 2', os.path.join(DATA_DIR, 'laguerre_gaussian_data_test_v-hard_1.h5'), 8e-8)
     ]
 
     models_to_test = [
-        {"name": "CNN", "class": CNN, "path": "trained_small_cnn_model_all_levels_100x100.eqx", "is_film": False},
-        {"name": "FiLM CNN (1 sample)", "class": FiLM_CNN, "path": "trained_small_film_cnn_model_all_levels_100x100.eqx", "is_film": True, "num_cond_samples": 1},
-        {"name": "FiLM CNN (2 samples)", "class": FiLM_CNN, "path": "trained_small_film_cnn_model_2_all_levels_100x100.eqx", "is_film": True, "num_cond_samples": 2},
-        #{"name": "FiLM CNN (3 samples)", "class": FiLM_CNN, "path": "trained_film_cnn_model_3_all_levels_250x250.eqx", "is_film": True, "num_cond_samples": 3},
-        #{"name": "FiLM CNN (4 samples)", "class": FiLM_CNN, "path": "trained_film_cnn_model_4_all_levels_250x250.eqx", "is_film": True, "num_cond_samples": 4},
+        {"name": "CNN", "class": CNN, "path": os.path.join(MODELS_DIR, "trained_small_cnn_model_all_levels_100x100.eqx"), "is_film": False},
+        {"name": "FiLM CNN (1 sample)", "class": FiLM_CNN, "path": os.path.join(MODELS_DIR, "trained_small_film_cnn_model_all_levels_100x100.eqx"), "is_film": True, "num_cond_samples": 1},
+        {"name": "FiLM CNN (2 samples)", "class": FiLM_CNN, "path": os.path.join(MODELS_DIR, "trained_small_film_cnn_model_2_all_levels_100x100.eqx"), "is_film": True, "num_cond_samples": 2},
+        #{"name": "FiLM CNN (3 samples)", "class": FiLM_CNN, "path": os.path.join(MODELS_DIR, "trained_film_cnn_model_3_all_levels_250x250.eqx"), "is_film": True, "num_cond_samples": 3},
+        #{"name": "FiLM CNN (4 samples)", "class": FiLM_CNN, "path": os.path.join(MODELS_DIR, "trained_film_cnn_model_4_all_levels_250x250.eqx"), "is_film": True, "num_cond_samples": 4},
         
-        #{"name": "ShuffleNet", "class": ShuffleNetV2, "path": "trained_shufflenet_model_all_levels.eqx", "is_film": False},
-        #{"name": "FiLM ShuffleNet (1 sample)", "class": FiLM_ShuffleNet, "path": "trained_film_shufflenet_model_all_levels.eqx", "is_film": True, "num_cond_samples": 1},
-        #{"name": "FiLM ShuffleNet (2 samples)", "class": FiLM_ShuffleNet, "path": "trained_film_shufflenet_model_2_all_levels.eqx", "is_film": True, "num_cond_samples": 2},
-        #{"name": "FiLM ShuffleNet (3 samples)", "class": FiLM_ShuffleNet, "path": "trained_film_shufflenet_model_3_all_levels_250x250.eqx", "is_film": True, "num_cond_samples": 3},
-        #{"name": "FiLM ShuffleNet (4 samples)", "class": FiLM_ShuffleNet, "path": "trained_film_shufflenet_model_4_all_levels_250x250.eqx", "is_film": True, "num_cond_samples": 4},
+        #{"name": "ShuffleNet", "class": ShuffleNetV2, "path": os.path.join(MODELS_DIR, "trained_shufflenet_model_all_levels.eqx"), "is_film": False},
+        #{"name": "FiLM ShuffleNet (1 sample)", "class": FiLM_ShuffleNet, "path": os.path.join(MODELS_DIR, "trained_film_shufflenet_model_all_levels.eqx"), "is_film": True, "num_cond_samples": 1},
+        #{"name": "FiLM ShuffleNet (2 samples)", "class": FiLM_ShuffleNet, "path": os.path.join(MODELS_DIR, "trained_film_shufflenet_model_2_all_levels.eqx"), "is_film": True, "num_cond_samples": 2},
+        #{"name": "FiLM ShuffleNet (3 samples)", "class": FiLM_ShuffleNet, "path": os.path.join(MODELS_DIR, "trained_film_shufflenet_model_3_all_levels_250x250.eqx"), "is_film": True, "num_cond_samples": 3},
+        #{"name": "FiLM ShuffleNet (4 samples)", "class": FiLM_ShuffleNet, "path": os.path.join(MODELS_DIR, "trained_film_shufflenet_model_4_all_levels_250x250.eqx"), "is_film": True, "num_cond_samples": 4},
     ]
 
     results = {}
@@ -203,8 +213,9 @@ if __name__ == "__main__":
         plt.legend()
         
         plt.tight_layout()
-        plt.savefig(filename)
-        print(f"Saved benchmark plot to {filename}")
+        out_path = os.path.join(RESULTS_DIR, filename)
+        plt.savefig(out_path)
+        print(f"Saved benchmark plot to {out_path}")
 
     # Plot CNN Comparison
     cnn_models = ["CNN", "FiLM CNN (1 sample)", "FiLM CNN (2 samples)"]#, "FiLM CNN (3 samples)", "FiLM CNN (4 samples)"]
