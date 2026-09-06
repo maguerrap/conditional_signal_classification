@@ -161,6 +161,9 @@ class Trainer:
       f"conditioning    {self.config.model.conditioning.mechanism}",
       f"parameters      {self.parameters:,}",
       f"resolution      {self.train_data.resolution}",
+      # Whether the run read shards or a pack, and at what geometry.  Otherwise a slow run and a
+      # fast one are indistinguishable afterwards from anything in the run directory.
+      f"input source    {self.train_data.source!r}",
       f"train samples   {self.train_data.num_samples:,}",
       f"steps/epoch     {self.train_data.steps_per_epoch:,}",
       f"total steps     {self.total_steps:,}",

@@ -29,6 +29,24 @@ import sys
 from pathlib import Path
 
 
+def describe(pack, directory) -> None:
+  """Print what a pack holds, so its geometry is never something to infer from a directory name.
+
+  Args:
+    pack: an open :class:`~csc.data.memmap.MemmapPack`.
+    directory: where it lives, for the heading.
+  """
+  header = pack.header
+  size = (Path(directory) / "data.npy").stat().st_size
+  per_sample = size / max(len(pack), 1)
+  print(f"{directory}")
+  print(
+    f"  {len(pack):,} samples at {header.resolution}x{header.resolution}, "
+    f"{header.dtype}, {header.observable}, from {len(header.shards)} shards"
+  )
+  print(f"  {size / 1e9:.2f} GB  ({per_sample / 1e3:.1f} KB/sample)")
+
+
 def main(argv: list[str] | None = None) -> int:
   parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
   parser.add_argument("--manifest", required=True)
@@ -63,14 +81,23 @@ def main(argv: list[str] | None = None) -> int:
   manifest = DatasetManifest.load(args.manifest)
 
   if args.verify:
-    stale = MemmapPack(args.out).verify(manifest.root)
+    pack = MemmapPack(args.out)
+    describe(pack, args.out)
+    stale = pack.verify(manifest.root)
     for line in stale:
       print(f"STALE {line}")
     print("pack is current" if not stale else f"{len(stale)} shards changed since packing")
     return 1 if stale else 0
 
   shards = resolve_dataset(args.dataset, manifest)
+  native = shards[0].resolution
+  target = args.resolution if args.resolution is not None else native
+  reduction = "" if target == native else f" (area average, {native // target}:1)"
   print(f"packing {len(shards)} shards of {args.dataset} -> {args.out}", flush=True)
+  print(
+    f"  {native}px shards -> {target}px pack{reduction}, {args.observable}, {args.dtype}",
+    flush=True,
+  )
 
   def progress(done: int, total: int) -> None:
     print(f"  {done}/{total} shards", flush=True)
@@ -84,8 +111,7 @@ def main(argv: list[str] | None = None) -> int:
     resolution=args.resolution,
     progress=progress,
   )
-  size_gb = (Path(out) / "data.npy").stat().st_size / 1e9
-  print(f"wrote {out} ({size_gb:.2f} GB)")
+  describe(MemmapPack(out), out)
   return 0
 
 

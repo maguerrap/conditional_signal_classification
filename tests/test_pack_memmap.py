@@ -273,3 +273,36 @@ def test_a_pack_refuses_a_different_shard_selection(tmp_path: Path, v2_dataset: 
 
   with pytest.raises(ValueError, match="cache of one shard list"):
     MemmapShardSource(tuple(manifest.shards[:1]), MemmapPack(tmp_path / "pack"), root=manifest.root)
+
+
+def test_a_pack_and_array_resolution_must_agree(tmp_path: Path, v2_dataset: list[Path]) -> None:
+  """A pack fixes the geometry, so ``array_resolution`` cannot also decide it.
+
+  Unchecked, the trainer builds the model for ``array_resolution`` and the loader hands it the
+  pack's frames -- and a globally-pooled convnet accepts the wrong size without complaint.
+  """
+  from csc.configs.data import DataConfig
+  from csc.data.manifest import build_manifest
+  from csc.data.memmap import pack_dataset
+  from csc.data.pipeline import build_pipeline
+
+  manifest = build_manifest(v2_dataset[0].parent.parent)
+  native = manifest.shards[0].resolution
+  pack_dataset(manifest.shards, manifest.root, tmp_path / "pack", resolution=native // 2)
+
+  config = DataConfig(
+    dataset="unused",
+    array_resolution=native // 4,
+    memmap_dir=str(tmp_path / "pack"),
+    workers=0,
+  )
+  with pytest.raises(ValueError, match="a pack is not resized on load"):
+    build_pipeline(
+      config,
+      manifest=manifest,
+      shards=tuple(manifest.shards),
+      training=False,
+      num_epochs=1,
+      batch_size=2,
+      compute_stats_if_missing=False,
+    )

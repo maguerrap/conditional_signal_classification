@@ -224,6 +224,17 @@ def build_pipeline(
   # intensity, and resizing again would coarsen a second time.
   prepacked = getattr(source, "observable", None) is not None
 
+  # A pack fixes the geometry, so ``array_resolution`` cannot also decide it.  Left unchecked the
+  # model would be built for one size and fed another, which a globally-pooled convnet accepts
+  # without complaint.
+  if prepacked and config.array_resolution not in (None, source.resolution):
+    raise ValueError(
+      f"data.array_resolution={config.array_resolution} but the pack at {config.memmap_dir} "
+      f"holds {source.resolution}px frames, and a pack is not resized on load. Pack at "
+      f"{config.array_resolution}px (scripts/pack_memmap.py --resolution "
+      f"{config.array_resolution}), or set array_resolution to {source.resolution}."
+    )
+
   # --- observable, with references attached first so they get the same treatment -------------
   if wants_conditioning:
     sampler = SampleConditioning(
