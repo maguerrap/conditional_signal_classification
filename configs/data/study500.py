@@ -9,12 +9,25 @@ which writes 39 shards -- one per ``(split, Cn2)`` -- at 117 GB and 58,500 field
 beams: the conditioning this study uses draws its references from other samples at the same Cn2,
 and those are already in the shard.
 
-**Two settings here exist because of the size.**  ``use_memmap`` makes concurrent jobs on one host
-share a single resident copy of the packed observable instead of each paging its own; ``workers=4``
-rather than eight because each sample is 25x the pixels of the 100px family, so fewer workers each
-doing more keeps the page cache from thrashing.  Pack the memmap once, after generating::
+**Read this before training on it.**  A 500x500 complex frame is 2 MB, and deriving the intensity
+and area-averaging it to the network's resolution costs about 0.8 ms per sample -- so a run that
+coarsens on the fly is loader-bound long before the GPU is busy.  Pack the observable once, at the
+resolution the model will actually see, and point ``memmap_dir`` at it::
 
-    python scripts/pack_memmap.py --manifest data/v2/study/manifest.json
+    python scripts/pack_memmap.py \
+        --manifest data/v2/study/manifest.json \
+        --dataset lg15/res500_bin1/train/all_cn2 \
+        --resolution 100 --out data/packs/study_train_100
+
+A packed 100px float16 frame reads in about 0.001 ms, and the pack is one file, so concurrent jobs
+share a single resident copy through the page cache instead of each paging its own.  The shards
+stay the source of truth -- full resolution, phase intact -- and a different training resolution is
+a repack rather than a regeneration.
+
+``scripts/bench_pipeline.py`` measures which of the two you are getting::
+
+    python scripts/bench_pipeline.py --config configs/experiments/study_cnn.py \
+        --manifest data/v2/study/manifest.json --variants
 """
 
 from csc.cn2 import CN2_GRID
@@ -60,7 +73,10 @@ def get_config() -> DataConfig:
     # One random class per realization decorrelates symbols from channels and gives far more
     # unique epochs than enumerating all fifteen every time.
     sampling="uniform_class",
-    workers=4,
+    workers=8,
     prefetch=4,
-    use_memmap=True,
+    # Set to a pack directory -- on the command line with
+    # ``--cfg.data.memmap_dir=data/packs/study_train_100``, or in a derived config -- to read the
+    # packed observable instead of the shards.  ``None`` reads the shards and coarsens per sample.
+    memmap_dir=None,
   )

@@ -9,8 +9,14 @@ every job after the first starts warm.
 
 Run it once before a sweep:
 
-    python scripts/pack_memmap.py --manifest data/v2/small/manifest.json \
-        --dataset small128/train/all_cn2 --out data/packs/small128_train
+    python scripts/pack_memmap.py --manifest data/v2/study/manifest.json \
+        --dataset lg15/res500_bin1/train/all_cn2 --resolution 100 \
+        --out data/packs/study_train_100
+
+``--resolution`` is the second reason to run it.  Reading a 500px complex frame and area-averaging
+it to 100px costs about 0.8 ms per sample; reading a packed 100px float16 frame costs 0.001 ms.
+Packing does that reduction once, so a coarse run reads coarse data without regenerating anything
+and the full-resolution shards keep their phase.
 
 The pack is a cache, not a source of truth: it stores the observable rather than the complex field,
 and `--verify` re-hashes the shards so a stale pack is caught instead of silently trained on.
@@ -29,6 +35,14 @@ def main(argv: list[str] | None = None) -> int:
   parser.add_argument("--dataset", required=True, help="a registered dataset name")
   parser.add_argument("--out", required=True, help="output directory for the pack")
   parser.add_argument("--observable", default="intensity")
+  parser.add_argument(
+    "--resolution",
+    type=int,
+    default=None,
+    help="pack at this side length instead of the shards' own; must divide it. This is where a "
+    "coarse training run stops paying for the full-resolution read -- the area average happens "
+    "once here rather than per sample on every epoch",
+  )
   parser.add_argument("--dtype", default="float16")
   parser.add_argument(
     "--register", action="append", default=None, help="config file registering the dataset"
@@ -67,6 +81,7 @@ def main(argv: list[str] | None = None) -> int:
     args.out,
     observable=args.observable,
     dtype=args.dtype,
+    resolution=args.resolution,
     progress=progress,
   )
   size_gb = (Path(out) / "data.npy").stat().st_size / 1e9

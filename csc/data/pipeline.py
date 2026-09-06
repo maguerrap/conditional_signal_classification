@@ -23,6 +23,7 @@ produce the same model.
 from __future__ import annotations
 
 import dataclasses
+from pathlib import Path
 from typing import Any
 
 import grain
@@ -51,13 +52,40 @@ def build_source(
   shards: list[ShardSpec] | tuple[ShardSpec, ...],
   *,
   conditioning: ConditioningConfig | None = None,
-) -> HDF5ShardSource:
-  """One source over the selected shards, loading pilots only when a scope needs them."""
+  memmap_dir: str | Path | None = None,
+):
+  """One source over the selected shards.
+
+  Args:
+    manifest: the manifest the shards came from; supplies the root the paths resolve against.
+    shards: the selected shards, in flat-index order.
+    conditioning: the model's conditioning settings, which decide whether pilots are needed.
+    memmap_dir: read a packed memmap instead of the shards.  The pack holds the observable at
+      the resolution it was packed for, so the pipeline skips deriving and resizing it.
+
+  Returns:
+    A :class:`~csc.data.sources.HDF5ShardSource`, or a
+    :class:`~csc.data.sources.MemmapShardSource` when ``memmap_dir`` is given.
+
+  Raises:
+    ValueError: if a pack is requested for a scope that needs pilot beams, which a pack does
+      not store.
+  """
   needs_pilots = bool(
     conditioning
     and conditioning.needs_reference_images
     and conditioning.scope == "same_realization"
   )
+  if memmap_dir is not None:
+    if needs_pilots:
+      raise ValueError(
+        "scope='same_realization' needs pilot beams, which a memmap pack does not store. "
+        "Read the shards instead (leave data.memmap_dir unset), or use scope='same_cn2'."
+      )
+    from csc.data.memmap import MemmapPack
+    from csc.data.sources import MemmapShardSource
+
+    return MemmapShardSource(tuple(shards), MemmapPack(memmap_dir), root=manifest.root)
   return HDF5ShardSource.from_manifest(manifest, shards, load_pilots=needs_pilots)
 
 
@@ -71,7 +99,7 @@ class PipelineSpec:
   """
 
   dataset: grain.IterDataset
-  source: HDF5ShardSource
+  source: Any
   num_samples: int
   steps_per_epoch: int
   resolution: int
@@ -95,7 +123,7 @@ def _mix(
   shards: tuple[ShardSpec, ...],
   config: DataConfig,
   conditioning: ConditioningConfig | None,
-) -> tuple[grain.MapDataset, HDF5ShardSource]:
+) -> tuple[grain.MapDataset, Any]:
   """Build the mixed dataset and the source that backs it.
 
   ``concat`` puts every shard behind one source with a flat index, so each sample is seen exactly
@@ -103,7 +131,7 @@ def _mix(
   per shard and lets grain sample between them -- which is how a study over-samples the strong
   turbulence regimes where the models actually differ.
   """
-  source = build_source(manifest, shards, conditioning=conditioning)
+  source = build_source(manifest, shards, conditioning=conditioning, memmap_dir=config.memmap_dir)
 
   if config.mixture.kind == "concat":
     return grain.MapDataset.source(source), source
@@ -192,20 +220,27 @@ def build_pipeline(
   if repeats != 1:
     dataset = dataset.repeat(repeats)
 
+  # A pack stores the observable, already coarsened.  Deriving it again would square an
+  # intensity, and resizing again would coarsen a second time.
+  prepacked = getattr(source, "observable", None) is not None
+
   # --- observable, with references attached first so they get the same treatment -------------
   if wants_conditioning:
     sampler = SampleConditioning(
       source=source,
       config=conditioning,  # type: ignore[arg-type]
-      observable=config.observable,
+      observable=None if prepacked else config.observable,
       training=training,
     )
     dataset = dataset.random_map(attach_conditioning(sampler), seed=seed + 1)
   else:
-    dataset = dataset.map(ToObservable(config.observable))
+    # ``None`` still builds the Example -- it only skips deriving an observable the packed
+    # source has already stored.
+    dataset = dataset.map(ToObservable(None if prepacked else config.observable))
 
   # --- sensor pitch, then the detector, then the fixed mapping to network units --------------
-  dataset = dataset.map(Resize(resolution if resolution != source.resolution else None))
+  if not prepacked:
+    dataset = dataset.map(Resize(resolution if resolution != source.resolution else None))
   if training and not config.augment.is_identity:
     dataset = dataset.random_map(Augment(config.augment), seed=seed + 2)
   dataset = dataset.map(

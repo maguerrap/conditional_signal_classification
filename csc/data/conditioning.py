@@ -57,7 +57,9 @@ class SampleConditioning:
 
   source: HDF5ShardSource
   config: ConditioningConfig
-  observable: str = "intensity"
+  #: What to derive from a field, or ``None`` when the source already yields the observable --
+  #: which is the case for a memmap pack, where deriving it again would square an intensity.
+  observable: str | None = "intensity"
   #: ``True`` during training, where K is drawn per example; ``False`` for evaluation, where
   #: every example gets the full ``K_max`` so results are comparable.
   training: bool = True
@@ -148,7 +150,7 @@ class SampleConditioning:
     else:
       fields, realizations = self._pool_references(record, rng)
 
-    images = to_observable(fields, self.observable)
+    images = fields if self.observable is None else to_observable(fields, self.observable)
     k_max = self.config.k_max
     k = images.shape[0]
 
@@ -176,7 +178,11 @@ def attach_conditioning(sampler: SampleConditioning):
   def transform(record: SymbolRecord, rng: np.random.Generator) -> Example:
     record, cond, mask, ids = sampler(record, rng)
     return Example(
-      image=to_observable(record.field, sampler.observable),
+      image=(
+        record.field
+        if sampler.observable is None
+        else to_observable(record.field, sampler.observable)
+      ),
       label=record.label,
       log_cn2=record.log_cn2,
       shard_id=record.shard_id,

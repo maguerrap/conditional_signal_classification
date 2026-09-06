@@ -32,7 +32,7 @@ import numpy as np
 from csc.data.format import LEGACY_DATASET, PILOT_DATASET, SYMBOL_DATASET
 from csc.data.manifest import DatasetManifest, ShardSpec
 
-__all__ = ["HDF5ShardSource", "ShardIndex", "SymbolRecord"]
+__all__ = ["HDF5ShardSource", "MemmapShardSource", "ShardIndex", "SymbolRecord"]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -264,3 +264,129 @@ class HDF5ShardSource:
   ) -> HDF5ShardSource:
     """Build a source for a manifest-selected subset of shards."""
     return cls(shards, root=manifest.root, **kwargs)
+
+
+class MemmapShardSource:
+  """A grain source over a packed memmap, exposing the same surface as :class:`HDF5ShardSource`.
+
+  The pack already holds the observable, at the resolution it was packed for, so a pipeline
+  reading one skips both ``ToObservable`` and ``Resize``.  That is the whole reason it exists:
+  reading a 500px complex frame and area-averaging it to 100px costs about 0.8 ms per sample,
+  against 0.001 ms to read a packed 100px float16 frame, and the difference is paid on every
+  sample of every epoch of every job.
+
+  The row order is the flat ``(shard, realization, class)`` order :class:`ShardIndex` computes, so
+  an index means the same sample here as it does over the shards themselves.
+
+  Attributes:
+    index: the flat index over the packed shards.
+    pack: the open pack.
+    resolution: side length of a packed frame.
+    num_classes: symbols per realization.
+    observable: what the frames hold, so nothing derives it a second time.
+    load_pilots: always ``False``; a pack stores no pilot beams.
+  """
+
+  def __init__(self, shards: Sequence[ShardSpec], pack, *, root: str | Path = ".") -> None:
+    """Bind a pack to the shards it was built from.
+
+    Args:
+      shards: the shards the pack covers, in packing order.
+      pack: an open :class:`csc.data.memmap.MemmapPack`.
+      root: directory the shard paths are relative to, kept for parity with the HDF5 source.
+
+    Raises:
+      ValueError: if the pack does not cover exactly these shards, in this order.  A pack is a
+        cache keyed on its shard list; reading it against a different selection would silently
+        return the wrong samples.
+    """
+    self.index = ShardIndex(shards)
+    self.root = str(root)
+    self.pack = pack
+    self.load_pilots = False
+    self.resolution = int(pack.header.resolution)
+    self.num_classes = int(pack.header.num_classes)
+    self.observable = str(pack.header.observable)
+
+    packed = [entry["path"] for entry in pack.header.shards]
+    wanted = [str(s.path) for s in shards]
+    if packed != wanted:
+      raise ValueError(
+        f"the pack covers {len(packed)} shards and this dataset selects {len(wanted)}, or they "
+        "are in a different order; a pack is a cache of one shard list. Repack for this "
+        "dataset, or point at the pack that matches it."
+      )
+    if len(pack) != len(self.index):
+      raise ValueError(
+        f"pack holds {len(pack)} rows but the shards describe {len(self.index)} samples"
+      )
+
+  def __len__(self) -> int:
+    """Number of samples.
+
+    Returns:
+      The flat sample count.
+    """
+    return len(self.index)
+
+  def __repr__(self) -> str:
+    """Stable description, used by grain as part of a checkpoint's identity.
+
+    Returns:
+      A string naming the shard count, sample count and geometry.
+    """
+    return (
+      f"MemmapShardSource(shards={len(self.index.shards)}, samples={len(self)}, "
+      f"resolution={self.resolution}, observable={self.observable})"
+    )
+
+  def __getitem__(self, index: int) -> SymbolRecord:
+    """One sample.
+
+    Args:
+      index: flat sample index.
+
+    Returns:
+      The record, whose ``field`` is the stored observable rather than a complex field.
+    """
+    shard_id, realization, class_index = self.index.locate(int(index))
+    spec = self.index.shards[shard_id]
+    return SymbolRecord(
+      field=self.read_field(shard_id, realization, class_index),
+      label=int(class_index),
+      log_cn2=math.log10(spec.cn2),
+      shard_id=int(shard_id),
+      realization_id=self.index.global_realization(shard_id, realization),
+      class_index=int(class_index),
+      seed=-1,
+      pilots=None,
+    )
+
+  def read_field(self, shard_id: int, realization: int, class_index: int) -> np.ndarray:
+    """One frame, without building a record.
+
+    Args:
+      shard_id: which shard.
+      realization: realization within the shard.
+      class_index: symbol within the realization.
+
+    Returns:
+      ``(H, W, 1)`` float32 -- the packed observable, widened from its storage dtype.
+    """
+    row = self.pack.row_of(shard_id, realization, class_index)
+    return np.asarray(self.pack[row], dtype=np.float32)
+
+  def shard_of(self, index: int) -> ShardSpec:
+    """The shard a flat index falls in.
+
+    Args:
+      index: flat sample index.
+
+    Returns:
+      Its shard.
+    """
+    return self.index.shards[self.index.locate(int(index))[0]]
+
+  def close(self) -> None:
+    """Release the mapping.  Present for parity with the HDF5 source."""
+    self.pack = None

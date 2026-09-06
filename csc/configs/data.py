@@ -238,7 +238,14 @@ class DataConfig:
   device_prefetch: int = 2
   #: Read from a packed memmap instead of HDF5.  Essential when many jobs share one host: the
   #: dataset is then resident once in the page cache rather than once per process.
-  use_memmap: bool = False
+  #: Read a packed memmap instead of the shards.  The pack holds the observable at the
+  #: resolution it was packed for, so the pipeline neither derives nor resizes it -- which is the
+  #: difference between a loader that keeps a GPU busy and one that does not.  A pack covers one
+  #: dataset, so training and validation need their own; ``None`` reads the shards.
+  memmap_dir: str | None = None
+  #: The pack for ``val_dataset``.  Separate because a pack is a cache of one shard list, and the
+  #: validation shards are a different list.
+  val_memmap_dir: str | None = None
 
   def __post_init__(self) -> None:
     if not self.dataset:
@@ -270,11 +277,21 @@ class DataConfig:
     evaluations of the same checkpoint agree exactly.  Everything that defines the *mapping*
     from field to network input (observable, normalisation, resolution) is preserved, because
     changing it between training and evaluation would silently measure a different model.
+
+    Args:
+      dataset: the dataset to score.
+
+    Returns:
+      A config for that dataset, reading its own pack when it has one and the shards otherwise.
+      A pack is a cache of one shard list, so the training pack cannot serve another dataset --
+      and reading the shards is always correct, only slower.
     """
     return dataclasses.replace(
       self,
       dataset=dataset,
       val_dataset=None,
+      memmap_dir=self.val_memmap_dir if dataset == self.val_dataset else None,
+      val_memmap_dir=None,
       augment=AugmentConfig.none(),
       sampling="all_classes",
       shuffle=False,

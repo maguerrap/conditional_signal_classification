@@ -22,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from csc.data.transforms import to_observable
+from csc.data.transforms import resize_area, to_observable
 
 __all__ = ["MemmapPack", "PackHeader", "pack_dataset"]
 
@@ -38,6 +38,9 @@ class PackHeader:
   observable: str
   dtype: str
   shape: tuple[int, ...]
+  #: Side length of a packed frame.  A pack may be coarser than its shards: the reduction is the
+  #: one the pipeline would apply, done once here instead of per sample on every epoch.
+  resolution: int
   #: One entry per source shard: path, sample count, and the content hash it had when packed.
   shards: tuple[dict, ...]
   #: ``(shard_index, realization, class_index)`` for every row, so a row is traceable.
@@ -49,6 +52,7 @@ class PackHeader:
       "observable": self.observable,
       "dtype": self.dtype,
       "shape": list(self.shape),
+      "resolution": self.resolution,
       "shards": list(self.shards),
       "num_classes": self.num_classes,
     }
@@ -60,6 +64,7 @@ class PackHeader:
       observable=payload["observable"],
       dtype=payload["dtype"],
       shape=tuple(payload["shape"]),
+      resolution=int(payload["resolution"]),
       shards=tuple(payload["shards"]),
       num_classes=int(payload["num_classes"]),
     )
@@ -72,6 +77,7 @@ def pack_dataset(
   *,
   observable: str = "intensity",
   dtype: str = "float16",
+  resolution: int | None = None,
   progress=None,
 ) -> Path:
   """Write ``shards`` into one memmap plus a JSON header, returning the directory.
@@ -79,6 +85,23 @@ def pack_dataset(
   ``float16`` by default.  The intensities span a few orders of magnitude and the network
   normalises them anyway, so eleven bits of mantissa is far more than the physics justifies --
   and halving the file halves the page cache every concurrent job shares.
+
+  Args:
+    shards: the shards to pack, in the order the flat index visits them.
+    root: directory the shard paths are relative to.
+    out_dir: destination directory for ``data.npy`` and ``header.json``.
+    observable: what to store; the pipeline then reads it directly rather than deriving it.
+    dtype: storage type for the packed frames.
+    resolution: pack at this side length instead of the shards' own.  Must divide it, because
+      the reduction is an area average.  This is where a coarse training run stops paying for
+      the full-resolution read: the box average happens once here, not per sample per epoch.
+    progress: called as ``(done, total)`` after each shard.
+
+  Returns:
+    ``out_dir``.
+
+  Raises:
+    ValueError: if the shards disagree on geometry, or ``resolution`` does not divide theirs.
   """
   out_dir = Path(out_dir)
   out_dir.mkdir(parents=True, exist_ok=True)
@@ -90,18 +113,18 @@ def pack_dataset(
 
   entries: list[dict] = []
   total_rows = 0
-  resolution = None
+  source_resolution = None
   num_classes = None
   for shard in shards:
     with h5py.File(root / shard.path, "r") as handle:
       symbols = handle["psi_symbol"]
       n_realizations, classes, height, width = symbols.shape
-    if resolution is None:
-      resolution, num_classes = height, classes
-    elif (height, classes) != (resolution, num_classes):
+    if source_resolution is None:
+      source_resolution, num_classes = height, classes
+    elif (height, classes) != (source_resolution, num_classes):
       raise ValueError(
         f"{shard.path}: {height}x{width} with {classes} classes does not match the "
-        f"{resolution}x{resolution} with {num_classes} of the shards before it; "
+        f"{source_resolution}x{source_resolution} with {num_classes} of the shards before it; "
         "a pack holds one geometry"
       )
     rows = n_realizations * classes
@@ -117,7 +140,14 @@ def pack_dataset(
     )
     total_rows += rows
 
-  shape = (total_rows, resolution, resolution, 1)
+  target = resolution if resolution is not None else source_resolution
+  if source_resolution % target:
+    raise ValueError(
+      f"cannot pack {source_resolution}px shards at {target}px: an area average needs an "
+      f"integral ratio. Use a divisor of {source_resolution}."
+    )
+
+  shape = (total_rows, target, target, 1)
   array = np.lib.format.open_memmap(
     out_dir / "data.npy", mode="w+", dtype=np.dtype(dtype), shape=shape
   )
@@ -128,6 +158,8 @@ def pack_dataset(
       symbols = handle["psi_symbol"]
       for realization in range(entry["n_realizations"]):
         block = to_observable(symbols[realization], observable)
+        if target != source_resolution:
+          block = resize_area(block, target)
         array[offset : offset + block.shape[0]] = block.astype(dtype)
         offset += block.shape[0]
     if progress is not None:
@@ -140,6 +172,7 @@ def pack_dataset(
     observable=observable,
     dtype=dtype,
     shape=shape,
+    resolution=int(target),
     shards=tuple(entries),
     num_classes=int(num_classes),
   )

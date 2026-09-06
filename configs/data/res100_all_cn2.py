@@ -1,13 +1,17 @@
 """The study dataset delivered to the network at 100x100.
 
-The *same* shards as :mod:`study500`, coarsened as they are loaded.  There is no separate 100px
-dataset and no reason for one: the grain pipeline box-averages each frame -- and each conditioning
-reference, with the identical reduction -- and that computes exactly what a 5x5 detector would
-measure.  Binning at generation instead produces the same intensities to float32 rounding while
-destroying the phase and requiring a full regeneration per resolution.
+The *same* shards as :mod:`study500`, delivered at 100x100.  There is no separate 100px dataset
+and no reason for one: box-averaging a frame as it loads computes exactly what a 5x5 detector would
+measure, to float32 rounding, while binning at generation would destroy the phase and need a full
+regeneration per resolution.
 
-``array_resolution`` is what the network receives.  It is the only knob here; the dataset's own
-resolution is a property of the shards.
+**Coarsening per sample is not free, though, and at this ratio it dominates.**  Reading a 500px
+complex frame and averaging it down costs about 0.8 ms; reading a packed 100px float16 frame costs
+0.001 ms.  Pack once and set ``memmap_dir`` -- see :mod:`study500` -- or the loader, not the GPU,
+sets the pace.
+
+``array_resolution`` is what the network receives.  The dataset's own resolution is a property of
+the shards.
 """
 
 import dataclasses
@@ -31,8 +35,6 @@ def get_config() -> DataConfig:
   return dataclasses.replace(
     study500.get_config(),
     array_resolution=RESOLUTION,
-    # A 25x smaller array per sample, so the loader is no longer the bottleneck and the memmap
-    # is no longer worth its packing step.
     workers=8,
-    use_memmap=False,
+    memmap_dir=None,
   )

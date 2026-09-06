@@ -147,3 +147,129 @@ def test_mixing_geometries_in_one_pack_is_refused(tmp_path: Path) -> None:
 
   with pytest.raises(ValueError, match="one geometry"):
     pack_dataset(manifest.shards, manifest.root, tmp_path / "pack")
+
+
+def test_a_pack_can_be_coarser_than_its_shards(tmp_path: Path, v2_dataset: list[Path]) -> None:
+  """Packing at a target resolution moves the area average off the per-sample path.
+
+  Reading a full-resolution complex frame and coarsening it costs orders of magnitude more than
+  reading a packed frame at the resolution the model wants, and that cost is paid on every sample
+  of every epoch of every concurrent job.
+  """
+  from csc.data.manifest import build_manifest
+  from csc.data.memmap import MemmapPack, pack_dataset
+
+  manifest = build_manifest(v2_dataset[0].parent.parent)
+  native = manifest.shards[0].resolution
+  target = native // 2
+
+  pack_dataset(manifest.shards, manifest.root, tmp_path / "coarse", resolution=target)
+  pack = MemmapPack(tmp_path / "coarse")
+
+  assert pack.header.resolution == target
+  assert pack.array.shape[1:] == (target, target, 1)
+
+
+def test_a_pack_refuses_a_resolution_that_does_not_divide(
+  tmp_path: Path, v2_dataset: list[Path]
+) -> None:
+  """An area average needs an integral ratio; anything else would need interpolation."""
+  from csc.data.manifest import build_manifest
+  from csc.data.memmap import pack_dataset
+
+  manifest = build_manifest(v2_dataset[0].parent.parent)
+  with pytest.raises(ValueError, match="integral ratio"):
+    pack_dataset(manifest.shards, manifest.root, tmp_path / "bad", resolution=7)
+
+
+def test_the_packed_pipeline_sees_the_same_pixels_as_the_shards(
+  tmp_path: Path, v2_dataset: list[Path]
+) -> None:
+  """A pack is a cache, so reading it must not change what the model receives.
+
+  The two paths differ only in *when* the observable is derived and the frame coarsened -- once
+  at packing time, or per sample at load time -- so they must agree to the pack's storage
+  precision.
+  """
+  import dataclasses
+
+  import numpy as np
+
+  from csc.configs.data import DataConfig, NormaliseConfig
+  from csc.data.manifest import build_manifest
+  from csc.data.memmap import pack_dataset
+  from csc.data.pipeline import build_pipeline
+  from csc.data.stats import NormalisationStats
+
+  manifest = build_manifest(v2_dataset[0].parent.parent)
+  shards = tuple(manifest.shards)
+  target = shards[0].resolution // 2
+  pack_dataset(shards, manifest.root, tmp_path / "pack", resolution=target)
+
+  config = DataConfig(
+    dataset="unused",
+    array_resolution=target,
+    workers=0,
+    shuffle=False,
+    sampling="all_classes",
+    normalise=NormaliseConfig(kind="none"),
+  )
+  stats = NormalisationStats(
+    mean=0.0, std=1.0, n_samples=0, observable="intensity", resolution=target
+  )
+
+  def first_batch(data: DataConfig) -> np.ndarray:
+    spec = build_pipeline(
+      data,
+      manifest=manifest,
+      shards=shards,
+      training=False,
+      num_epochs=1,
+      seed=0,
+      batch_size=4,
+      stats=stats,
+      compute_stats_if_missing=False,
+    )
+    return np.asarray(next(iter(spec.dataset)).x)
+
+  from_shards = first_batch(config)
+  from_pack = first_batch(dataclasses.replace(config, memmap_dir=str(tmp_path / "pack")))
+
+  assert from_shards.shape == from_pack.shape == (4, target, target, 1)
+  relative = np.abs(from_shards - from_pack).max() / np.abs(from_shards).max()
+  assert relative < 2e-3, f"packed and coarsened paths disagree by {relative:.2e}"
+
+
+def test_a_pack_is_refused_where_pilot_beams_are_needed(
+  tmp_path: Path, v2_dataset: list[Path]
+) -> None:
+  """``scope='same_realization'`` reads pilot beams, which a pack does not store."""
+  from csc.configs.model import ConditioningConfig
+  from csc.data.manifest import build_manifest
+  from csc.data.memmap import pack_dataset
+  from csc.data.pipeline import build_source
+
+  manifest = build_manifest(v2_dataset[0].parent.parent)
+  pack_dataset(manifest.shards, manifest.root, tmp_path / "pack")
+
+  conditioning = ConditioningConfig(mechanism="film", scope="same_realization", k_max=2)
+  with pytest.raises(ValueError, match="does not store"):
+    build_source(
+      manifest,
+      list(manifest.shards),
+      conditioning=conditioning,
+      memmap_dir=str(tmp_path / "pack"),
+    )
+
+
+def test_a_pack_refuses_a_different_shard_selection(tmp_path: Path, v2_dataset: list[Path]) -> None:
+  """A pack is keyed on its shard list; reading it against another would mislabel every sample."""
+  from csc.data.manifest import build_manifest
+  from csc.data.memmap import MemmapPack, pack_dataset
+  from csc.data.sources import MemmapShardSource
+
+  manifest = build_manifest(v2_dataset[0].parent.parent)
+  pack_dataset(manifest.shards, manifest.root, tmp_path / "pack")
+
+  with pytest.raises(ValueError, match="cache of one shard list"):
+    MemmapShardSource(tuple(manifest.shards[:1]), MemmapPack(tmp_path / "pack"), root=manifest.root)

@@ -102,13 +102,28 @@ def resize_area(image: np.ndarray, target: int) -> np.ndarray:
 
 @dataclasses.dataclass(frozen=True)
 class ToObservable:
-  """Convert the complex field (and any references) to the configured observable."""
+  """Turn a record into an :class:`Example`, deriving the observable from the complex field.
 
-  observable: str = "intensity"
+  Attributes:
+    observable: which observable to derive, or ``None`` when the source already yields it -- a
+      memmap pack stores the observable, and deriving an intensity from an intensity squares it.
+  """
+
+  observable: str | None = "intensity"
 
   def __call__(self, record: SymbolRecord) -> Example:
+    """Wrap one record.
+
+    Args:
+      record: the sample as the source produced it.
+
+    Returns:
+      The example the rest of the pipeline operates on.
+    """
     return Example(
-      image=to_observable(record.field, self.observable),
+      image=(
+        record.field if self.observable is None else to_observable(record.field, self.observable)
+      ),
       label=record.label,
       log_cn2=record.log_cn2,
       shard_id=record.shard_id,

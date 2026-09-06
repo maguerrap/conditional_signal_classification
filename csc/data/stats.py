@@ -88,9 +88,14 @@ def compute_stats(
   count = 0
   accum = 0.0
   accum_sq = 0.0
+  # A memmap-backed source already yields the observable at its packed resolution, so both
+  # steps are skipped: deriving again would square an intensity, resizing again would coarsen
+  # a second time, and the statistics would describe neither what was packed nor what is trained on.
+  prepacked = getattr(source, "observable", None) is not None
   for index in indices:
-    image = to_observable(source[int(index)].field, observable).astype(np.float64)
-    if resolution is not None:
+    field = source[int(index)].field
+    image = (field if prepacked else to_observable(field, observable)).astype(np.float64)
+    if resolution is not None and not prepacked:
       image = resize_area(image.astype(np.float32), resolution).astype(np.float64)
     accum += float(image.sum())
     accum_sq += float(np.square(image).sum())
