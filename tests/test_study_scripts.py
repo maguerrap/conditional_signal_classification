@@ -69,21 +69,24 @@ def test_the_driver_names_the_split_the_sweep_trains_on(config: str) -> None:
 
 @pytest.mark.parametrize("config", CONFIGS)
 def test_the_native_cell_packs_where_the_sweep_reads(config: str, monkeypatch) -> None:
-  """``native`` is a cell label; the pack directory is the resolution it holds.
+  """``native`` is a cell label; a pack directory is named for its resolution and its view.
 
-  The driver writes ``<PACKS>/<resolution>/`` and the sweep reads whatever ``_pairs`` derives.
-  If those disagree the sweep packs a second copy under the name it expects, silently, after the
-  first has already been paid for.
+  The driver and the sweep derive that path independently -- the driver from
+  ``pack_directory``, the sweep from the same function -- so this pins that they agree. If they
+  did not, the sweep would pack a second copy under the name it expects, silently, after the
+  first had already been paid for.
   """
   from csc.configs.loader import load_sweep
+  from csc.data.memmap import pack_directory
 
   native = int(shell("native_resolution", config))
   monkeypatch.setenv("CSC_PAIRS_RESOLUTION", "native")
   monkeypatch.setenv("CSC_PAIRS_DATA", config)
   monkeypatch.setenv("CSC_PAIRS_PACKS", "/packs")
   monkeypatch.setenv("CSC_PAIRS_BACKBONES", "cnn")
-  read = load_sweep(str(ROOT / "configs" / "sweeps" / "pairs.py"))[0].data.memmap_dir
+  monkeypatch.delenv("CSC_PAIRS_SCENARIO", raising=False)
+  built = load_sweep(str(ROOT / "configs" / "sweeps" / "pairs.py"))[0]
 
-  assert read == f"/packs/{native}/train", (
-    f"the sweep reads {read!r} but the driver packs into /packs/{native}/train"
-  )
+  assert built.data.memmap_dir == str(pack_directory("/packs", native, built.data.dataset))
+  assert built.data.val_memmap_dir == str(pack_directory("/packs", native, built.data.val_dataset))
+  assert built.data.memmap_root == "/packs", "evaluation derives its test packs from the root"

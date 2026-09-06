@@ -89,17 +89,21 @@ so they are built once. All of them, at all four resolutions, are **15.9 GB**:
 ### Layout
 
 ```text
-data/packs/study/<resolution>/<view>/
-    500/train_all_cn2/            500/val_all_cn2/
-    500/train_cn2_extrap_holdout/ 500/val_cn2_extrap_holdout/
-    500/train_cn2_interp_holdout/ 500/val_cn2_interp_holdout/
-    500/test_all_cn2/  500/test_cn2_interp_only/  500/test_cn2_extrap_only/
-    500/test_cn2_4.4e-10/ ... ×13
-    250/…  125/…  50/…
+data/packs/pairs/<resolution>/<dataset view with "/" -> "_">/
+    125/lg15_res500_bin1_train_all_cn2/
+    125/lg15_res500_bin1_val_all_cn2/
+    125/lg15_res500_bin1_train_cn2_extrap_holdout/   …and the interp pair
+    125/lg15_res500_bin1_test_all_cn2/
+    125/lg15_res500_bin1_test_cn2_extrap_only/       …and cn2_interp_only
+    125/lg15_res500_bin1_test_cn2_4.4e-10/  … ×13
+    500/…  250/…  50/…
 ```
 
-One directory per `(resolution, dataset view)`, named for what it holds. Packing is one pass over
-the shards per view, parallel across shards.
+One directory per `(resolution, dataset view)`, named for what it holds — the convention
+`csc.data.memmap.pack_directory` implements, which is how evaluation finds a pack without being
+told a dozen paths. The view is also recorded *inside* the pack and checked on read, so a pack of
+the wrong filter is refused rather than scored. Packing is one pass over the shards per view,
+parallel across shards.
 
 ---
 
@@ -170,31 +174,41 @@ C. The single sentence the study is trying to earn is whether Δ(B) > Δ(A).
 
 ---
 
-## 5. What has to be built first
+## 5. What this needed, and what it now does
 
-Three gaps, verified against the current tree. **Phase 1 cannot run until 5.1 and 5.2 are done.**
+The two blocking items are built. What follows is what they do, so the plan reads with them in it.
 
-### 5.1 Evaluation cannot read a pack — *blocking*
+### 5.1 Evaluation reads packs — *done*
 
-`DataConfig.for_eval()` drops `memmap_dir` for any dataset that is not the validation split:
+`DataConfig.memmap_root` names a tree of packs, and `for_eval` derives one per test view through
+`pack_directory`. A run scores fourteen views — thirteen levels plus an aggregate — so naming a
+directory for each would be fourteen chances to name one wrong.
+
+A view with no pack under the root **raises**, naming the command to build it, rather than falling
+back to the shards: that fallback is correct and an order of magnitude slower, which is not a
+difference anyone notices in time.
+
+### 5.2 Scenarios are a knob — *done*
+
+`SCENARIO=all|extrap|interp` on the study scripts, `CSC_PAIRS_SCENARIO` underneath. It selects the
+train and validation views and the scenario's own test aggregate; **every Cn² level is scored
+separately regardless**, so the report can split the levels a holdout kept from the ones it
+withheld. The scenario is in the cell name, so its runs land in their own directory and their own
+report section.
+
+`pack_cell` asks the *sweep* which views it needs rather than reconstructing the list, so the
+train, validation and evaluation views cannot drift apart from what is packed.
+
+`compare_pairs.py` gained the readout the holdout scenarios exist for:
 
 ```text
-for_eval('val').memmap_dir                             = '/p/val'
-for_eval('lg15/res500_bin1/test/cn2_interp_only')      = None
+Levels withheld from training: 7.0e-08, 7.5e-08, 8.0e-08.
+
+| backbone | seed | Δ on levels seen | Δ on levels withheld |
+...
+**Conditioning helped more on withheld levels in 7 of 8 pairs**, mean gap +0.031,
+sign-test p = 0.070.
 ```
-
-That was right when the only pack was the training one. With packed test sets it is what leaves the
-7.5 TB on the table. Needs `EvalConfig.memmap_root` plus a naming convention, resolved per eval
-dataset — and a **missing pack must raise**, naming the pack to build, rather than falling back to
-the shards and quietly costing an order of magnitude.
-
-### 5.2 The study scripts cannot target a holdout view — *blocking*
-
-`scripts/study_conditioning/_common.sh` packs whatever `dataset_name train|val` returns, which is
-the data config's own `dataset`/`val_dataset`. There is no way to say "the extrapolation holdout".
-`configs/sweeps/_pairs.py` likewise builds its eval list from `PER_CN2_TEST` with no notion of
-which levels were held out. Needs a `SCENARIO` knob threading (train view, val view, eval views)
-through both.
 
 ### 5.3 `configs/data/heldout_cn2_interp.py` is stale — *not blocking*
 
@@ -205,7 +219,8 @@ generates:
 FAILS: dataset 'lg15/res100_bin5/train/cn2_interp_holdout' matched no shards in the manifest
 ```
 
-Superseded by 5.2. Either repoint it at `res500_bin1` or delete it; leaving it is a trap.
+Superseded by `SCENARIO=interp`. Either repoint it at `res500_bin1` or delete it; leaving it is a
+trap.
 
 ---
 
@@ -225,7 +240,7 @@ Superseded by 5.2. Either repoint it at `res500_bin1` or delete it; leaving it i
 
 ## 7. Order of work
 
-1. Build 5.1 and 5.2; fix or delete 5.3.
+1. Fix or delete 5.3.
 2. Generate (§1) and verify — `00_preflight.sh`.
 3. Pack phase 1's views at 125px only: 3 train, 3 val, 16 test. **4.6 GB.**
 4. Rehearse the whole chain on `smoke` with one backbone.
