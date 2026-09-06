@@ -783,8 +783,9 @@ def test_a_failed_shard_leaves_a_partial_and_no_open_handle(
   from csc.generate.writer import ShardWriter
 
   target = tmp_path / "doomed.h5"
-  with pytest.raises(RuntimeError):
-    with ShardWriter(
+  with (
+    pytest.raises(RuntimeError),
+    ShardWriter(
       target,
       tiny_config,
       split="train",
@@ -792,8 +793,9 @@ def test_a_failed_shard_leaves_a_partial_and_no_open_handle(
       n_realizations=1,
       seed_start=0,
       num_classes=tiny_config.num_classes,
-    ):
-      raise RuntimeError("the solver fell over")
+    ),
+  ):
+    raise RuntimeError("the solver fell over")
 
   assert not target.exists()
   partial = tmp_path / "doomed.h5.partial"

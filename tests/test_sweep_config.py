@@ -364,23 +364,19 @@ def test_the_scope_study_always_scores_against_the_null() -> None:
     assert "shuffled" in config.eval.scope_sweep, f"{config.name} omits the null test"
 
 
-def test_the_resolution_sweep_keeps_pooling_and_array_size_apart() -> None:
-  """**The distinction the previous pipeline lost.**
+def test_the_resolution_sweep_varies_only_what_the_network_receives() -> None:
+  """Every cell reads the same shards; ``array_resolution`` is the independent variable.
 
-  ``sensor_pool`` is physical binning that destroys information; ``array_resolution`` is what the
-  network receives.  Conflating them is what let 500x500 arrays carrying 100x100 of information
-  be reported as a 500px experiment.
+  Coarsening happens in the loader, so a resolution comparison is a comparison of resolutions.
+  Reading a separately generated dataset per cell would vary the seeds alongside the resolution
+  and confound the two.
   """
   from csc.configs.loader import load_sweep
 
   configs = load_sweep(Path("configs/sweeps/resolution_sweep.py"))
-  resolutions = {c.data.array_resolution for c in configs}
-  assert resolutions == {500, 250, 100, 50}
-
-  for config in configs:
-    # The dataset name records the binning; the config records what the network sees.  They
-    # must agree about which experiment this is.
-    assert f"res{config.data.array_resolution}_" in config.data.dataset
+  assert {c.data.array_resolution for c in configs} == {500, 250, 100, 50}
+  assert len({c.data.dataset for c in configs}) == 1
+  assert len({c.data.val_dataset for c in configs}) == 1
 
 
 def test_the_replicates_sweep_has_enough_seeds_to_estimate_a_spread() -> None:

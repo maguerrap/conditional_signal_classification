@@ -13,6 +13,13 @@
 #   scripts/generate_dataset.sh medium 40 10 10         # minutes on a CPU, hours for the full grid
 #   GPUS=0-15 scripts/generate_dataset.sh study 200 50 50   # the real thing, across a whole node
 #
+# Shards are written at the solver's own resolution, with no detector binning.  A lower-resolution
+# experiment does not need its own dataset: the grain pipeline box-averages each frame as it loads,
+# and `data.array_resolution` is what a model receives.  The two are the same computation -- binning
+# at generation and averaging at load both produce mean intensity per detector pixel, to float32
+# rounding -- but binning also destroys the phase and cannot be undone, so it belongs at load time.
+# `csc-generate --sensor-pool P` is still there for modelling a detector that genuinely is coarse.
+#
 # Set GPUS to generate in parallel.  Shards are independent -- separate solves writing separate
 # files -- so the only shared state is the seed layout, and that is decided up front rather than
 # negotiated between workers.  The scheduler is the same one that runs a training sweep, so the
@@ -30,10 +37,19 @@ N_VAL="${3:-2}"
 N_TEST="${4:-2}"
 OUTDIR="${5:-data/v2/${PRESET}}"
 
-# The turbulence grid.  Override by exporting CN2_GRID before calling.
-CN2_GRID="${CN2_GRID:-4.4e-10 1.4e-09 4.4e-09 1.4e-08 4.4e-08 8.0e-08}"
-
 PYTHON="${PYTHON:-python}"
+
+# The turbulence grid, from csc.cn2 rather than repeated here -- the generator, the dataset
+# registry and configs/data all read the same tuple, and they used to disagree.  The study presets
+# get all thirteen levels; the cheap presets get the six-level subset configs/data/{small256,
+# smoke64}.py expect.  Override by exporting CN2_GRID before calling.
+if [[ -z "${CN2_GRID:-}" ]]; then
+    case "${PRESET}" in
+        study|medium) GRID_NAME=CN2_GRID ;;
+        *)            GRID_NAME=CN2_GRID_COARSE ;;
+    esac
+    CN2_GRID=$("${PYTHON}" -c "import csc.cn2 as c; print(' '.join(repr(x) for x in c.${GRID_NAME}))")
+fi
 
 echo "=== generating '${PRESET}' into ${OUTDIR}"
 echo "    realizations: train=${N_TRAIN} val=${N_VAL} test=${N_TEST}"

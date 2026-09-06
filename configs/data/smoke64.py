@@ -11,14 +11,22 @@ both re-import the config file the run directory keeps, so the names stay resolv
 time without this file being on anyone's path.
 """
 
-from csc.configs.data import AugmentConfig, DataConfig, MixtureConfig, NormaliseConfig
+from csc.cn2 import CN2_GRID_COARSE
+from csc.configs.data import (
+  AugmentConfig,
+  DataConfig,
+  MixtureConfig,
+  NormaliseConfig,
+)
 from csc.data.registry import DatasetSpec, register_dataset
 from csc.registry import DATASETS
 
 RESOLUTION = 64
 
-#: The turbulence grid scripts/generate_dataset.sh writes by default.
-CN2_GRID = (4.4e-10, 1.4e-09, 4.4e-09, 1.4e-08, 4.4e-08, 8.0e-08)
+#: The turbulence grid ``scripts/generate_dataset.sh`` writes for the cheap presets.  Imported
+#: rather than repeated: a level named here that the generator never writes would make this config
+#: refuse to resolve, and one it writes but this omits would be silently unused.
+CN2_GRID = CN2_GRID_COARSE
 
 
 def _register(spec: DatasetSpec) -> str:

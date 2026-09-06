@@ -23,55 +23,18 @@ from __future__ import annotations
 
 import dataclasses
 
+from csc import cn2 as _cn2
 from csc.data.manifest import DatasetManifest, ShardSpec
 from csc.registry import DATASETS
 
 __all__ = ["DatasetSpec", "register_dataset", "resolve_dataset"]
 
-#: The turbulence grid the study uses, ascending.  Recovered from the generation script.
-CN2_GRID: tuple[float, ...] = (
-  4.4e-10,
-  6e-10,
-  8e-10,
-  1e-9,
-  3e-9,
-  4.4e-9,
-  6e-9,
-  8e-9,
-  1e-8,
-  3e-8,
-  4.4e-8,
-  6e-8,
-  8e-8,
-)
-
-#: Interior levels withheld from training, for the interpolation study.  Chosen as interior points
-#: so the model has to interpolate between regimes it has seen rather than extrapolate past them.
-HELDOUT_INTERP: tuple[float, ...] = (1e-9, 8e-9, 6e-8)
-
-#: The strongest levels, withheld for the *extrapolation* study.  A harder and more honest question
-#: than interpolation: a deployed receiver meets weather it was not trained on, and it meets it at
-#: the top of the range rather than in a convenient gap.  Conditioning is supposed to help most
-#: here -- the reference beams measure the channel directly, so a conditional model has evidence
-#: about a regime it has never seen, while an unconditional one has only its priors.
-HELDOUT_EXTRAP: tuple[float, ...] = (6e-8, 8e-8)
-
-#: The two studies must not share a held-out level, or "generalises to unseen turbulence" would mix
-#: two different claims in one number.  ``6e-8`` appears in both above, so the interpolation study
-#: excludes it from its own held-out set when the extrapolation study is in play; see
-#: :func:`heldout_sets` for the resolved, disjoint version.
-
-
-def heldout_sets() -> tuple[tuple[float, ...], tuple[float, ...]]:
-  """The interpolation and extrapolation held-out levels, made disjoint.
-
-  Returns ``(interpolation, extrapolation)``.  Extrapolation keeps the strongest levels because
-  that is what defines it; interpolation gives up any level it would otherwise share, since an
-  interior gap has many candidates and the top of the range has only one.
-  """
-  extrapolation = HELDOUT_EXTRAP
-  interpolation = tuple(c for c in HELDOUT_INTERP if c not in extrapolation)
-  return interpolation, extrapolation
+# Re-exported so the registry stays the one place a caller has to look, while :mod:`csc.cn2`
+# stays the one place the values are written down.
+CN2_GRID = _cn2.CN2_GRID
+HELDOUT_INTERP = _cn2.HELDOUT_INTERP
+HELDOUT_EXTRAP = _cn2.HELDOUT_EXTRAP
+heldout_sets = _cn2.heldout_sets
 
 
 @dataclasses.dataclass(frozen=True)
@@ -199,6 +162,21 @@ def _register_family(resolution: int, sensor_pool: int) -> None:
       **common,
     )
   )
+
+  # One test dataset per turbulence level.  ``cn2_grid`` mixes them, which reports the average
+  # over the grid -- the one number the study is not about.  The whole question is how accuracy
+  # falls as the channel worsens, and that curve does not exist unless the levels are scored
+  # apart.  Named by the level so a results table sorts sensibly.
+  for level in CN2_GRID:
+    register_dataset(
+      DatasetSpec(
+        name=f"{prefix}/test/cn2_{level:.1e}",
+        split="test",
+        only_cn2=(level,),
+        description=f"Test split at Cn2={level:.1e}.",
+        **common,
+      )
+    )
 
   # Same-realization conditioning needs pilots, so it gets its own view that refuses shards
   # without them rather than failing later inside the sampler.

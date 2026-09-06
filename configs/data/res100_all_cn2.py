@@ -1,38 +1,38 @@
-"""Training data at 100x100, mixing every turbulence level.
+"""The study dataset delivered to the network at 100x100.
 
-The 5x sensor binning is physical -- it models a coarser detector and destroys information -- while
-the 100px array resolution is what the network receives.  Those are two different things and the
-registry tracks them separately; conflating them is what let the previous pipeline run 500x500
-arrays that carried only 100x100 of information.
+The *same* shards as :mod:`study500`, coarsened as they are loaded.  There is no separate 100px
+dataset and no reason for one: the grain pipeline box-averages each frame -- and each conditioning
+reference, with the identical reduction -- and that computes exactly what a 5x5 detector would
+measure.  Binning at generation instead produces the same intensities to float32 rounding while
+destroying the phase and requiring a full regeneration per resolution.
+
+``array_resolution`` is what the network receives.  It is the only knob here; the dataset's own
+resolution is a property of the shards.
 """
 
-from csc.configs.data import AugmentConfig, DataConfig, MixtureConfig, NormaliseConfig
+import dataclasses
+
+import study500
+
+from csc.configs.data import DataConfig
+
+#: Re-exported so an experiment can score per turbulence level without loading two modules.
+PER_CN2_TEST = study500.PER_CN2_TEST
+FAMILY = study500.FAMILY
+RESOLUTION = 100
 
 
 def get_config() -> DataConfig:
   """Build the data configuration.
 
   Returns:
-    A config reading the 100x100 mixture over every turbulence level.
+    A config reading the study shards and coarsening them to 100x100 on the fly.
   """
-  return DataConfig(
-    dataset="lg15/res100_bin5/train/all_cn2",
-    val_dataset="lg15/res100_bin5/val/all_cn2",
-    array_resolution=100,
-    observable="intensity",
-    normalise=NormaliseConfig(kind="dataset_zscore"),
-    mixture=MixtureConfig(kind="concat"),
-    augment=AugmentConfig(
-      # Group A: observation-frame transforms, exactly label-preserving.
-      roll_deg=(-5.0, 5.0),
-      shift_px=(-3.0, 3.0),
-      # Group C: detector physics.
-      shot_noise_photons=1e6,
-      read_sigma=0.02,
-    ),
-    # One random class per realization decorrelates symbols from channels and gives far more
-    # unique epochs than enumerating all 15 every time.
-    sampling="uniform_class",
+  return dataclasses.replace(
+    study500.get_config(),
+    array_resolution=RESOLUTION,
+    # A 25x smaller array per sample, so the loader is no longer the bottleneck and the memmap
+    # is no longer worth its packing step.
     workers=8,
-    prefetch=4,
+    use_memmap=False,
   )

@@ -22,13 +22,14 @@ from _base import base_config, data_config
 from csc.configs.experiment import EvalConfig, ExperimentConfig
 from csc.models.backbones.cnn import CNNConfig
 
-#: ``(dataset prefix, array resolution, CNN stage widths)``.  The stage count falls with the
-#: resolution so every cell keeps a feature map worth pooling over.
+#: ``(array resolution, CNN stage widths)``.  The stage count falls with the resolution so every
+#: cell keeps a feature map worth pooling over; a five-stage CNN at 50px leaves 1px, which the
+#: model's own validation refuses at config load rather than an hour into the run.
 RESOLUTIONS = (
-  ("res500_bin1", 500, (20, 40, 80, 160, 160)),
-  ("res250_bin2", 250, (20, 40, 80, 160)),
-  ("res100_bin5", 100, (20, 40, 80, 160)),
-  ("res50_bin10", 50, (20, 40, 80)),
+  (500, (20, 40, 80, 160, 160)),
+  (250, (20, 40, 80, 160)),
+  (100, (20, 40, 80, 160)),
+  (50, (20, 40, 80)),
 )
 SEEDS = (0, 1)
 
@@ -39,25 +40,20 @@ def get_sweep() -> list[ExperimentConfig]:
   Returns:
     One experiment per cell, each with a name unique within the sweep.
   """
+  base = data_config("study500")
+  evaluation = EvalConfig(
+    datasets=("lg15/res500_bin1/test/all_cn2",), save_predictions=True, bootstrap=1000
+  )
+
   jobs: list[ExperimentConfig] = []
-  for prefix, resolution, channels in RESOLUTIONS:
-    data = dataclasses.replace(
-      data_config("res100_all_cn2"),
-      dataset=f"lg15/{prefix}/train/all_cn2",
-      val_dataset=f"lg15/{prefix}/val/all_cn2",
-      array_resolution=resolution,
-    )
-    evaluation = EvalConfig(
-      datasets=(f"lg15/{prefix}/test/cn2_grid",),
-      save_predictions=True,
-      bootstrap=1000,
-    )
+  for resolution, channels in RESOLUTIONS:
+    data = dataclasses.replace(base, array_resolution=resolution)
     for seed in SEEDS:
       # The data is passed in rather than patched afterwards: ExperimentConfig validates
       # the model against the data's resolution on construction, so a five-stage CNN built
       # at the default 100px would be refused before the 500px data could be substituted.
       config = base_config(
-        f"resolution/cnn/{prefix}/seed{seed}",
+        f"resolution/cnn/res{resolution}/seed{seed}",
         CNNConfig(channels=channels, dropout=0.5),
         data=data,
         tags=("resolution", "unconditional", "convnet"),

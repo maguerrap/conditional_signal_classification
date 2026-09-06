@@ -1,14 +1,16 @@
-"""Training data at the native 500x500 solver resolution, unbinned.
+"""The study dataset at its native 500x500, unbinned.
 
-Used for the final resolution comparison.  Note that ``hybrid_vit`` rather than a plain ViT is the
-right transformer here: a patch-10 ViT would produce 2500 tokens, 25x the cost intended.
+An alias for :mod:`study500`, kept because the resolution sweep and older experiment configs name
+it.  New configs should use ``study500`` directly.
 """
 
-import dataclasses
-
-import res100_all_cn2
+import study500
 
 from csc.configs.data import DataConfig
+
+PER_CN2_TEST = study500.PER_CN2_TEST
+FAMILY = study500.FAMILY
+RESOLUTION = study500.RESOLUTION
 
 
 def get_config() -> DataConfig:
@@ -17,13 +19,4 @@ def get_config() -> DataConfig:
   Returns:
     A config reading the unbinned 500x500 mixture over every turbulence level.
   """
-  return dataclasses.replace(
-    res100_all_cn2.get_config(),
-    dataset="lg15/res500_bin1/train/all_cn2",
-    val_dataset="lg15/res500_bin1/val/all_cn2",
-    array_resolution=500,
-    # 25x the pixels per sample, so fewer workers each doing more, and a memmap so that
-    # concurrent jobs on one host share a single resident copy.
-    workers=4,
-    use_memmap=True,
-  )
+  return study500.get_config()

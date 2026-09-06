@@ -12,24 +12,11 @@ import dataclasses
 import sys
 from pathlib import Path
 
-__all__ = ["main"]
+#: The turbulence grid the study uses, weakest to strongest.  Defined in :mod:`csc.cn2` so the
+#: generator, the dataset registry and the data configs cannot drift apart.
+from csc.cn2 import CN2_GRID
 
-#: The turbulence grid the study uses, weakest to strongest.
-CN2_GRID = (
-  4.4e-10,
-  8.0e-10,
-  1.4e-9,
-  2.5e-9,
-  4.4e-9,
-  8.0e-9,
-  1.4e-8,
-  2.5e-8,
-  4.4e-8,
-  6.0e-8,
-  7.0e-8,
-  7.5e-8,
-  8.0e-8,
-)
+__all__ = ["CN2_GRID", "main"]
 
 
 def build_parser() -> argparse.ArgumentParser:

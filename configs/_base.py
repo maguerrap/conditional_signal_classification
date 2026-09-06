@@ -16,11 +16,17 @@ from csc.configs.model import ModelConfig
 
 CONFIG_ROOT = Path(__file__).resolve().parent
 
-#: The canonical evaluation suite: one dataset per turbulence level, scored identically for every
-#: run, plus the held-out levels that test generalisation to a channel never seen in training.
+#: The canonical evaluation suite: the mixed test split, the per-level curve, and the held-out
+#: levels that test generalisation to a channel never seen in training.  Every experiment is scored
+#: on the same datasets, which is what makes the numbers comparable across runs.
+#:
+#: There is one family, at the solver's own resolution.  A model that receives coarser inputs
+#: coarsens them in the pipeline, so it is still scored on these datasets rather than on a
+#: separately generated, differently seeded copy of them.
 TEST_DATASETS = (
-  "lg15/res100_bin5/test/cn2_grid",
-  "lg15/res100_bin5/test/cn2_interp_only",
+  "lg15/res500_bin1/test/all_cn2",
+  "lg15/res500_bin1/test/cn2_interp_only",
+  "lg15/res500_bin1/test/cn2_extrap_only",
 )
 
 
