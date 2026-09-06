@@ -160,6 +160,43 @@ def test_the_analysis_notebook_runs(runs_root: Path, tmp_path: Path) -> None:
   assert r"\begin{tabular}" in latex and r"\pm" in latex
 
 
+def test_the_dataset_notebook_runs(tmp_path: Path) -> None:
+  """Execute the dataset explorer against the smallest generated dataset.
+
+  Skipped when no dataset is present: it reads real shards rather than a fixture, because what it
+  documents is the on-disk format -- the JSON-enveloped attributes, the optional ``psi_pilot``, and
+  an alphabet that older shards do not record.
+  """
+  data = Path(__file__).resolve().parent.parent / "data" / "v2" / "smoke"
+  if not any(data.rglob("*.h5")):
+    pytest.skip(f"no dataset at {data}; run scripts/generate_dataset.sh")
+
+  path = NOTEBOOKS / "02_dataset_explorer.ipynb"
+  notebook = nbformat.read(path, as_version=4)
+  environment = dict(
+    os.environ,
+    CSC_DATA=str(data),
+    CSC_FIGURES=str(tmp_path / "figures"),
+    MPLBACKEND="Agg",
+  )
+  client = nbclient.NotebookClient(
+    notebook,
+    timeout=900,
+    kernel_name="python3",
+    resources={"metadata": {"path": str(path.parent)}},
+  )
+  old = os.environ.copy()
+  os.environ.update(environment)
+  try:
+    client.execute()
+  finally:
+    os.environ.clear()
+    os.environ.update(old)
+
+  assert (tmp_path / "figures" / "symbols_vs_cn2.pdf").is_file()
+  assert (tmp_path / "figures" / "scintillation_index.pdf").is_file()
+
+
 def test_every_notebook_is_stripped_of_output() -> None:
   """Committed notebooks carry no outputs: they are unreviewable diffs and leak absolute paths."""
   for path in sorted(NOTEBOOKS.glob("*.ipynb")):
