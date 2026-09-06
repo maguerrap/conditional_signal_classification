@@ -12,6 +12,8 @@
 #   JOBS_PER_GPU    co-tenants per card                 (default 1)
 #   STEPS           optimisation steps per run          (default 3000)
 #   SEEDS           comma-separated                     (default 0)
+#   PACKS           pack root, or empty to read shards   (default data/packs/pairs)
+#   PACK_WORKERS    processes to pack with               (default one per core)
 #   PYTHON          interpreter                         (default python)
 set -euo pipefail
 
@@ -23,6 +25,8 @@ GPUS="${GPUS:-0}"
 JOBS_PER_GPU="${JOBS_PER_GPU:-1}"
 STEPS="${STEPS:-3000}"
 SEEDS="${SEEDS:-0}"
+PACKS="${PACKS-data/packs/pairs}"
+PACK_WORKERS="${PACK_WORKERS:-}"
 MANIFEST="${DATA_DIR}/manifest.json"
 SWEEP="configs/sweeps/pairs.py"
 
@@ -70,6 +74,33 @@ print(max(d for d in range(1, ceiling + 1) if native % d == 0))
 PYEOF
 }
 
+# Pack the training and validation splits at one resolution, once, before sixteen runs read them.
+#
+# Sixteen runs read the training split sixteen times.  Coarsening a 500px frame on load costs about
+# 0.8 ms per sample against 0.001 ms to read one already stored at the target resolution, so at the
+# study grid this is the difference between a GPU-bound sweep and a loader-bound one.  Set PACKS=
+# to skip it and read the shards.
+pack_cell() {
+    local resolution="$1"
+    [[ -z "${PACKS}" ]] && return 0
+
+    local cell="${resolution}"
+    for split in train val; do
+        local out="${PACKS}/${cell}/${split}"
+        if [[ -f "${out}/header.json" ]]; then
+            echo "--- ${out} exists, skipping"
+            continue
+        fi
+        local args=(--manifest "${MANIFEST}"
+                    --dataset "${DATA_CONFIG}/${split}/all_cn2"
+                    --register "configs/data/${DATA_CONFIG}.py"
+                    --out "${out}")
+        [[ "${resolution}" != "native" ]] && args+=(--resolution "${resolution}")
+        [[ -n "${PACK_WORKERS}" ]] && args+=(--workers "${PACK_WORKERS}")
+        "${PYTHON}" scripts/pack_memmap.py "${args[@]}"
+    done
+}
+
 # One cell: sixteen runs (eight pairs) at one resolution, then evaluation of each.
 #
 # `--resume` is not optional in practice.  Sixteen runs outlive a login session, and the sweep
@@ -79,11 +110,14 @@ run_cell() {
     local resolution="$1"
     local scope="${2:-same_cn2}"
 
+    pack_cell "${resolution}"
+
     export CSC_PAIRS_RESOLUTION="${resolution}"
     export CSC_PAIRS_DATA="${DATA_CONFIG}"
     export CSC_PAIRS_SEEDS="${SEEDS}"
     export CSC_PAIRS_STEPS="${STEPS}"
     export CSC_PAIRS_SCOPE="${scope}"
+    export CSC_PAIRS_PACKS="${PACKS}"
 
     echo "=== ${resolution} px, scope=${scope}: $("${PYTHON}" -c "
 from csc.configs.loader import load_sweep

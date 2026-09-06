@@ -274,6 +274,7 @@ def pairs(
   steps: int = 3000,
   scope: str = "same_cn2",
   backbones: tuple[str, ...] = ORDER,
+  pack_root: str | None = None,
 ) -> list[ExperimentConfig]:
   """Eight paired experiments: each backbone with and without conditioning.
 
@@ -290,6 +291,9 @@ def pairs(
       it would be eight identical trainings.
     backbones: which pairs to build.  Narrowing this is how the chain gets smoke-tested end to
       end in a minute rather than a night; the study itself uses all eight.
+    pack_root: read packed observables from ``<pack_root>/<resolution>/{train,val}`` instead of
+      coarsening the shards on load.  Sixteen runs read the training split sixteen times, so at
+      500px this is the difference between a GPU-bound sweep and a loader-bound one.
 
   Returns:
     ``16 * len(seeds)`` experiments -- ``8 * len(seeds)`` for a control scope -- ordered so both
@@ -315,10 +319,17 @@ def pairs(
       f"pixels, which needs an integral ratio; use a divisor of {native}."
     )
 
-  # Coarsening happens in the grain pipeline, on the fly: `Resize` box-averages each frame -- and
-  # each reference frame, with the identical reduction -- as it is loaded.  Nothing is
-  # regenerated, and both arms of a pair see the same pixels.
+  # Both arms of a pair see the same pixels either way.  Without a pack, `Resize` box-averages
+  # each frame -- and each reference frame, with the identical reduction -- as it is loaded; with
+  # one, that reduction already happened at packing time and the loader just reads.
   data = dataclasses.replace(base_data, array_resolution=target)
+  if pack_root is not None:
+    cell = "native" if resolution is None else str(target)
+    data = dataclasses.replace(
+      data,
+      memmap_dir=f"{pack_root}/{cell}/train",
+      val_memmap_dir=f"{pack_root}/{cell}/val",
+    )
   test_datasets = (*module.PER_CN2_TEST, f"{data_name}/test/all_cn2")
   evaluation = EvalConfig(datasets=test_datasets, save_predictions=True, bootstrap=1000)
   optim = OptimConfig(name="adamw", weight_decay=1e-4, schedule=ConstantSchedule(peak=1e-3))
@@ -380,4 +391,5 @@ def from_environment() -> list[ExperimentConfig]:
     steps=int(os.environ.get("CSC_PAIRS_STEPS", "3000")),
     scope=os.environ.get("CSC_PAIRS_SCOPE", "same_cn2"),
     backbones=tuple(os.environ.get("CSC_PAIRS_BACKBONES", ",".join(ORDER)).split(",")),
+    pack_root=os.environ.get("CSC_PAIRS_PACKS") or None,
   )
