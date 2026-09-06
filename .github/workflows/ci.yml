@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install (CPU-only JAX)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,analysis]"
+
+      - name: Lint
+        run: ruff check csc tests
+
+      - name: Format check
+        run: ruff format --check csc tests
+
+      - name: Type check
+        run: pyright csc
+        continue-on-error: true  # advisory until the package is fully annotated
+
+      - name: Test
+        # `slow` needs the real paraxial solver, `gpu` needs CUDA, `data` needs the real shards.
+        run: pytest -m "not slow and not gpu and not data" -q --durations=10

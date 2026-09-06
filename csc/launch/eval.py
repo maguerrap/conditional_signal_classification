@@ -1,0 +1,198 @@
+"""``csc-eval`` -- score a trained checkpoint and write ``results.h5``.
+
+Reads the run's own ``config.json``, so the model it evaluates is by construction the model that
+was trained: no second copy of the architecture to keep in sync, which is what let the legacy
+evaluation scripts drift from the training scripts.
+
+The same evaluation protocol is applied to every run, so numbers are comparable across the study
+rather than only within a run.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+__all__ = ["main"]
+
+
+def build_parser() -> argparse.ArgumentParser:
+  parser = argparse.ArgumentParser(
+    prog="csc-eval",
+    description="Evaluate a trained checkpoint and write results.h5.",
+  )
+  parser.add_argument("--run", required=True, help="a run directory produced by csc-train")
+  parser.add_argument("--manifest", required=True, help="dataset manifest.json")
+  parser.add_argument(
+    "--checkpoint",
+    default="best",
+    help="'best', 'final', or a step number",
+  )
+  parser.add_argument(
+    "--datasets",
+    nargs="*",
+    default=None,
+    help="override the datasets in the run's eval config",
+  )
+  parser.add_argument("--name", default=None, help="subdirectory under <run>/eval/")
+  parser.add_argument(
+    "--save-predictions",
+    action=argparse.BooleanOptionalAction,
+    default=None,
+    help="store per-sample logits so metrics can be recomputed offline",
+  )
+  parser.add_argument(
+    "--register",
+    action="append",
+    default=None,
+    metavar="PATH",
+    help="config or sweep file to execute first for the dataset names it registers; needed "
+    "for runs launched by csc-sweep, whose config was passed as resolved JSON and so carries "
+    "no side effects",
+  )
+  parser.add_argument("--quiet", action="store_true")
+  return parser
+
+
+def _replay_config_side_effects(
+  run_root: Path, *, metadata_path: Path, extra: list[str] | None = None
+) -> None:
+  """Re-run the config file for the dataset names it registers.
+
+  The original source is preferred over the run's copy because a config that imports a sibling
+  (``configs/data/...``) resolves only from its own directory; the copy is the fallback for when
+  the checkout has moved on.  See :func:`csc.configs.loader.replay_for_side_effects` for why
+  importing is not enough.
+  """
+  from csc.configs.loader import replay_for_side_effects
+
+  # An explicit --register wins: a run launched by csc-sweep was given resolved JSON, so its
+  # directory holds no python config to replay and only the caller knows where the names came
+  # from.
+  if extra:
+    problems = replay_for_side_effects([Path(p) for p in extra])
+    for problem in problems:
+      print(f"warning: could not replay {problem}", file=sys.stderr)
+    if not problems:
+      return
+
+  candidates: list[Path] = []
+  if metadata_path.is_file():
+    source = json.loads(metadata_path.read_text()).get("config_source")
+    if source and Path(source).is_file():
+      candidates.append(Path(source))
+  copy = run_root / "config.py"
+  if copy.is_file():
+    candidates.append(copy)
+
+  problems: list[str] = []
+  for candidate in candidates:
+    found = replay_for_side_effects([candidate])
+    if not found:
+      return
+    problems.extend(found)
+
+  if problems:
+    print(
+      "warning: could not replay the config for its dataset registrations:\n  "
+      + "\n  ".join(problems)
+      + "\nAny datasets it registered will be unavailable.",
+      file=sys.stderr,
+    )
+
+
+def main(argv: list[str] | None = None) -> int:
+  args = build_parser().parse_args(sys.argv[1:] if argv is None else argv)
+
+  run_root = Path(args.run)
+  config_path = run_root / "config.json"
+  if not config_path.is_file():
+    raise FileNotFoundError(
+      f"{config_path} not found. --run should point at a run directory created by "
+      "csc-train, not at a checkpoint."
+    )
+
+  from csc.configs.serialize import read_json
+
+  config = read_json(config_path)
+
+  _replay_config_side_effects(
+    run_root, metadata_path=run_root / "metadata.json", extra=args.register
+  )
+
+  from flax import nnx
+
+  from csc.data.manifest import DatasetManifest
+  from csc.eval.evaluator import evaluate_checkpoint
+  from csc.models.build import build_model, parameter_count
+  from csc.train.checkpoint import CheckpointManager
+
+  manifest = DatasetManifest.load(args.manifest)
+
+  # The architecture comes from the run's own recorded config, so it cannot disagree with what
+  # was trained.
+  model = build_model(config.model, rngs=nnx.Rngs(config.train.seed))
+  manager = CheckpointManager(run_root / "checkpoints")
+
+  if args.checkpoint in ("best", "final"):
+    record = manager.restore_named(model, args.checkpoint)
+    step = record.get("step", -1)
+  else:
+    record = manager.restore(model, int(args.checkpoint))
+    step = record.get("step", int(args.checkpoint))
+  model.eval()
+
+  metadata = {}
+  metadata_path = run_root / "metadata.json"
+  if metadata_path.is_file():
+    metadata = json.loads(metadata_path.read_text())
+
+  output_dir = run_root / "eval" / (args.name or args.checkpoint)
+  output_dir.mkdir(parents=True, exist_ok=True)
+
+  result = evaluate_checkpoint(
+    config,
+    model,
+    manifest=manifest,
+    output_dir=output_dir,
+    datasets=tuple(args.datasets) if args.datasets else None,
+    save_predictions=args.save_predictions,
+    attrs={
+      "run_id": metadata.get("run_id", run_root.name),
+      "experiment": config.name,
+      "config_hash": config.config_hash,
+      "model": config.model.name,
+      "head": config.model.head.kind,
+      "conditioning": config.model.conditioning.mechanism,
+      "scope": config.model.conditioning.scope
+      if config.model.conditioning.needs_reference_images
+      else "-",
+      "k_max": config.model.conditioning.k_max
+      if config.model.conditioning.needs_reference_images
+      else 0,
+      "seed": config.train.seed,
+      # Recorded here rather than recomputed in analysis: a Pareto plot needs the size of
+      # the model that produced the numbers, and rebuilding it offline would need JAX.
+      "n_params": parameter_count(model),
+      "checkpoint": str(args.checkpoint),
+      "checkpoint_step": int(step),
+      "git_sha": metadata.get("git", {}).get("sha", ""),
+    },
+  )
+
+  if not args.quiet:
+    print(result.summary(), flush=True)
+    if result.aggregate:
+      print()
+      for key, value in result.aggregate.items():
+        print(f"{key:28s} {value:.6g}", flush=True)
+  print(f"\nwrote {result.results_path}", flush=True)
+  if result.predictions_path:
+    print(f"wrote {result.predictions_path}", flush=True)
+  return 0
+
+
+if __name__ == "__main__":  # pragma: no cover
+  raise SystemExit(main())

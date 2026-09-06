@@ -1,0 +1,78 @@
+#!/usr/bin/env python
+"""Pack a dataset into a shared memory-mapped array for concurrent jobs.
+
+**Why this exists.**  Sixteen training jobs each reading the shards independently means sixteen
+copies of the data in RAM -- at 500x500 that is far more than the host has, which is bug D5.  A
+memmap is backed by one file, so the page cache holds one copy however many jobs read it: sixteen
+concurrent runs over a 40 GB pack cost 40 GB of cache rather than 640 GB of anonymous memory, and
+every job after the first starts warm.
+
+Run it once before a sweep:
+
+    python scripts/pack_memmap.py --manifest data/v2/small/manifest.json \
+        --dataset small128/train/all_cn2 --out data/packs/small128_train
+
+The pack is a cache, not a source of truth: it stores the observable rather than the complex field,
+and `--verify` re-hashes the shards so a stale pack is caught instead of silently trained on.
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+
+def main(argv: list[str] | None = None) -> int:
+  parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+  parser.add_argument("--manifest", required=True)
+  parser.add_argument("--dataset", required=True, help="a registered dataset name")
+  parser.add_argument("--out", required=True, help="output directory for the pack")
+  parser.add_argument("--observable", default="intensity")
+  parser.add_argument("--dtype", default="float16")
+  parser.add_argument(
+    "--register", action="append", default=None, help="config file registering the dataset"
+  )
+  parser.add_argument("--verify", action="store_true", help="check an existing pack and exit")
+  args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+
+  from csc.data.manifest import DatasetManifest
+  from csc.data.memmap import MemmapPack, pack_dataset
+  from csc.data.registry import resolve_dataset
+
+  if args.register:
+    from csc.configs.loader import replay_for_side_effects
+
+    for problem in replay_for_side_effects(args.register):
+      print(f"warning: could not replay {problem}", file=sys.stderr)
+
+  manifest = DatasetManifest.load(args.manifest)
+
+  if args.verify:
+    stale = MemmapPack(args.out).verify(manifest.root)
+    for line in stale:
+      print(f"STALE {line}")
+    print("pack is current" if not stale else f"{len(stale)} shards changed since packing")
+    return 1 if stale else 0
+
+  shards = resolve_dataset(args.dataset, manifest)
+  print(f"packing {len(shards)} shards of {args.dataset} -> {args.out}", flush=True)
+
+  def progress(done: int, total: int) -> None:
+    print(f"  {done}/{total} shards", flush=True)
+
+  out = pack_dataset(
+    shards,
+    manifest.root,
+    args.out,
+    observable=args.observable,
+    dtype=args.dtype,
+    progress=progress,
+  )
+  size_gb = (Path(out) / "data.npy").stat().st_size / 1e9
+  print(f"wrote {out} ({size_gb:.2f} GB)")
+  return 0
+
+
+if __name__ == "__main__":
+  raise SystemExit(main())

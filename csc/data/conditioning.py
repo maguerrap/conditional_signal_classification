@@ -1,0 +1,192 @@
+"""Choosing the reference measurements a conditional model sees.
+
+This module is where the study's central experimental axis lives, so it is worth being precise
+about what each scope actually gives the model.
+
+``same_realization``
+    The pilot beams propagated through the *identical* medium as the symbol.  This is the setting
+    the original README described and the only one that tests channel inversion.  It requires
+    shards generated with pilots -- a reference through the same medium cannot be recovered after
+    the fact.
+
+``same_cn2``
+    A different realization at the same turbulence strength.  **This is what the legacy loader
+    actually did**, despite the README's claim: it drew uniformly from the whole file, and every
+    sample in a file shares only its Cn2.  A model conditioned this way can learn to estimate
+    turbulence strength, not to invert a particular channel -- a much weaker claim.
+
+``global``
+    Any shard at all.  A control that should destroy most of the benefit.
+
+``shuffled``
+    References permuted across the batch.  The null test: if accuracy survives, the model is
+    ignoring its references.  Applied at evaluation, in the trainer, not here.
+
+Two properties are enforced rather than hoped for.  **The target never appears in its own reference
+set** -- for ``same_cn2`` and ``global`` the sampler rejects its own realization, and
+``test_no_target_in_conditioning`` checks it.  And **sampling is deterministic**: the legacy loader
+called ``np.random`` inside ``__getitem__``, which is unreproducible and, with more than one worker
+process, hands every worker the identical draw.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+
+import numpy as np
+
+from csc.configs.model import ConditioningConfig
+from csc.data.sources import HDF5ShardSource, SymbolRecord
+from csc.data.transforms import to_observable
+
+__all__ = ["SampleConditioning"]
+
+#: How many times to redraw before giving up on avoiding the target's own realization.  With
+#: thousands of candidates a collision is rare; the bound just stops a pathological loop on a
+#: single-realization shard.
+_MAX_REJECTIONS = 32
+
+
+@dataclasses.dataclass
+class SampleConditioning:
+  """Attach ``K_max`` reference measurements to a record, with a validity mask.
+
+  Slots are always allocated at ``K_max`` and masked.  Resizing the batch per example would
+  retrigger XLA compilation for every distinct K, which is precisely what makes variable-K
+  training impractical -- and variable K is what lets one model replace the per-K models the
+  legacy code trained.
+  """
+
+  source: HDF5ShardSource
+  config: ConditioningConfig
+  observable: str = "intensity"
+  #: ``True`` during training, where K is drawn per example; ``False`` for evaluation, where
+  #: every example gets the full ``K_max`` so results are comparable.
+  training: bool = True
+
+  def __post_init__(self) -> None:
+    if not self.config.needs_reference_images:
+      raise ValueError(
+        f"conditioning mechanism {self.config.mechanism!r} takes no reference images; the "
+        "pipeline should not attach any"
+      )
+    if self.config.scope == "shuffled":
+      raise ValueError(
+        "scope='shuffled' is applied by permuting an already-built batch at evaluation "
+        "time, not by sampling; it is a null test, not a source of references"
+      )
+    if self.config.scope == "same_realization" and not self.source.load_pilots:
+      raise ValueError(
+        "scope='same_realization' needs pilot beams, but the source was not built to load them"
+      )
+
+  def _draw_k(self, rng: np.random.Generator, available: int) -> int:
+    """How many references this example gets."""
+    limit = min(self.config.k_max, available)
+    if limit < 1:
+      raise ValueError("no reference measurements are available for this sample")
+    if self.training and self.config.k_train == "uniform":
+      return int(rng.integers(1, limit + 1))
+    return limit
+
+  def _pilot_references(
+    self, record: SymbolRecord, rng: np.random.Generator
+  ) -> tuple[np.ndarray, np.ndarray]:
+    """References from the symbol's own pilots -- the ``same_realization`` scope."""
+    pilots = record.pilots
+    assert pilots is not None  # guaranteed by __post_init__
+    available = pilots.shape[0]
+    k = self._draw_k(rng, available)
+    # A static medium means repeating one pilot conveys nothing new, so distinct pilots are
+    # drawn without replacement.
+    chosen = rng.choice(available, size=k, replace=False)
+    return pilots[chosen], np.full(k, record.realization_id, dtype=np.int64)
+
+  def _pool_references(
+    self, record: SymbolRecord, rng: np.random.Generator
+  ) -> tuple[np.ndarray, np.ndarray]:
+    """References from elsewhere in the dataset -- the ``same_cn2`` and ``global`` scopes."""
+    index = self.source.index
+    if self.config.scope == "same_cn2":
+      candidate_shards = [record.shard_id]
+    else:
+      candidate_shards = list(range(len(index.shards)))
+
+    total = sum(index.shards[s].n_realizations for s in candidate_shards)
+    k = self._draw_k(rng, max(total - 1, 1))
+
+    fields: list[np.ndarray] = []
+    realizations: list[int] = []
+    seen: set[tuple[int, int]] = set()
+
+    while len(fields) < k:
+      for _ in range(_MAX_REJECTIONS):
+        shard_id = int(rng.choice(candidate_shards))
+        shard = index.shards[shard_id]
+        realization = int(rng.integers(shard.n_realizations))
+        global_id = index.global_realization(shard_id, realization)
+        # Never the target's own realization: that would put the symbol's exact channel --
+        # and, for the same class, very nearly the symbol itself -- into its own input.
+        if global_id == record.realization_id:
+          continue
+        if (shard_id, realization) in seen:
+          continue
+        seen.add((shard_id, realization))
+        class_index = int(rng.integers(shard.num_classes))
+        fields.append(self.source.read_field(shard_id, realization, class_index))
+        realizations.append(global_id)
+        break
+      else:  # pragma: no cover - only on a degenerate single-realization dataset
+        raise ValueError(
+          "could not find a reference from a different realization; the dataset is too "
+          "small for this conditioning scope"
+        )
+    return np.stack(fields), np.asarray(realizations, dtype=np.int64)
+
+  def __call__(self, record: SymbolRecord, rng: np.random.Generator):
+    """Grain ``random_map`` signature: the RNG is derived per record, deterministically."""
+    if self.config.scope == "same_realization":
+      fields, realizations = self._pilot_references(record, rng)
+    else:
+      fields, realizations = self._pool_references(record, rng)
+
+    images = to_observable(fields, self.observable)
+    k_max = self.config.k_max
+    k = images.shape[0]
+
+    # Pad to K_max with zeros and mark them invalid.  The zeros are never read -- the encoder
+    # masks them -- but leaving the slot uninitialised would make batches non-deterministic.
+    padded = np.zeros((k_max, *images.shape[1:]), dtype=np.float32)
+    padded[:k] = images
+    mask = np.zeros(k_max, dtype=np.bool_)
+    mask[:k] = True
+
+    padded_ids = np.full(k_max, -1, dtype=np.int64)
+    padded_ids[:k] = realizations
+
+    return record, padded, mask, padded_ids
+
+
+def attach_conditioning(sampler: SampleConditioning):
+  """Adapt :class:`SampleConditioning` into a transform producing an :class:`Example`.
+
+  Kept separate so the sampler can be tested on its own, returning raw arrays, without the
+  Example bookkeeping getting in the way.
+  """
+  from csc.data.transforms import Example
+
+  def transform(record: SymbolRecord, rng: np.random.Generator) -> Example:
+    record, cond, mask, ids = sampler(record, rng)
+    return Example(
+      image=to_observable(record.field, sampler.observable),
+      label=record.label,
+      log_cn2=record.log_cn2,
+      shard_id=record.shard_id,
+      realization_id=record.realization_id,
+      class_index=record.class_index,
+      cond=cond,
+      cond_mask=mask,
+      cond_realization_ids=ids,
+    )
+
+  return transform

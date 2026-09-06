@@ -221,7 +221,12 @@ __marimo__/
 *.eqx
 
 # Results
+# Result *blobs* are derived and large; the index and the summary are small, committed, and the
+# only durable record of what a study found -- regenerate them with scripts/build_results_index.py.
 /results/*
+!/results/index.md
+!/results/summary.json
+!/results/figures/
 *.png
 
 # Data
@@ -229,3 +234,25 @@ __marimo__/
 
 # Mac
 .DS_Store
+# ---- planning notes (working document, not part of the deliverable) ----
+docs/plan/
+
+# ---- csc pipeline artifacts ----
+runs/
+data/v2/
+data/100x100/
+data/250x250/
+data/500x500/
+*.h5
+*.eqx
+*.npy
+.jax_cache/
+sweep.db
+
+# Generated datasets.  Shards are hundreds of megabytes to hundreds of gigabytes and are fully
+# reproducible from scripts/generate_dataset.sh plus the seeds recorded inside each file, so there
+# is nothing to gain by tracking them.  The legacy generator now lives under legacy/.
+/data/
+
+# Training runs: checkpoints, logs, copied configs, evaluation results.
+/runs/
