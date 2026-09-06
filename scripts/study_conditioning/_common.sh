@@ -84,7 +84,9 @@ pack_cell() {
     local resolution="$1"
     [[ -z "${PACKS}" ]] && return 0
 
+    # Packs are named for the resolution they hold, so the native cell resolves to a number.
     local cell="${resolution}"
+    [[ "${cell}" == "native" ]] && cell="$(native_resolution)"
     for split in train val; do
         local out="${PACKS}/${cell}/${split}"
         if [[ -f "${out}/header.json" ]]; then
@@ -95,7 +97,7 @@ pack_cell() {
                     --dataset "${DATA_CONFIG}/${split}/all_cn2"
                     --register "configs/data/${DATA_CONFIG}.py"
                     --out "${out}")
-        [[ "${resolution}" != "native" ]] && args+=(--resolution "${resolution}")
+        args+=(--resolution "${cell}")
         [[ -n "${PACK_WORKERS}" ]] && args+=(--workers "${PACK_WORKERS}")
         "${PYTHON}" scripts/pack_memmap.py "${args[@]}"
     done

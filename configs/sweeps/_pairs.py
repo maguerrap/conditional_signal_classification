@@ -324,11 +324,12 @@ def pairs(
   # one, that reduction already happened at packing time and the loader just reads.
   data = dataclasses.replace(base_data, array_resolution=target)
   if pack_root is not None:
-    cell = "native" if resolution is None else str(target)
+    # Named for the resolution it holds, so one pack root can serve datasets whose native
+    # resolutions differ, and a directory listing says what is in it.
     data = dataclasses.replace(
       data,
-      memmap_dir=f"{pack_root}/{cell}/train",
-      val_memmap_dir=f"{pack_root}/{cell}/val",
+      memmap_dir=f"{pack_root}/{target}/train",
+      val_memmap_dir=f"{pack_root}/{target}/val",
     )
   test_datasets = (*module.PER_CN2_TEST, f"{data_name}/test/all_cn2")
   evaluation = EvalConfig(datasets=test_datasets, save_predictions=True, bootstrap=1000)
