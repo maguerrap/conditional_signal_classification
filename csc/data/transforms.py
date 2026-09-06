@@ -30,7 +30,14 @@ from csc.alphabet import class_bit_table
 from csc.configs.data import NormaliseConfig
 from csc.data.sources import SymbolRecord
 
-__all__ = ["Example", "StackIntoBatch", "ToArrays", "resize_area", "to_observable"]
+__all__ = [
+  "Example",
+  "ReduceReferences",
+  "StackIntoBatch",
+  "ToArrays",
+  "resize_area",
+  "to_observable",
+]
 
 
 @dataclasses.dataclass
@@ -171,21 +178,13 @@ class Normalise:
 
 @dataclasses.dataclass(frozen=True)
 class Resize:
-  """Reduce the array resolution of the symbol, and of the references.
+  """Reduce the array resolution to the sensor's pixel pitch, symbol and references alike.
 
-  The two are separate because they answer different questions.  The symbol's resolution is what
-  the classifier sees and is the experimental variable; the references only have to characterise
-  the *channel* -- how strongly it scatters, at what speckle scale -- which survives a much coarser
-  grid.  Encoding ``K`` references at the symbol's resolution is the largest activation in a
-  conditional model: at 500px with ``B=64, K=4`` the encoder's first convolution alone is 4.1 GB.
-
-  Attributes:
-    target: side length for the symbol, or ``None`` to leave it alone.
-    cond_target: side length for the references, or ``None`` to use ``target``.
+  Both are measured by the same detector, so both arrive at the same resolution.  Feeding the
+  encoder something coarser is a *modelling* choice made later, by :class:`ReduceReferences`.
   """
 
   target: int | None = None
-  cond_target: int | None = None
 
   def __call__(self, example: Example) -> Example:
     """Reduce one example.
@@ -196,12 +195,46 @@ class Resize:
     Returns:
       The same example.
     """
-    if self.target is not None:
-      example.image = resize_area(example.image, self.target)
+    if self.target is None:
+      return example
+    example.image = resize_area(example.image, self.target)
     if example.cond is not None:
-      cond_target = self.cond_target if self.cond_target is not None else self.target
-      if cond_target is not None:
-        example.cond = resize_area(example.cond, cond_target)
+      example.cond = resize_area(example.cond, self.target)
+    return example
+
+
+@dataclasses.dataclass(frozen=True)
+class ReduceReferences:
+  """Encode the references on a coarser grid than the symbol.
+
+  Not a detector effect -- the references come off the same camera as the symbol, and this runs
+  *after* the frame transform and the detector noise so they still do.  It is a statement about
+  what the conditioning encoder needs: the symbol's resolution is what the classifier is being
+  asked about, while the references only have to characterise the channel, and scintillation
+  strength and speckle scale survive a much coarser grid.
+
+  It is also the largest lever on a conditional model's memory.  The encoder runs over ``B * K``
+  images, so at 500px with ``B=64, K=4`` its first convolution alone allocates 4.1 GB and the
+  trunk's forward activations come to 9.8 GB -- before the backward pass, and before the
+  classifier.  At 100px that is 0.39 GB.
+
+  Attributes:
+    target: side length for the references, or ``None`` to leave them at the symbol's.
+  """
+
+  target: int | None = None
+
+  def __call__(self, example: Example) -> Example:
+    """Reduce one example's references.
+
+    Args:
+      example: the example, modified in place.
+
+    Returns:
+      The same example.
+    """
+    if self.target is not None and example.cond is not None:
+      example.cond = resize_area(example.cond, self.target)
     return example
 
 

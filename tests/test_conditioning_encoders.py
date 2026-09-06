@@ -176,3 +176,72 @@ def test_a_reference_resolution_must_divide_what_the_loader_delivers() -> None:
   )
   with pytest.raises(ValueError, match="does not divide"):
     config.validate_against_dataset(resolution=128, num_classes=15, has_pilots=False)
+
+
+def test_the_pipeline_reduces_references_after_augmenting_them(v2_dataset) -> None:
+  """The reduction runs after the frame transform, not before it.
+
+  The symbol and its references come off one camera, so a single frame transform is applied to
+  them together -- which needs them on the same grid.  Reducing the references first makes that
+  concatenation a shape error the moment augmentation is on, and augmentation is on by default.
+  """
+  import dataclasses
+
+  from csc.configs.data import AugmentConfig, DataConfig, NormaliseConfig
+  from csc.configs.model import ConditioningConfig
+  from csc.data.manifest import build_manifest
+  from csc.data.pipeline import build_pipeline
+
+  manifest = build_manifest(v2_dataset[0].parent.parent)
+  native = manifest.shards[0].resolution
+
+  data = DataConfig(
+    dataset="unused",
+    array_resolution=native,
+    workers=0,
+    normalise=NormaliseConfig(kind="none"),
+    # Both groups on: the frame transform is what needs matching grids, and the detector noise
+    # is what must not be averaged away before it is applied.
+    augment=AugmentConfig(roll_deg=(-5.0, 5.0), shift_px=(-3.0, 3.0), read_sigma=0.02),
+  )
+  conditioning = ConditioningConfig(
+    mechanism="film",
+    encoder="cnn_deepsets",
+    scope="same_cn2",
+    k_max=2,
+    reference_resolution=native // 4,
+  )
+
+  spec = build_pipeline(
+    data,
+    manifest=manifest,
+    shards=tuple(manifest.shards),
+    conditioning=conditioning,
+    training=True,
+    num_epochs=1,
+    seed=0,
+    batch_size=2,
+    compute_stats_if_missing=False,
+    stats=None,
+  )
+  batch = next(iter(spec.dataset))
+  assert batch.x.shape[1:3] == (native, native), "the symbol keeps the sensor's resolution"
+  assert batch.cond.shape[2:4] == (native // 4, native // 4), "the references drop to their own"
+
+  # And with augmentation off, so the two paths agree about shapes.
+  plain = dataclasses.replace(data, augment=AugmentConfig.none())
+  spec = build_pipeline(
+    plain,
+    manifest=manifest,
+    shards=tuple(manifest.shards),
+    conditioning=conditioning,
+    training=True,
+    num_epochs=1,
+    seed=0,
+    batch_size=2,
+    compute_stats_if_missing=False,
+    stats=None,
+  )
+  batch = next(iter(spec.dataset))
+  assert batch.x.shape[1:3] == (native, native)
+  assert batch.cond.shape[2:4] == (native // 4, native // 4)
