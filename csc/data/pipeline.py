@@ -54,6 +54,7 @@ def build_source(
   *,
   conditioning: ConditioningConfig | None = None,
   memmap_dir: str | Path | None = None,
+  dataset: str | None = None,
 ):
   """One source over the selected shards.
 
@@ -63,6 +64,7 @@ def build_source(
     conditioning: the model's conditioning settings, which decide whether pilots are needed.
     memmap_dir: read a packed memmap instead of the shards.  The pack holds the observable at
       the resolution it was packed for, so the pipeline skips deriving and resizing it.
+    dataset: the registered view being read, checked against the one the pack was built from.
 
   Returns:
     A :class:`~csc.data.sources.HDF5ShardSource`, or a
@@ -86,7 +88,9 @@ def build_source(
     from csc.data.memmap import MemmapPack
     from csc.data.sources import MemmapShardSource
 
-    return MemmapShardSource(tuple(shards), MemmapPack(memmap_dir), root=manifest.root)
+    return MemmapShardSource(
+      tuple(shards), MemmapPack(memmap_dir), root=manifest.root, dataset=dataset
+    )
   return HDF5ShardSource.from_manifest(manifest, shards, load_pilots=needs_pilots)
 
 

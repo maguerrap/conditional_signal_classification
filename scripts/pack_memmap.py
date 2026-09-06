@@ -51,7 +51,13 @@ def main(argv: list[str] | None = None) -> int:
   parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
   parser.add_argument("--manifest", required=True)
   parser.add_argument("--dataset", required=True, help="a registered dataset name")
-  parser.add_argument("--out", required=True, help="output directory for the pack")
+  parser.add_argument("--out", default=None, help="output directory for the pack")
+  parser.add_argument(
+    "--pack-root",
+    default=None,
+    help="write to <root>/<resolution>/<dataset> instead of --out, which is the layout "
+    "evaluation derives its packs from",
+  )
   parser.add_argument("--observable", default="intensity")
   parser.add_argument(
     "--resolution",
@@ -87,6 +93,17 @@ def main(argv: list[str] | None = None) -> int:
 
   manifest = DatasetManifest.load(args.manifest)
 
+  shards_for_geometry = resolve_dataset(args.dataset, manifest)
+  out = args.out
+  if out is None:
+    if args.pack_root is None:
+      raise SystemExit("pass --out, or --pack-root to use the conventional layout")
+    from csc.data.memmap import pack_directory
+
+    resolution = args.resolution or shards_for_geometry[0].resolution
+    out = str(pack_directory(args.pack_root, resolution, args.dataset))
+  args.out = out
+
   if args.verify:
     pack = MemmapPack(args.out)
     describe(pack, args.out)
@@ -96,7 +113,7 @@ def main(argv: list[str] | None = None) -> int:
     print("pack is current" if not stale else f"{len(stale)} shards changed since packing")
     return 1 if stale else 0
 
-  shards = resolve_dataset(args.dataset, manifest)
+  shards = shards_for_geometry
   native = shards[0].resolution
   target = args.resolution if args.resolution is not None else native
   reduction = "" if target == native else f" (area average, {native // target}:1)"
@@ -121,6 +138,7 @@ def main(argv: list[str] | None = None) -> int:
     dtype=args.dtype,
     resolution=args.resolution,
     workers=args.workers,
+    dataset=args.dataset,
     progress=progress,
   )
   describe(MemmapPack(out), out)

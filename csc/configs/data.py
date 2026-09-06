@@ -246,6 +246,13 @@ class DataConfig:
   #: The pack for ``val_dataset``.  Separate because a pack is a cache of one shard list, and the
   #: validation shards are a different list.
   val_memmap_dir: str | None = None
+  #: Root of a tree of packs, one per ``(resolution, dataset view)``, laid out by
+  #: :func:`csc.data.memmap.pack_directory`.  Evaluation scores a dozen test views per run -- the
+  #: whole point being per-Cn2 metrics -- and naming a directory for each would be a dozen chances
+  #: to name one wrong, so :meth:`for_eval` derives them.  A view with no pack under this root is
+  #: an error rather than a silent fall back to the shards, which reads the same numbers an order
+  #: of magnitude slower.
+  memmap_root: str | None = None
 
   def __post_init__(self) -> None:
     if not self.dataset:
@@ -282,16 +289,26 @@ class DataConfig:
       dataset: the dataset to score.
 
     Returns:
-      A config for that dataset, reading its own pack when it has one and the shards otherwise.
-      A pack is a cache of one shard list, so the training pack cannot serve another dataset --
-      and reading the shards is always correct, only slower.
+      A config for that dataset, reading its own pack when one is available and the shards
+      otherwise.  A pack is a cache of one shard list, so the training pack cannot serve another
+      dataset: the validation pack is used for the validation split, ``memmap_root`` supplies the
+      rest, and with neither the shards are read directly -- always correct, only slower.
     """
+    memmap_dir = None
+    if dataset == self.val_dataset:
+      memmap_dir = self.val_memmap_dir
+    elif self.memmap_root is not None and self.array_resolution is not None:
+      from csc.data.memmap import pack_directory
+
+      memmap_dir = str(pack_directory(self.memmap_root, self.array_resolution, dataset))
+
     return dataclasses.replace(
       self,
       dataset=dataset,
       val_dataset=None,
-      memmap_dir=self.val_memmap_dir if dataset == self.val_dataset else None,
+      memmap_dir=memmap_dir,
       val_memmap_dir=None,
+      memmap_root=None,
       augment=AugmentConfig.none(),
       sampling="all_classes",
       shuffle=False,

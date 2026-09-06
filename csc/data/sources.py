@@ -287,18 +287,26 @@ class MemmapShardSource:
     load_pilots: always ``False``; a pack stores no pilot beams.
   """
 
-  def __init__(self, shards: Sequence[ShardSpec], pack, *, root: str | Path = ".") -> None:
+  def __init__(
+    self,
+    shards: Sequence[ShardSpec],
+    pack,
+    *,
+    root: str | Path = ".",
+    dataset: str | None = None,
+  ) -> None:
     """Bind a pack to the shards it was built from.
 
     Args:
       shards: the shards the pack covers, in packing order.
       pack: an open :class:`csc.data.memmap.MemmapPack`.
       root: directory the shard paths are relative to, kept for parity with the HDF5 source.
+      dataset: the registered view being read.  When both this and the pack record a name, they
+        must agree -- a pack of the wrong view has the right shape and the wrong samples.
 
     Raises:
-      ValueError: if the pack does not cover exactly these shards, in this order.  A pack is a
-        cache keyed on its shard list; reading it against a different selection would silently
-        return the wrong samples.
+      ValueError: if the pack does not cover exactly these shards, in this order, or was built
+        from a different dataset view.
     """
     self.index = ShardIndex(shards)
     self.root = str(root)
@@ -307,6 +315,13 @@ class MemmapShardSource:
     self.resolution = int(pack.header.resolution)
     self.num_classes = int(pack.header.num_classes)
     self.observable = str(pack.header.observable)
+
+    packed_dataset = getattr(pack.header, "dataset", "")
+    if dataset and packed_dataset and packed_dataset != dataset:
+      raise ValueError(
+        f"the pack at {getattr(pack, 'directory', '?')} was built from {packed_dataset!r} but "
+        f"{dataset!r} was requested. These select different samples; pack the view you mean."
+      )
 
     packed = [entry["path"] for entry in pack.header.shards]
     wanted = [str(s.path) for s in shards]

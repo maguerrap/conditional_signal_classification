@@ -26,7 +26,7 @@ import numpy as np
 
 from csc.data.transforms import resize_area, to_observable
 
-__all__ = ["MemmapPack", "PackHeader", "pack_dataset"]
+__all__ = ["MemmapPack", "PackHeader", "pack_dataset", "pack_directory"]
 
 #: Bumped when the layout changes, so an old pack is rejected rather than misread.
 PACK_VERSION = 1
@@ -37,6 +37,10 @@ class PackHeader:
   """Everything needed to interpret ``data.npy`` and to know whether it is still valid."""
 
   version: int
+  #: The registered dataset this pack was built from.  Checked on read: the directory name is a
+  #: convenience, and a pack of the wrong view would otherwise read cleanly and score the wrong
+  #: samples.
+  dataset: str
   observable: str
   dtype: str
   shape: tuple[int, ...]
@@ -51,6 +55,7 @@ class PackHeader:
   def to_dict(self) -> dict:
     return {
       "version": self.version,
+      "dataset": self.dataset,
       "observable": self.observable,
       "dtype": self.dtype,
       "shape": list(self.shape),
@@ -63,6 +68,7 @@ class PackHeader:
   def from_dict(cls, payload: dict) -> PackHeader:
     return cls(
       version=int(payload["version"]),
+      dataset=str(payload.get("dataset", "")),
       observable=payload["observable"],
       dtype=payload["dtype"],
       shape=tuple(payload["shape"]),
@@ -119,6 +125,7 @@ def pack_dataset(
   dtype: str = "float16",
   resolution: int | None = None,
   workers: int | None = None,
+  dataset: str = "",
   progress=None,
 ) -> Path:
   """Write ``shards`` into one memmap plus a JSON header, returning the directory.
@@ -143,6 +150,8 @@ def pack_dataset(
       the full-resolution read: the box average happens once here, not per sample per epoch.
     workers: processes to pack with.  ``None`` uses one per core, capped at the shard count;
       ``1`` packs in this process, which is what the tests and a small dataset want.
+    dataset: the registered name these shards came from, recorded so a reader can check that the
+      pack it opened is the view it meant to open.
     progress: called as ``(done, total)`` after each shard.
 
   Returns:
@@ -253,6 +262,7 @@ def pack_dataset(
 
   header = PackHeader(
     version=PACK_VERSION,
+    dataset=dataset,
     observable=observable,
     dtype=dtype,
     shape=shape,
@@ -283,8 +293,26 @@ class MemmapPack:
   """Read-only view of a pack.  Opening one costs no memory."""
 
   def __init__(self, directory: str | Path) -> None:
+    """Open a pack.
+
+    Args:
+      directory: the pack directory, holding ``data.npy`` and ``header.json``.
+
+    Raises:
+      FileNotFoundError: if no pack is there, naming what to build.  A config that points at a
+        pack and finds none is a mistake worth stopping for: falling back to the shards would be
+        correct and an order of magnitude slower, which is not a difference anyone notices in
+        time.
+      ValueError: if the pack was written by a different pack version.
+    """
     self.directory = Path(directory)
-    payload = json.loads((self.directory / "header.json").read_text())
+    header_path = self.directory / "header.json"
+    if not header_path.is_file():
+      raise FileNotFoundError(
+        f"no pack at {self.directory}. Build it with scripts/pack_memmap.py --out "
+        f"{self.directory}, or unset the memmap setting that points here to read the shards."
+      )
+    payload = json.loads(header_path.read_text())
     self.header = PackHeader.from_dict(payload)
     if self.header.version != PACK_VERSION:
       raise ValueError(
@@ -322,3 +350,22 @@ class MemmapPack:
       elif content_sha256(path) != entry["sha256"]:
         stale.append(f"{entry['path']}: changed since packing")
     return stale
+
+
+def pack_directory(root: str | Path, resolution: int, dataset: str) -> Path:
+  """Where the pack for one dataset view at one resolution lives.
+
+  A convention rather than a configured path, because a study packs a dozen views at four
+  resolutions and writing out forty-eight paths is forty-eight chances to write one wrong.  The
+  dataset name is recorded inside the pack too, and checked on read, so the directory name stays
+  readable without becoming the only thing that identifies it.
+
+  Args:
+    root: the pack root.
+    resolution: side length the pack holds.
+    dataset: the registered dataset name.
+
+  Returns:
+    ``<root>/<resolution>/<dataset with "/" replaced by "_">``.
+  """
+  return Path(root) / str(resolution) / dataset.replace("/", "_")
