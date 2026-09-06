@@ -18,6 +18,7 @@ Built on **JAX**, **Flax NNX**, **Optax**, **Orbax** and **Grain**.
 - [Conditioning on the channel](#conditioning-on-the-channel)
 - [Installation](#installation)
 - [Quickstart](#quickstart)
+- [Packing](#packing)
 - [The conditioning study](#the-conditioning-study)
 - [Repository layout](#repository-layout)
 - [Design notes](#design-notes)
@@ -200,9 +201,11 @@ csc-generate --out data/v2/small/train/cn2-4.4e-09.h5 --preset small \
 csc-train --config configs/experiments/film_cnn.py --manifest data/v2/small/manifest.json
 csc-eval --run runs/film_cnn/<run-id> --manifest data/v2/small/manifest.json --checkpoint best
 
-# 3. Pack the dataset once, so concurrent jobs share one copy through the page cache.
+# 3. Pack the observable once, at the resolution the model will receive. This is what keeps
+#    the loader from being the bottleneck; see "Packing" below.
 python scripts/pack_memmap.py --manifest data/v2/study/manifest.json \
-    --dataset lg15/res100_bin5/train/all_cn2 --out data/packs/study_train
+    --dataset lg15/res500_bin1/train/all_cn2 --resolution 100 \
+    --out data/packs/study_100/train
 
 # 4. Run many experiments concurrently across every GPU on the node.
 csc-sweep --sweep configs/sweeps/conditioning_ablation.py --gpus 0-15 --jobs-per-gpu 2 --resume
@@ -237,10 +240,10 @@ Check the cost before committing a node to it:
 csc-generate --estimate --preset study --train 200 --val 50 --test 50
 ```
 
-| Preset | Grid | Samples | Field solves | On disk | Memmap pack |
+| Preset | Grid | Samples | Field solves | Shards on disk | Pack at 100px |
 |---|---|---|---|---|---|
-| `study` | 500² × 100 | 58,500 | 58,500 | **117 GB** | 29 GB |
-| `medium` | 250² × 100 | 58,500 | 58,500 | 29 GB | 7 GB |
+| `study` | 500² × 100 | 58,500 | 58,500 | **117 GB** | 1.2 GB |
+| `medium` | 250² × 100 | 58,500 | 58,500 | 29 GB | 1.2 GB |
 
 **No pilot beams are stored by default**, and that is the single biggest reason those numbers are
 what they are. A pilot is a *full propagated field*, the same size as the symbol, and because every
@@ -264,7 +267,8 @@ Rows stream to disk as they are produced, into a `.h5.partial` file renamed into
 shard is complete — so the write overlaps the propagation, peak memory is one row rather than a
 whole 3 GB shard, and a `*.h5` file still means a finished shard.
 
-What training actually reads is the memmap pack — one real float16 image per sample, no phase.
+What training actually reads is the pack — one real float16 image per sample, at the resolution
+the network receives. See [§ Packing](#packing).
 
 Set `GPUS` to generate in parallel. Shards are independent — separate solves writing separate
 files — so the only shared state is the seed layout, and that is fixed up front by `plan_shards`
@@ -329,6 +333,179 @@ runs/film_cnn/20260904-141203-a1b2c3d4/
 
 ---
 
+## Packing
+
+**Read this before training on a 500² dataset.** A shard holds the complex field at the solver's
+own resolution, so feeding a 100px network from it means reading a 2 MB frame, squaring it, and
+area-averaging 25 pixels into one — *per sample, per epoch, in every concurrent job*. Packing does
+that reduction once and stores the result.
+
+Measured on real pipeline builds, single worker, same 64px output:
+
+| what the loader reads | samples/s |
+|---|---|
+| 256² shards → intensity → area-average to 64 | 104 |
+| 64² packed float16 memmap | **5,439** |
+
+52× — and the two agree to **4.3e-04** relative, which is float16 storage precision. At the 500→100
+ratio the study uses, the per-sample cost is 0.809 ms against 0.001 ms. A GPU consuming a few
+thousand samples per second will sit idle on the first path and busy on the second.
+
+### Packing one resolution
+
+```bash
+for split in train val; do
+    python scripts/pack_memmap.py \
+        --manifest data/v2/study/manifest.json \
+        --dataset "lg15/res500_bin1/${split}/all_cn2" \
+        --resolution 100 --out "data/packs/study_100/${split}"
+done
+```
+
+Train and validation get separate packs, because a pack is a cache of **one shard list** and they
+are different lists. Reading the wrong one is refused, not silently mislabelled.
+
+Both the packing and `--verify` report the geometry, and it is recorded in the pack's
+`header.json`, so what a pack holds is never something to infer from its directory name:
+
+```text
+256px shards -> 64px pack (area average, 4:1), intensity, float16
+...
+data/packs/study_100/train
+  39,000 samples at 100x100, float16, intensity, from 13 shards
+  0.78 GB  (20.0 KB/sample)
+```
+
+The run directory records it too — `artifacts/model_summary.txt` carries an `input source` line
+naming the source, its geometry and its observable, so a slow run and a fast one are
+distinguishable afterwards.
+
+### Packing several resolutions
+
+`--resolution` must **divide** the shards' 500px, because the reduction is an area average; a
+non-divisor is refused with the divisors named. That gives five useful sizes:
+
+| `--resolution` | bytes/sample | train pack | val pack | pack time |
+|---|---|---|---|---|
+| 500 | 500 KB | 19.5 GB | 4.9 GB | ~4 min |
+| 250 | 125 KB | 4.9 GB | 1.2 GB | ~4 min |
+| 125 | 31 KB | 1.2 GB | 305 MB | ~4 min |
+| **100** | 20 KB | **780 MB** | 195 MB | ~4 min |
+| 50 | 5 KB | 195 MB | 49 MB | ~4 min |
+
+The pack *time* barely moves because it is dominated by reading the 78 GB of shards; only the
+output shrinks. So pack every resolution you intend to compare in one pass over the data:
+
+```bash
+for res in 500 250 125 100 50; do
+    for split in train val; do
+        python scripts/pack_memmap.py \
+            --manifest data/v2/study/manifest.json \
+            --dataset "lg15/res500_bin1/${split}/all_cn2" \
+            --resolution "${res}" --out "data/packs/study_${res}/${split}"
+    done
+done
+```
+
+All five together are 33 GB, against 117 GB of shards. Not every model needs every size — the
+patch-based backbones need a resolution their patch size divides — but packing is cheap enough
+that deciding later costs nothing.
+
+### Training from a pack
+
+Two fields point at it, and `array_resolution` must **agree with the pack**: a pack is not resized
+on load, so a disagreement would build the model for one size and feed it another. That is refused
+at pipeline construction, naming both numbers.
+
+```bash
+csc-train --config configs/experiments/study_cnn.py \
+    --manifest data/v2/study/manifest.json \
+    --cfg.data.array_resolution=100 \
+    --cfg.data.memmap_dir=data/packs/study_100/train \
+    --cfg.data.val_memmap_dir=data/packs/study_100/val
+```
+
+For a resolution sweep, the same three flags vary together:
+
+```bash
+for res in 500 250 125 100 50; do
+    csc-train --config configs/experiments/study_cnn.py \
+        --manifest data/v2/study/manifest.json --workdir "runs/res${res}" \
+        "--cfg.data.array_resolution=${res}" \
+        "--cfg.data.memmap_dir=data/packs/study_${res}/train" \
+        "--cfg.data.val_memmap_dir=data/packs/study_${res}/val"
+done
+```
+
+To bake it into a config instead of passing flags, set the two fields on the data config:
+
+```python
+import dataclasses
+import study500
+
+from csc.configs.data import DataConfig
+
+
+def get_config() -> DataConfig:
+  return dataclasses.replace(
+    study500.get_config(),
+    array_resolution=100,
+    memmap_dir="data/packs/study_100/train",
+    val_memmap_dir="data/packs/study_100/val",
+  )
+```
+
+`scripts/run_study.sh` does the whole sequence — generate, verify, pack, train, evaluate — with
+`RESOLUTION` selecting which pack it builds and trains from:
+
+```bash
+GPUS=0-15 RESOLUTION=100 scripts/run_study.sh
+STAGES=pack,train,eval RESOLUTION=50 scripts/run_study.sh   # reuse the shards, repack smaller
+```
+
+**The shards remain the source of truth.** A pack stores the observable — real, float16, already
+coarsened — so it cannot reconstruct the phase and cannot serve `scope="same_realization"`, which
+reads pilot beams; the pipeline refuses that combination rather than quietly returning something
+else. Everything a pack *can* serve, it serves identically: the pipeline skips `ToObservable` and
+`Resize` when reading one, because deriving an intensity from an intensity would square it.
+
+Sizes for the study grid, and the time to build each pack at the 384 MB/s measured end to end:
+
+| pack | samples | reads | writes | time |
+|---|---|---|---|---|
+| train | 39,000 | 78 GB | 780 MB | ~3.4 min |
+| val | 9,750 | 19.5 GB | 200 MB | ~0.8 min |
+
+A pack is also one file, so sixteen concurrent jobs share a single resident copy through the page
+cache instead of each paging its own.
+
+**A pack is a cache, and a stale cache is worse than none** — the run completes, the numbers look
+plausible, and they describe data that no longer exists. `--verify` re-hashes every source shard:
+
+```bash
+python scripts/pack_memmap.py --manifest data/v2/study/manifest.json \
+    --dataset lg15/res500_bin1/train/all_cn2 --out data/packs/study_100/train --verify
+```
+
+Evaluation reads the **shards**, not the pack: the test datasets are thirteen per-Cn² views a
+training pack does not cover, and scoring is not throughput-bound. `DataConfig.for_eval` drops
+`memmap_dir` for any dataset that is not the validation split, so this needs no flag.
+
+To find out which regime a run is in, measure it:
+
+```bash
+python scripts/bench_pipeline.py --config configs/experiments/study_cnn.py \
+    --manifest data/v2/study/manifest.json --variants
+```
+
+`--variants` rebuilds the pipeline with one stage removed at a time and reports what each costs, so
+"should I drop the augmentation?" is a measurement rather than a guess. `--sweep-workers 0,4,8,16`
+finds the worker count. Normalisation statistics are computed once outside the timed section, and
+each configuration is timed twice with the faster reported — otherwise whichever ran first pays for
+the cold page cache and looks worst.
+
+---
+
 ## The conditioning study
 
 The claim under test is narrow: **giving a receiver a handful of other measurements taken through
@@ -348,10 +525,15 @@ own resolution with the phase intact, and a lower-resolution experiment coarsens
 than getting its own dataset. `csc-generate --estimate --preset study --train 200 --val 50 --test
 50` prints the cost before you commit a node to it.
 
-Then pack the memmap once, so concurrent jobs share one resident copy:
+Then pack the observable at the resolution the models will receive — see
+[§ Packing](#packing) for why this is not optional at 500²:
 
 ```bash
-python scripts/pack_memmap.py --manifest data/v2/study/manifest.json
+for split in train val; do
+    python scripts/pack_memmap.py --manifest data/v2/study/manifest.json \
+        --dataset "lg15/res500_bin1/${split}/all_cn2" \
+        --resolution 100 --out "data/packs/study_100/${split}"
+done
 ```
 
 ### Run the pairs
