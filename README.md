@@ -655,6 +655,7 @@ legacy/          the superseded implementation, kept as a document (see legacy/R
 
 | Document | What it covers |
 |---|---|
+| [scripts/README.md](scripts/README.md) | The runbook: generate, pack at each resolution, run the conditioning study, read the result |
 | [docs/data_format.md](docs/data_format.md) | The v2 shard layout, seed allocation, and the linearity invariant that checks it |
 | [docs/results_format.md](docs/results_format.md) | `results.h5`, `predictions.h5`, and every metric the evaluator writes |
 | [docs/adding_a_model.md](docs/adding_a_model.md) | Adding a backbone or a conditioning mechanism, and the five rules the tests enforce |
