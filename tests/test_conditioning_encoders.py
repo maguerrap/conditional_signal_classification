@@ -10,6 +10,16 @@ no state across the batch.  That rests on the normalisation: GroupNorm normalise
 channel groups, independent of its neighbours.  A BatchNorm trunk would make the fold mix statistics
 across examples *and* across a single example's own references, and the code for one symbol would
 depend on which other symbols happened to be batched with it.  These tests are what would fail.
+
+**These are not the permutation-invariance tests, and the two axes must not be confused.**
+
+* *Permutation invariance* is over ``K``: the references are an unordered set, so reordering one
+  example's own references must leave its code unchanged.  That is the modelling requirement, and
+  it lives in ``test_conditioning_is_permutation_invariant`` and
+  ``test_reordering_the_references_changes_nothing``, both of which permute ``axis=1``.
+* *Cross-example independence* is over ``B``, and is what this file covers.  Permuting the batch is
+  not a symmetry to be invariant to -- the codes must move with their examples, which is
+  equivariance, and follows from independence rather than restating it.
 """
 
 from __future__ import annotations

@@ -2,9 +2,11 @@
 
 Two properties are non-negotiable and both are tested:
 
-**Permutation invariance.**  The references are an unordered set -- a pilot preamble has no
-canonical ordering -- so the code must not depend on which slot a reference landed in.  Every
-encoder here pools across the reference axis with a symmetric function.
+**Permutation invariance, over the reference axis.**  The references are an unordered set -- a
+pilot preamble has no canonical ordering -- so the code must not depend on which of an example's
+own ``K`` slots a reference landed in.  Every encoder here pools across that axis with a symmetric
+function.  This says nothing about the batch axis, over which the encoder is not invariant but
+equivariant: each example's code follows its own example.
 
 **Mask correctness.**  Batches are padded to ``K_max`` so that a varying K never retriggers
 compilation, which means padded slots must be *excluded*, not zeroed.  A zeroed image is a
