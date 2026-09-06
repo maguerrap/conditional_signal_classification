@@ -63,6 +63,13 @@ def main(argv: list[str] | None = None) -> int:
   )
   parser.add_argument("--dtype", default="float16")
   parser.add_argument(
+    "--workers",
+    type=int,
+    default=None,
+    help="processes to pack with; one per core by default, capped at the shard count. Shards "
+    "occupy disjoint row ranges, so they pack independently",
+  )
+  parser.add_argument(
     "--register", action="append", default=None, help="config file registering the dataset"
   )
   parser.add_argument("--verify", action="store_true", help="check an existing pack and exit")
@@ -93,11 +100,15 @@ def main(argv: list[str] | None = None) -> int:
   native = shards[0].resolution
   target = args.resolution if args.resolution is not None else native
   reduction = "" if target == native else f" (area average, {native // target}:1)"
+  from csc.data.memmap import _worker_count
+
+  count = _worker_count(args.workers, len(shards))
   print(f"packing {len(shards)} shards of {args.dataset} -> {args.out}", flush=True)
   print(
     f"  {native}px shards -> {target}px pack{reduction}, {args.observable}, {args.dtype}",
     flush=True,
   )
+  print(f"  {count} worker{'' if count == 1 else 's'}", flush=True)
 
   def progress(done: int, total: int) -> None:
     print(f"  {done}/{total} shards", flush=True)
@@ -109,6 +120,7 @@ def main(argv: list[str] | None = None) -> int:
     observable=args.observable,
     dtype=args.dtype,
     resolution=args.resolution,
+    workers=args.workers,
     progress=progress,
   )
   describe(MemmapPack(out), out)

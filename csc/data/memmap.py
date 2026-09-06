@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -70,6 +72,44 @@ class PackHeader:
     )
 
 
+def _pack_one_shard(job: dict) -> tuple[int, str]:
+  """Pack one shard into its slice of the memmap, and hash the file it came from.
+
+  Runs in a worker process.  Shards occupy disjoint, contiguous row ranges, so workers write the
+  same file without coordinating -- and each one hashes the shard it just read, while the bytes
+  are still in the page cache.
+
+  Args:
+    job: the shard's path, its row offset, its geometry and the pack's settings.
+
+  Returns:
+    The shard's index in the pack, and its content hash.
+
+  Raises:
+    ValueError: if the shard's geometry does not match what the scan recorded, which means the
+      file changed between the scan and the write.
+  """
+  import h5py
+
+  from csc.data.format import content_sha256
+
+  array = np.lib.format.open_memmap(job["out"], mode="r+")
+  offset = job["offset"]
+  with h5py.File(job["path"], "r") as handle:
+    symbols = handle["psi_symbol"]
+    if symbols.shape[0] != job["n_realizations"]:
+      raise ValueError(f"{job['path']} changed between the scan and the write")
+    for realization in range(job["n_realizations"]):
+      block = to_observable(symbols[realization], job["observable"])
+      if job["target"] != job["source_resolution"]:
+        block = resize_area(block, job["target"])
+      array[offset : offset + block.shape[0]] = block.astype(job["dtype"])
+      offset += block.shape[0]
+  array.flush()
+  del array
+  return job["index"], content_sha256(job["path"])
+
+
 def pack_dataset(
   shards,
   root: str | Path,
@@ -78,6 +118,7 @@ def pack_dataset(
   observable: str = "intensity",
   dtype: str = "float16",
   resolution: int | None = None,
+  workers: int | None = None,
   progress=None,
 ) -> Path:
   """Write ``shards`` into one memmap plus a JSON header, returning the directory.
@@ -85,6 +126,11 @@ def pack_dataset(
   ``float16`` by default.  The intensities span a few orders of magnitude and the network
   normalises them anyway, so eleven bits of mantissa is far more than the physics justifies --
   and halving the file halves the page cache every concurrent job shares.
+
+  **Shards are packed in parallel.**  Each occupies a disjoint, contiguous row range, so workers
+  write the same file without coordinating, and each hashes the shard it just read while those
+  bytes are still in the page cache.  Packing is bound by reading the shards -- 78 GB for the
+  study's training split -- so this is the difference between minutes and most of an hour.
 
   Args:
     shards: the shards to pack, in the order the flat index visits them.
@@ -95,6 +141,8 @@ def pack_dataset(
     resolution: pack at this side length instead of the shards' own.  Must divide it, because
       the reduction is an area average.  This is where a coarse training run stops paying for
       the full-resolution read: the box average happens once here, not per sample per epoch.
+    workers: processes to pack with.  ``None`` uses one per core, capped at the shard count;
+      ``1`` packs in this process, which is what the tests and a small dataset want.
     progress: called as ``(done, total)`` after each shard.
 
   Returns:
@@ -109,16 +157,14 @@ def pack_dataset(
 
   import h5py
 
-  from csc.data.format import content_sha256
-
+  # The scan opens headers only -- shapes, not data -- so it costs nothing next to the write.
   entries: list[dict] = []
   total_rows = 0
   source_resolution = None
   num_classes = None
   for shard in shards:
     with h5py.File(root / shard.path, "r") as handle:
-      symbols = handle["psi_symbol"]
-      n_realizations, classes, height, width = symbols.shape
+      n_realizations, classes, height, width = handle["psi_symbol"].shape
     if source_resolution is None:
       source_resolution, num_classes = height, classes
     elif (height, classes) != (source_resolution, num_classes):
@@ -127,18 +173,17 @@ def pack_dataset(
         f"{source_resolution}x{source_resolution} with {num_classes} of the shards before it; "
         "a pack holds one geometry"
       )
-    rows = n_realizations * classes
     entries.append(
       {
         "path": str(shard.path),
-        "rows": rows,
+        "rows": n_realizations * classes,
         "n_realizations": n_realizations,
         "cn2": float(shard.cn2),
         "split": shard.split,
-        "sha256": content_sha256(root / shard.path),
+        "sha256": "",
       }
     )
-    total_rows += rows
+    total_rows += n_realizations * classes
 
   target = resolution if resolution is not None else source_resolution
   if source_resolution % target:
@@ -151,21 +196,60 @@ def pack_dataset(
   array = np.lib.format.open_memmap(
     out_dir / "data.npy", mode="w+", dtype=np.dtype(dtype), shape=shape
   )
+  del array  # allocated on disk; the workers reopen it
 
+  jobs = []
   offset = 0
   for index, (shard, entry) in enumerate(zip(shards, entries, strict=True)):
-    with h5py.File(root / shard.path, "r") as handle:
-      symbols = handle["psi_symbol"]
-      for realization in range(entry["n_realizations"]):
-        block = to_observable(symbols[realization], observable)
-        if target != source_resolution:
-          block = resize_area(block, target)
-        array[offset : offset + block.shape[0]] = block.astype(dtype)
-        offset += block.shape[0]
-    if progress is not None:
-      progress(index + 1, len(entries))
-  array.flush()
-  del array
+    jobs.append(
+      {
+        "index": index,
+        "path": str(root / shard.path),
+        "out": str(out_dir / "data.npy"),
+        "offset": offset,
+        "n_realizations": entry["n_realizations"],
+        "observable": observable,
+        "dtype": dtype,
+        "target": target,
+        "source_resolution": source_resolution,
+      }
+    )
+    offset += entry["rows"]
+
+  count = _worker_count(workers, len(jobs))
+  done = 0
+  if count == 1:
+    for done, job in enumerate(jobs, start=1):
+      index, digest = _pack_one_shard(job)
+      entries[index]["sha256"] = digest
+      if progress is not None:
+        progress(done, len(jobs))
+  else:
+    import concurrent.futures
+
+    try:
+      with concurrent.futures.ProcessPoolExecutor(max_workers=count) as pool:
+        for index, digest in pool.map(_pack_one_shard, jobs):
+          entries[index]["sha256"] = digest
+          done += 1
+          if progress is not None:
+            progress(done, len(jobs))
+    except concurrent.futures.process.BrokenProcessPool:
+      # A worker process re-imports the caller's ``__main__``, which fails when there is no file
+      # to import -- ``python -`` and some REPLs.  Packing correctly and slowly beats not at all,
+      # but say so rather than leaving a four-fold slowdown to be discovered by stopwatch.
+      warnings.warn(
+        "could not start worker processes, packing in this process instead. This is usually a "
+        "caller whose __main__ cannot be re-imported; run packing from a script or pass "
+        "workers=1 to silence it.",
+        RuntimeWarning,
+        stacklevel=2,
+      )
+      for done, job in enumerate(jobs, start=1):
+        index, digest = _pack_one_shard(job)
+        entries[index]["sha256"] = digest
+        if progress is not None:
+          progress(done, len(jobs))
 
   header = PackHeader(
     version=PACK_VERSION,
@@ -178,6 +262,21 @@ def pack_dataset(
   )
   (out_dir / "header.json").write_text(json.dumps(header.to_dict(), indent=2) + "\n")
   return out_dir
+
+
+def _worker_count(requested: int | None, shards: int) -> int:
+  """How many processes to pack with.
+
+  Args:
+    requested: what the caller asked for, or ``None`` for one per core.
+    shards: the number of shards, which bounds any useful parallelism.
+
+  Returns:
+    At least one, never more than there are shards.
+  """
+  if requested is not None:
+    return max(1, min(requested, shards))
+  return max(1, min(os.cpu_count() or 1, shards))
 
 
 class MemmapPack:

@@ -306,3 +306,44 @@ def test_a_pack_and_array_resolution_must_agree(tmp_path: Path, v2_dataset: list
       batch_size=2,
       compute_stats_if_missing=False,
     )
+
+
+def test_packing_in_parallel_gives_the_same_bytes(tmp_path: Path, v2_dataset: list[Path]) -> None:
+  """Shards occupy disjoint row ranges, so the worker count must not change the result.
+
+  Each worker writes its own slice of the memmap and hashes its own shard, so nothing is shared
+  and nothing is ordered -- but a row written at the wrong offset would produce a pack that reads
+  cleanly and mislabels every sample after the first shard.
+  """
+  import json
+
+  import numpy as np
+
+  from csc.data.manifest import build_manifest
+  from csc.data.memmap import pack_dataset
+
+  manifest = build_manifest(v2_dataset[0].parent.parent)
+  assert len(manifest.shards) > 1, "one shard would not exercise the offsets"
+
+  pack_dataset(manifest.shards, manifest.root, tmp_path / "serial", workers=1)
+  pack_dataset(manifest.shards, manifest.root, tmp_path / "parallel", workers=4)
+
+  serial = np.load(tmp_path / "serial" / "data.npy", mmap_mode="r")
+  parallel = np.load(tmp_path / "parallel" / "data.npy", mmap_mode="r")
+  assert np.array_equal(np.asarray(serial), np.asarray(parallel))
+
+  headers = [
+    json.loads((tmp_path / name / "header.json").read_text()) for name in ("serial", "parallel")
+  ]
+  assert headers[0] == headers[1]
+  assert all(entry["sha256"] for entry in headers[1]["shards"]), "every shard must be hashed"
+
+
+def test_the_worker_count_never_exceeds_the_shard_count() -> None:
+  """Parallelism is per shard, so more processes than shards would only add startup cost."""
+  from csc.data.memmap import _worker_count
+
+  assert _worker_count(16, 3) == 3
+  assert _worker_count(1, 100) == 1
+  assert _worker_count(None, 2) <= 2
+  assert _worker_count(0, 5) == 1
