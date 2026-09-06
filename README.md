@@ -555,8 +555,10 @@ the cold page cache and looks worst.
 
 ## The conditioning study
 
-**[scripts/README.md](scripts/README.md) is the runbook** — every command, in order, with the knobs
-and a one-minute rehearsal. What follows is why it is shaped that way.
+**[docs/running_the_study.md](docs/running_the_study.md) is the runbook** — every command in order,
+with the output each should produce and what to do when it does not.
+[scripts/README.md](scripts/README.md) is the shorter tour. What follows is why it is shaped this
+way.
 
 The claim under test is narrow: **giving a receiver a handful of other measurements taken through
 the same turbulence strength makes it decode better.** The design is paired — eight architectures,
@@ -658,7 +660,8 @@ legacy/          the superseded implementation, kept as a document (see legacy/R
 
 | Document | What it covers |
 |---|---|
-| [scripts/README.md](scripts/README.md) | The runbook: generate, pack at each resolution, run the conditioning study, read the result |
+| [docs/running_the_study.md](docs/running_the_study.md) | Step-by-step execution of the study, with expected output and failure modes at every stage |
+| [scripts/README.md](scripts/README.md) | What each script is, and the study in five steps |
 | [docs/data_format.md](docs/data_format.md) | The v2 shard layout, seed allocation, and the linearity invariant that checks it |
 | [docs/results_format.md](docs/results_format.md) | `results.h5`, `predictions.h5`, and every metric the evaluator writes |
 | [docs/adding_a_model.md](docs/adding_a_model.md) | Adding a backbone or a conditioning mechanism, and the five rules the tests enforce |

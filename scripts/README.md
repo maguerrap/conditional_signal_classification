@@ -18,6 +18,9 @@ Shell and Python drivers. Everything here is a thin wrapper over `csc-generate`,
 
 # Does conditioning help?
 
+For step-by-step execution — expected output at each stage, and what to do when it does not
+appear — see [docs/running_the_study.md](../docs/running_the_study.md). This is the shorter tour.
+
 The claim: **giving a receiver a handful of other measurements taken through the same turbulence
 strength makes it decode better.**
 
@@ -111,7 +114,7 @@ refused with the divisors named. The useful sizes, and what each pack costs:
 
 | resolution | train pack | val pack | note |
 |---|---|---|---|
-| 500 | 19.5 GB | 4.9 GB | the shards' own; `native` in the script names |
+| 500 | 19.5 GB | 4.9 GB | the shards' own; the cell is named `native` |
 | 250 | 4.9 GB | 1.2 GB | `02_coarse_half.sh` |
 | 125 | 1.2 GB | 305 MB | `03_coarse_quarter.sh` |
 | 50 | 195 MB | 49 MB | `04_coarse_eighth.sh` |
