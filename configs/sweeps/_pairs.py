@@ -59,6 +59,30 @@ K_MAX = 4
 WAIST_PIXELS_NATIVE = 30.0
 
 
+#: Side length the reference encoder is aimed at.  The encoder runs over ``B * K`` images, so at
+#: the symbol's own 500px its first convolution alone allocates 4.1 GB at ``B=64, K=4`` -- enough
+#: to put a conditional model out of memory before the classifier has been built.  It only has to
+#: characterise the channel, which survives a coarse grid.
+REFERENCE_TARGET = 100
+
+
+def _reference_resolution(resolution: int) -> int:
+  """Side length to reduce the references to, at a given symbol resolution.
+
+  Args:
+    resolution: what the classifier receives.
+
+  Returns:
+    The largest divisor of ``resolution`` at or below :data:`REFERENCE_TARGET` -- a divisor
+    because the reduction is an area average, and the largest such because there is no reason to
+    discard more than the memory requires.  Returns ``resolution`` itself when it is already at
+    or below the target.
+  """
+  if resolution <= REFERENCE_TARGET:
+    return resolution
+  return max(d for d in range(1, REFERENCE_TARGET + 1) if resolution % d == 0)
+
+
 #: Tokens a patch-based backbone is aimed at.  196 is the usual 14x14 budget: enough spatial
 #: structure for attention to have something to do, few enough that a transformer is affordable.
 TOKEN_TARGET = 196
@@ -213,7 +237,9 @@ def _first_valid(candidates: list, resolution: int, name: str) -> ModelConfig:
   )
 
 
-def _conditioning(mechanism: str | None, scope: str = "same_cn2") -> ConditioningConfig:
+def _conditioning(
+  mechanism: str | None, scope: str = "same_cn2", resolution: int | None = None
+) -> ConditioningConfig:
   """One arm of a pair.
 
   Args:
@@ -221,6 +247,7 @@ def _conditioning(mechanism: str | None, scope: str = "same_cn2") -> Conditionin
     scope: where references come from.  ``"same_cn2"`` is the study; ``"shuffled"`` is the
       capacity control, which keeps the architecture and the parameter count identical while
       breaking the association between a reference set and the symbol it accompanies.
+    resolution: what the classifier receives, used to pick the reference resolution.
 
   Returns:
     The conditioning settings.  The unconditional arm keeps every other field at its neutral
@@ -238,6 +265,9 @@ def _conditioning(mechanism: str | None, scope: str = "same_cn2") -> Conditionin
     embed_dim=128,
     k_max=K_MAX,
     k_train="uniform",
+    # The references only characterise the channel, so they are encoded coarser than the symbol.
+    # This is what keeps the 500px cell inside a card: see `_reference_resolution`.
+    reference_resolution=None if resolution is None else _reference_resolution(resolution),
     # Zero, so the conditioned model is numerically identical to its twin at step 0.
     init_scale=0.0,
   )
@@ -353,7 +383,7 @@ def pairs(
         jobs.append(
           ExperimentConfig(
             name=f"pairs/{tag}/{backbone}/{arm}/seed{seed}",
-            model=dataclasses.replace(model, conditioning=_conditioning(mechanism, scope)),
+            model=dataclasses.replace(model, conditioning=_conditioning(mechanism, scope, target)),
             data=data,
             train=_training(seed, steps),
             optim=optim,

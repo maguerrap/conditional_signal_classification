@@ -250,8 +250,13 @@ def build_pipeline(
     dataset = dataset.map(ToObservable(None if prepacked else config.observable))
 
   # --- sensor pitch, then the detector, then the fixed mapping to network units --------------
-  if not prepacked:
-    dataset = dataset.map(Resize(resolution if resolution != source.resolution else None))
+  # A pack already holds the symbol at its target resolution, but the references it yields are at
+  # that same resolution -- so the reference reduction still applies, and is the one that keeps a
+  # conditional model at 500px inside a card.
+  image_target = None if prepacked or resolution == source.resolution else resolution
+  cond_target = conditioning.reference_resolution if conditioning is not None else None
+  if image_target is not None or cond_target is not None:
+    dataset = dataset.map(Resize(image_target, cond_target))
   if training and not config.augment.is_identity:
     dataset = dataset.random_map(Augment(config.augment), seed=seed + 2)
   dataset = dataset.map(

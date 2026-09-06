@@ -171,16 +171,37 @@ class Normalise:
 
 @dataclasses.dataclass(frozen=True)
 class Resize:
-  """Reduce the array resolution, applying the same reduction to the references."""
+  """Reduce the array resolution of the symbol, and of the references.
+
+  The two are separate because they answer different questions.  The symbol's resolution is what
+  the classifier sees and is the experimental variable; the references only have to characterise
+  the *channel* -- how strongly it scatters, at what speckle scale -- which survives a much coarser
+  grid.  Encoding ``K`` references at the symbol's resolution is the largest activation in a
+  conditional model: at 500px with ``B=64, K=4`` the encoder's first convolution alone is 4.1 GB.
+
+  Attributes:
+    target: side length for the symbol, or ``None`` to leave it alone.
+    cond_target: side length for the references, or ``None`` to use ``target``.
+  """
 
   target: int | None = None
+  cond_target: int | None = None
 
   def __call__(self, example: Example) -> Example:
-    if self.target is None:
-      return example
-    example.image = resize_area(example.image, self.target)
+    """Reduce one example.
+
+    Args:
+      example: the example to resize, modified in place.
+
+    Returns:
+      The same example.
+    """
+    if self.target is not None:
+      example.image = resize_area(example.image, self.target)
     if example.cond is not None:
-      example.cond = resize_area(example.cond, self.target)
+      cond_target = self.cond_target if self.cond_target is not None else self.target
+      if cond_target is not None:
+        example.cond = resize_area(example.cond, cond_target)
     return example
 
 

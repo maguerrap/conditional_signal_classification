@@ -32,6 +32,10 @@ def get_config() -> ExperimentConfig:
     embed_dim=128,
     k_max=4,
     k_train="uniform",
+    # The encoder runs over B*K images; at the symbol's own 500px its first convolution alone is
+    # 4.1 GB at batch 64, which is enough to run a card out of memory before the classifier is
+    # built.  The references only have to characterise the channel, and that survives 5:1.
+    reference_resolution=100,
     init_scale=0.0,
   )
   return dataclasses.replace(

@@ -124,3 +124,55 @@ def test_the_trunk_normalisation_is_batch_independent() -> None:
       f"the encoder trunk normalises with {type(block.norm).__name__}; anything that pools over "
       "the batch axis makes one example's code depend on its neighbours"
     )
+
+
+def test_the_encoder_accepts_references_coarser_than_the_symbol() -> None:
+  """The code is a global average pool, so the reference grid need not match the symbol's.
+
+  This is what makes ``reference_resolution`` possible, and it is the largest lever on a
+  conditional model's memory: the encoder runs over ``B * K`` images, so at 500px its first
+  convolution alone allocates 4.1 GB at ``B=64, K=4``.
+  """
+  model = encoder()
+  rng = np.random.default_rng(0)
+  for reference in (RESOLUTION, RESOLUTION // 2, RESOLUTION // 4):
+    cond = jnp.asarray(
+      rng.standard_normal((BATCH, REFERENCES, reference, reference, 1)), jnp.float32
+    )
+    assert model(cond, jnp.ones((BATCH, REFERENCES), bool)).shape == (BATCH, model.embed_dim)
+
+
+def test_mechanisms_that_align_references_to_the_symbol_refuse_a_coarser_grid() -> None:
+  """``channel_concat`` and the token mechanisms need the references at the symbol's resolution.
+
+  They consume them as spatial input -- stacked as extra channels, or embedded through the
+  image's own patch grid -- so a coarser reference set is a shape error at the first batch.
+  Refusing it at config load turns that into a message naming the fix.
+  """
+  from csc.configs.model import REFERENCE_ALIGNED_MECHANISMS, ConditioningConfig
+
+  for mechanism in REFERENCE_ALIGNED_MECHANISMS:
+    with pytest.raises(ValueError, match="aligned to the symbol"):
+      ConditioningConfig(mechanism=mechanism, reference_resolution=32, k_max=2)
+
+  # A pooled-code mechanism is unaffected.
+  assert ConditioningConfig(mechanism="film", reference_resolution=32, k_max=2)
+
+
+def test_a_reference_resolution_must_divide_what_the_loader_delivers() -> None:
+  """The reduction is an area average, so a non-divisor has no meaning."""
+  from csc.configs.data import DataConfig
+  from csc.configs.experiment import ExperimentConfig
+  from csc.configs.model import ConditioningConfig
+  from csc.models.backbones.cnn import CNNConfig
+
+  config = ExperimentConfig(
+    name="probe",
+    model=CNNConfig(
+      channels=(8, 16),
+      conditioning=ConditioningConfig(mechanism="film", k_max=2, reference_resolution=48),
+    ),
+    data=DataConfig(dataset="d", val_dataset="v", array_resolution=128),
+  )
+  with pytest.raises(ValueError, match="does not divide"):
+    config.validate_against_dataset(resolution=128, num_classes=15, has_pilots=False)

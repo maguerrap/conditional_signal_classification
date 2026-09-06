@@ -32,6 +32,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 __all__ = [
   "CONDITIONING_MECHANISMS",
+  "REFERENCE_ALIGNED_MECHANISMS",
   "REFERENCE_ENCODERS",
   "ConditioningConfig",
   "HeadConfig",
@@ -76,6 +77,17 @@ REFERENCE_ENCODERS = (
 #:     References permuted within the batch.  The null test: if accuracy holds up, the model is
 #:     ignoring its references entirely.
 CONDITIONING_SCOPES = ("same_realization", "same_cn2", "global", "shuffled")
+
+#: Mechanisms that consume the references as *spatial* input aligned to the symbol, rather than as
+#: a pooled code.  ``channel_concat`` stacks them onto the image as extra channels; the token
+#: mechanisms embed them with the image's own patch grid and positional table.  All of them need
+#: the references at the symbol's resolution, so none can use ``reference_resolution``.
+REFERENCE_ALIGNED_MECHANISMS = (
+  "channel_concat",
+  "xattn",
+  "token_concat",
+  "token_concat_resampled",
+)
 
 
 # --------------------------------------------------------------------------- heads
@@ -175,6 +187,19 @@ class ConditioningConfig:
   #: positive value regularises the encoder and makes the embedding interpretable; 0 disables it.
   aux_cn2_weight: float = 0.0
 
+  #: Side length the *references* are reduced to before the encoder sees them.  ``None`` uses the
+  #: symbol's own resolution.
+  #:
+  #: This is the largest single lever on a conditional model's memory.  The encoder runs over
+  #: ``B * K`` images, so at 500px with ``B=64, K=4`` its first convolution alone allocates 4.1 GB
+  #: and the trunk's forward activations come to 9.8 GB -- before the backward pass, and before
+  #: the classifier.  Coarsening the references to 100px cuts that 25x.
+  #:
+  #: It costs little, because the reference encoder's job is to characterise the *channel* rather
+  #: than to classify the symbol: scintillation strength and speckle scale survive a coarse grid.
+  #: Must divide the symbol's resolution, since the reduction is an area average.
+  reference_resolution: int | None = None
+
   #: Encode a shared reference pool once per batch and gather, instead of B*K encoder passes.
   #: Only valid when every example in the batch draws from the same pool.
   share_pool_within_batch: bool = False
@@ -206,6 +231,14 @@ class ConditioningConfig:
         f"unknown reference encoder {self.encoder!r}; "
         f"expected one of {', '.join(REFERENCE_ENCODERS)}"
       )
+    if self.reference_resolution is not None and self.mechanism in REFERENCE_ALIGNED_MECHANISMS:
+      raise ValueError(
+        f"conditioning.reference_resolution is set but {self.mechanism!r} consumes the references "
+        "as spatial input aligned to the symbol -- as extra channels, or through the image's own "
+        "patch grid -- so they have to arrive at the symbol's resolution. Use a pooled-code "
+        "mechanism (film, adaln, adaln_zero, hypernet_lora), or leave reference_resolution unset."
+      )
+
     if self.scope not in CONDITIONING_SCOPES:
       raise ValueError(
         f"unknown conditioning scope {self.scope!r}; "

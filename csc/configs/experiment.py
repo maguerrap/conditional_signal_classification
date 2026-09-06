@@ -125,6 +125,12 @@ class ExperimentConfig:
         "setting; put it in eval.scope_sweep instead"
       )
 
+    if conditioning.reference_resolution is not None and not conditioning.needs_reference_images:
+      raise ValueError(
+        "conditioning.reference_resolution is set but this model reads no reference images; "
+        "it would have nothing to reduce"
+      )
+
     if not conditioning.enabled and conditioning.k_max != 1:
       # Harmless, but it means someone edited k_max expecting it to do something.
       raise ValueError(
@@ -188,6 +194,15 @@ class ExperimentConfig:
     loading a config performs no I/O.
     """
     self.model.validate_for_input(resolution, resolution)
+
+    # The reference reduction is an area average, so it has to divide what the loader delivers.
+    reference = self.model.conditioning.reference_resolution
+    if reference is not None and resolution % reference:
+      raise ValueError(
+        f"conditioning.reference_resolution={reference} does not divide the {resolution}px "
+        f"the loader delivers; the reduction is an area average. Use a divisor of {resolution}."
+      )
+
     if num_classes != self.model.num_classes:
       raise ValueError(
         f"dataset {self.data.dataset!r} has {num_classes} classes but "
