@@ -12,6 +12,7 @@
 #   JOBS_PER_GPU    co-tenants per card                 (default 1)
 #   STEPS           optimisation steps per run          (default 3000)
 #   SEEDS           comma-separated                     (default 0)
+#   SCENARIO        all | extrap | interp                (default all)
 #   PACKS           pack root, or empty to read shards   (default data/packs/pairs)
 #   PACK_WORKERS    processes to pack with               (default one per core)
 #   PYTHON          interpreter                         (default python)
@@ -26,6 +27,7 @@ JOBS_PER_GPU="${JOBS_PER_GPU:-1}"
 STEPS="${STEPS:-3000}"
 SEEDS="${SEEDS:-0}"
 PACKS="${PACKS-data/packs/pairs}"
+SCENARIO="${SCENARIO:-all}"
 PACK_WORKERS="${PACK_WORKERS:-}"
 MANIFEST="${DATA_DIR}/manifest.json"
 SWEEP="configs/sweeps/pairs.py"
@@ -92,33 +94,51 @@ print(max(d for d in range(1, ceiling + 1) if native % d == 0))
 PYEOF
 }
 
-# Pack the training and validation splits at one resolution, once, before sixteen runs read them.
+# Pack every view the cell will read, once, before sixteen runs read them.
 #
-# Sixteen runs read the training split sixteen times.  Coarsening a 500px frame on load costs about
-# 0.8 ms per sample against 0.001 ms to read one already stored at the target resolution, so at the
-# study grid this is the difference between a GPU-bound sweep and a loader-bound one.  Set PACKS=
-# to skip it and read the shards.
+# What to pack is asked of the sweep itself rather than derived here: a cell trains on one view,
+# validates on another and is scored on a dozen more -- one per Cn2 level, which is the result --
+# and a driver that reconstructed that list would be a third place for it to drift.  Set PACKS= to
+# skip packing and read the shards.
 pack_cell() {
-    local resolution="$1"
     [[ -z "${PACKS}" ]] && return 0
 
-    # Packs are named for the resolution they hold, so the native cell resolves to a number.
-    local cell="${resolution}"
-    [[ "${cell}" == "native" ]] && cell="$(native_resolution)"
-    for split in train val; do
-        local out="${PACKS}/${cell}/${split}"
+    local views
+    views=$("${PYTHON}" - <<'PACK_VIEWS_PY'
+from csc.configs.loader import load_sweep
+
+wanted: dict[str, str] = {}
+for config in load_sweep("configs/sweeps/pairs.py"):
+  data = config.data
+  wanted[data.dataset] = data.memmap_dir or ""
+  if data.val_dataset:
+    wanted[data.val_dataset] = data.val_memmap_dir or ""
+  for name in config.eval.datasets:
+    wanted.setdefault(name, "")
+for name in wanted:
+  print(name)
+PACK_VIEWS_PY
+) || return 1
+
+    local resolution="${CSC_PAIRS_RESOLUTION}"
+    [[ "${resolution}" == "native" ]] && resolution="$(native_resolution)"
+
+    local view
+    while IFS= read -r view; do
+        [[ -z "${view}" ]] && continue
+        local out="${PACKS}/${resolution}/${view//\//_}"
         if [[ -f "${out}/header.json" ]]; then
             echo "--- ${out} exists, skipping"
             continue
         fi
         local args=(--manifest "${MANIFEST}"
-                    --dataset "$(dataset_name "${split}")"
+                    --dataset "${view}"
                     --register "configs/data/${DATA_CONFIG}.py"
-                    --out "${out}")
-        args+=(--resolution "${cell}")
+                    --resolution "${resolution}"
+                    --pack-root "${PACKS}")
         [[ -n "${PACK_WORKERS}" ]] && args+=(--workers "${PACK_WORKERS}")
         "${PYTHON}" scripts/pack_memmap.py "${args[@]}"
-    done
+    done <<< "${views}"
 }
 
 # One cell: sixteen runs (eight pairs) at one resolution, then evaluation of each.
@@ -130,16 +150,17 @@ run_cell() {
     local resolution="$1"
     local scope="${2:-same_cn2}"
 
-    pack_cell "${resolution}"
-
     export CSC_PAIRS_RESOLUTION="${resolution}"
     export CSC_PAIRS_DATA="${DATA_CONFIG}"
     export CSC_PAIRS_SEEDS="${SEEDS}"
     export CSC_PAIRS_STEPS="${STEPS}"
     export CSC_PAIRS_SCOPE="${scope}"
+    export CSC_PAIRS_SCENARIO="${SCENARIO}"
     export CSC_PAIRS_PACKS="${PACKS}"
 
-    echo "=== ${resolution} px, scope=${scope}: $("${PYTHON}" -c "
+    pack_cell
+
+    echo "=== ${resolution} px, scenario=${SCENARIO}, scope=${scope}: $("${PYTHON}" -c "
 from csc.configs.loader import load_sweep
 print(len(load_sweep('${SWEEP}')))
 ") runs on GPUs ${GPUS}"

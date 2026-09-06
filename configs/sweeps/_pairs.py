@@ -59,6 +59,45 @@ K_MAX = 4
 WAIST_PIXELS_NATIVE = 30.0
 
 
+#: The turbulence scenarios, and the dataset views each trains and is scored on.
+#:
+#: All three read the *same shards*; they differ only by a filter on Cn2, so a scenario costs a
+#: pack rather than a generation run.
+#:
+#: ``all``
+#:     Every level, trained and tested.  Does conditioning help at a turbulence strength the
+#:     model has seen?
+#: ``extrap``
+#:     Train on the weakest ten, score the strongest three unseen.  The question conditioning
+#:     should win most: an unconditional model meeting turbulence stronger than anything in its
+#:     training set has only its priors, while a conditional one has a measurement of the channel
+#:     it is decoding.
+#: ``interp``
+#:     Train with three interior levels removed, score on exactly those.  The easier
+#:     generalisation, and the control on reading ``extrap`` as channel information rather than a
+#:     turbulence-strength prior.
+SCENARIOS = ("all", "extrap", "interp")
+
+#: ``scenario -> (train view, val view, extra test view)``, relative to a dataset family.
+_SCENARIO_VIEWS = {
+  "all": ("train/all_cn2", "val/all_cn2", "test/all_cn2"),
+  "extrap": ("train/cn2_extrap_holdout", "val/cn2_extrap_holdout", "test/cn2_extrap_only"),
+  "interp": ("train/cn2_interp_holdout", "val/cn2_interp_holdout", "test/cn2_interp_only"),
+}
+
+
+def _family(dataset: str) -> str:
+  """The dataset family a registered name belongs to.
+
+  Args:
+    dataset: a name like ``lg15/res500_bin1/train/all_cn2``.
+
+  Returns:
+    Everything but the trailing ``<split>/<selection>`` -- ``lg15/res500_bin1`` here.
+  """
+  return dataset.rsplit("/", 2)[0]
+
+
 #: Side length the reference encoder is aimed at.  The encoder runs over ``B * K`` images, so at
 #: the symbol's own 500px its first convolution alone allocates 4.1 GB at ``B=64, K=4`` -- enough
 #: to put a conditional model out of memory before the classifier has been built.  It only has to
@@ -305,6 +344,7 @@ def pairs(
   scope: str = "same_cn2",
   backbones: tuple[str, ...] = ORDER,
   pack_root: str | None = None,
+  scenario: str = "all",
 ) -> list[ExperimentConfig]:
   """Eight paired experiments: each backbone with and without conditioning.
 
@@ -321,18 +361,22 @@ def pairs(
       it would be eight identical trainings.
     backbones: which pairs to build.  Narrowing this is how the chain gets smoke-tested end to
       end in a minute rather than a night; the study itself uses all eight.
-    pack_root: read packed observables from ``<pack_root>/<resolution>/{train,val}`` instead of
-      coarsening the shards on load.  Sixteen runs read the training split sixteen times, so at
+    pack_root: read packed observables from the layout
+      :func:`csc.data.memmap.pack_directory` describes, instead of coarsening the shards on load.
+      Sixteen runs read the training split sixteen times and score a dozen test views each, so at
       500px this is the difference between a GPU-bound sweep and a loader-bound one.
+    scenario: which turbulence scenario to build -- see :data:`SCENARIOS`.
 
   Returns:
     ``16 * len(seeds)`` experiments -- ``8 * len(seeds)`` for a control scope -- ordered so both
     arms of a pair run near each other.
 
   Raises:
-    ValueError: if the requested resolution does not divide the dataset's, or a named backbone
-      is not one of the eight.
+    ValueError: if the requested resolution does not divide the dataset's, a named backbone is not
+      one of the eight, or the scenario is unknown.
   """
+  if scenario not in SCENARIOS:
+    raise ValueError(f"unknown scenario {scenario!r}; expected one of {list(SCENARIOS)}")
   unknown = set(backbones) - set(ORDER)
   if unknown:
     raise ValueError(f"unknown backbone(s) {sorted(unknown)}; expected some of {list(ORDER)}")
@@ -349,23 +393,38 @@ def pairs(
       f"pixels, which needs an integral ratio; use a divisor of {native}."
     )
 
+  # A scenario is a filter on the same shards, so it is a choice of views rather than of data.
+  family = _family(base_data.dataset)
+  train_view, val_view, extra_test = (f"{family}/{v}" for v in _SCENARIO_VIEWS[scenario])
+
   # Both arms of a pair see the same pixels either way.  Without a pack, `Resize` box-averages
   # each frame -- and each reference frame, with the identical reduction -- as it is loaded; with
   # one, that reduction already happened at packing time and the loader just reads.
-  data = dataclasses.replace(base_data, array_resolution=target)
+  data = dataclasses.replace(
+    base_data, array_resolution=target, dataset=train_view, val_dataset=val_view
+  )
   if pack_root is not None:
-    # Named for the resolution it holds, so one pack root can serve datasets whose native
-    # resolutions differ, and a directory listing says what is in it.
+    from csc.data.memmap import pack_directory
+
     data = dataclasses.replace(
       data,
-      memmap_dir=f"{pack_root}/{target}/train",
-      val_memmap_dir=f"{pack_root}/{target}/val",
+      memmap_dir=str(pack_directory(pack_root, target, train_view)),
+      val_memmap_dir=str(pack_directory(pack_root, target, val_view)),
+      # Evaluation derives one pack per test view from here.  A run is scored on every Cn2 level
+      # separately -- that curve is the result -- so naming a dozen directories by hand would be
+      # a dozen chances to name one wrong.
+      memmap_root=pack_root,
     )
-  test_datasets = (*module.PER_CN2_TEST, f"{data_name}/test/all_cn2")
+
+  # Every level is scored separately whatever the scenario, so the report can split the levels a
+  # holdout kept from the ones it withheld.  The scenario's own aggregate goes alongside.
+  test_datasets = (*module.PER_CN2_TEST, extra_test)
   evaluation = EvalConfig(datasets=test_datasets, save_predictions=True, bootstrap=1000)
   optim = OptimConfig(name="adamw", weight_decay=1e-4, schedule=ConstantSchedule(peak=1e-3))
   candidates = _candidates(target, native)
   tag = "native" if resolution is None else f"coarse{target}"
+  if scenario != "all":
+    tag = f"{scenario}-{tag}"
   if scope != "same_cn2":
     tag = f"{tag}-{scope}"
 
@@ -388,7 +447,7 @@ def pairs(
             train=_training(seed, steps),
             optim=optim,
             eval=evaluation,
-            tags=("pairs", tag, backbone, arm, f"seed{seed}"),
+            tags=("pairs", tag, scenario, backbone, arm, f"seed{seed}"),
           )
         )
   return jobs
@@ -421,6 +480,7 @@ def from_environment() -> list[ExperimentConfig]:
     seeds=seeds,
     steps=int(os.environ.get("CSC_PAIRS_STEPS", "3000")),
     scope=os.environ.get("CSC_PAIRS_SCOPE", "same_cn2"),
+    scenario=os.environ.get("CSC_PAIRS_SCENARIO", "all"),
     backbones=tuple(os.environ.get("CSC_PAIRS_BACKBONES", ",".join(ORDER)).split(",")),
     pack_root=os.environ.get("CSC_PAIRS_PACKS") or None,
   )

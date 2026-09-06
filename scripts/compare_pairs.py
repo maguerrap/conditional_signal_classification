@@ -138,6 +138,43 @@ def compare(plain: Path, cond: Path) -> list[dict]:
   return out
 
 
+def heldout_levels(cell: str) -> tuple[float, ...]:
+  """The turbulence levels a cell's training view withheld.
+
+  Args:
+    cell: the cell name, e.g. ``extrap-coarse125``.
+
+  Returns:
+    The withheld levels, or empty when the cell trained on the whole grid.  The extrapolation and
+    interpolation scenarios are the point of the study, and their result is the accuracy on levels
+    the model never saw -- which is only visible if those rows are separated from the rest.
+  """
+  from csc.cn2 import heldout_sets
+
+  interpolation, extrapolation = heldout_sets()
+  if cell.startswith("extrap"):
+    return extrapolation
+  if cell.startswith("interp"):
+    return interpolation
+  return ()
+
+
+def split_by_exposure(rows: list[dict], withheld: tuple[float, ...]) -> tuple[list, list]:
+  """Separate the per-level rows a model trained on from the ones it did not.
+
+  Args:
+    rows: per-dataset rows from :func:`compare`.
+    withheld: the levels the training view excluded.
+
+  Returns:
+    ``(seen, unseen)``, both excluding the aggregate datasets.
+  """
+  levels = [r for r in rows if "all_cn2" not in r["dataset"] and "only" not in r["dataset"]]
+  unseen = [r for r in levels if any(abs(r["cn2"] - c) < 1e-4 * c for c in withheld)]
+  seen = [r for r in levels if r not in unseen]
+  return seen, unseen
+
+
 def render(groups: dict, note: str) -> str:
   """The report.
 
@@ -185,6 +222,34 @@ def render(groups: dict, note: str) -> str:
       f"sign-test p = {p_sign:.3g}.",
       "",
     ]
+
+    # For a holdout scenario the answer is the gap between these two columns: conditioning is
+    # supposed to help most where the model has no training experience to fall back on.
+    withheld = heldout_levels(cell)
+    if withheld:
+      lines += [
+        f"Levels withheld from training: {', '.join(f'{c:.1e}' for c in withheld)}.",
+        "",
+        "| backbone | seed | Δ on levels seen | Δ on levels withheld |",
+        "|---|---|---|---|",
+      ]
+      gaps: list[float] = []
+      for (_, backbone, seed), arms in sorted(complete.items()):
+        seen, unseen = split_by_exposure(compare(arms["plain"], arms["cond"]), withheld)
+        if not seen or not unseen:
+          continue
+        seen_delta = float(np.mean([r["delta"] for r in seen]))
+        unseen_delta = float(np.mean([r["delta"] for r in unseen]))
+        gaps.append(unseen_delta - seen_delta)
+        lines.append(f"| {backbone} | {seed} | {seen_delta:+.4f} | {unseen_delta:+.4f} |")
+      if gaps:
+        wins_gap, total_gap, p_gap = sign_test(gaps)
+        lines += [
+          "",
+          f"**Conditioning helped more on withheld levels in {wins_gap} of {total_gap} pairs**, "
+          f"mean gap {float(np.mean(gaps)):+.4f}, sign-test p = {p_gap:.3g}.",
+          "",
+        ]
 
     # Per-turbulence-level detail: the whole question is whether the benefit grows with the
     # channel, and a single pooled number cannot show that.
