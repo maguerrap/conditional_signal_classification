@@ -37,6 +37,9 @@ __all__ = ["CNNSetEncoder", "OracleCn2Encoder", "build_encoder", "fourier_featur
 class CNNSetEncoder(nnx.Module):
   """A small convolutional trunk applied per reference, then pooled across the set.
 
+  **Per example, not per batch.**  ``(B, K, H, W, C)`` in, ``(B, embed_dim)`` out: the pooling is
+  over ``K``, so example ``i``'s code is a function of example ``i``'s references alone.
+
   The trunk is deliberately smaller than the classifier backbone: its job is to characterise the
   *channel*, not to classify the symbol, and giving it classifier-scale capacity mostly teaches
   it to leak symbol identity into the code.
@@ -131,8 +134,15 @@ class CNNSetEncoder(nnx.Module):
       raise ValueError(f"expected (B, K, H, W, C) references, got shape {cond.shape}")
     b, k = cond.shape[:2]
 
-    # Fold the reference axis into the batch so the trunk runs once over B*K images, rather
-    # than K separate passes.
+    # Fold the reference axis into the batch so the trunk runs once over B*K images rather than
+    # K separate passes, then unfold and pool over `axis=1` -- the reference axis.  Each example
+    # is therefore conditioned on its own K references and on nothing else; the fold is a
+    # vectorisation, not a pooling.
+    #
+    # It is sound only because the trunk shares no state across the batch, which is a property of
+    # the normalisation: GroupNorm normalises each sample over channel groups. A BatchNorm trunk
+    # would mix statistics across examples here, and one symbol's code would depend on which
+    # others happened to share its batch.  `tests/test_conditioning_encoders.py` pins both.
     flat = cond.reshape(b * k, *cond.shape[2:])
     embeddings = self.encode_one(flat).reshape(b, k, -1)
 

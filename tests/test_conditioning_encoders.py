@@ -1,0 +1,116 @@
+"""Each example is conditioned on its own references, and on nothing else.
+
+:class:`~csc.models.conditioning.encoders.CNNSetEncoder` folds the reference axis into the batch
+before running its trunk -- ``(B, K, H, W, C) -> (B*K, H, W, C)`` -- which reads like it pools the
+batch.  It does not: the result is immediately unfolded to ``(B, K, D)`` and pooled over ``axis=1``,
+the reference axis, so every example gets its own code from its own set.
+
+The fold is a vectorisation, and it is only sound because the trunk is applied per image and shares
+no state across the batch.  That rests on the normalisation: GroupNorm normalises each sample over
+channel groups, independent of its neighbours.  A BatchNorm trunk would make the fold mix statistics
+across examples *and* across a single example's own references, and the code for one symbol would
+depend on which other symbols happened to be batched with it.  These tests are what would fail.
+"""
+
+from __future__ import annotations
+
+import jax.numpy as jnp
+import numpy as np
+import pytest
+from flax import nnx
+
+from csc.models.conditioning.encoders import CNNSetEncoder
+
+BATCH, REFERENCES, RESOLUTION = 4, 3, 32
+
+
+def encoder(pooling: str = "deepsets") -> CNNSetEncoder:
+  """A small encoder in eval mode.
+
+  Args:
+    pooling: ``"mean"`` or ``"deepsets"``.
+
+  Returns:
+    The encoder, with dropout and any train-time behaviour disabled.
+  """
+  model = CNNSetEncoder(
+    1, channels=(8, 16), embed_dim=12, pooling=pooling, norm_groups=4, rngs=nnx.Rngs(0)
+  )
+  model.eval()
+  return model
+
+
+def references(seed: int = 0) -> tuple[jnp.ndarray, jnp.ndarray]:
+  """A batch of reference sets and an all-valid mask.
+
+  Args:
+    seed: draw seed.
+
+  Returns:
+    ``(B, K, H, W, 1)`` references and a ``(B, K)`` mask.
+  """
+  rng = np.random.default_rng(seed)
+  shape = (BATCH, REFERENCES, RESOLUTION, RESOLUTION, 1)
+  return (
+    jnp.asarray(rng.standard_normal(shape), jnp.float32),
+    jnp.ones((BATCH, REFERENCES), bool),
+  )
+
+
+@pytest.mark.parametrize("pooling", ["mean", "deepsets"])
+def test_one_examples_references_do_not_reach_another(pooling: str) -> None:
+  """Replacing example 0's references must move example 0's code and nothing else.
+
+  This is the property the batch fold could plausibly break, and the reason the trunk normalises
+  per sample rather than per batch.
+  """
+  model = encoder(pooling)
+  cond, mask = references()
+  before = model(cond, mask)
+
+  rng = np.random.default_rng(1)
+  replacement = jnp.asarray(
+    rng.standard_normal((REFERENCES, RESOLUTION, RESOLUTION, 1)), jnp.float32
+  )
+  after = model(cond.at[0].set(replacement), mask)
+
+  assert jnp.abs(after[0] - before[0]).max() > 1e-3, "example 0 must depend on its own references"
+  assert jnp.array_equal(after[1:], before[1:]), "no other example may move"
+
+
+@pytest.mark.parametrize("pooling", ["mean", "deepsets"])
+def test_a_batch_is_only_a_vectorisation(pooling: str) -> None:
+  """Encoding the batch equals encoding each example alone.
+
+  If it did not, a model's prediction for one symbol would depend on which symbols happened to
+  share its batch -- and the training and evaluation batch layouts differ.
+  """
+  model = encoder(pooling)
+  cond, mask = references()
+
+  batched = model(cond, mask)
+  alone = jnp.stack([model(cond[i : i + 1], mask[i : i + 1])[0] for i in range(BATCH)])
+
+  np.testing.assert_allclose(np.asarray(batched), np.asarray(alone), rtol=0, atol=1e-4)
+
+
+def test_the_code_is_one_row_per_example() -> None:
+  """``(B, K, H, W, C)`` in, ``(B, embed_dim)`` out -- not a single code shared by the batch."""
+  model = encoder()
+  cond, mask = references()
+  assert model(cond, mask).shape == (BATCH, model.embed_dim)
+
+
+def test_the_trunk_normalisation_is_batch_independent() -> None:
+  """The fold is only sound while nothing in the trunk pools across the batch axis.
+
+  Asserted structurally as well as behaviourally: a BatchNorm added to the trunk would keep the
+  shapes and break the invariant above, so name it here rather than rely on a numerical test to
+  notice.
+  """
+  model = encoder()
+  for block in model.blocks:
+    assert isinstance(block.norm, nnx.GroupNorm), (
+      f"the encoder trunk normalises with {type(block.norm).__name__}; anything that pools over "
+      "the batch axis makes one example's code depend on its neighbours"
+    )
