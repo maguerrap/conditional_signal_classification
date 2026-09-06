@@ -569,8 +569,8 @@ def test_the_estimate_cli_reports_the_headline_numbers(capsys) -> None:
   )
   out = capsys.readouterr().out
   assert "58,500" in out  # samples
-  assert "111" in out  # GB on disk, with the default of no pilots
-  assert "--pilots 4 would cost 557" in out  # the counterfactual, for the same_realization arm
+  assert "117" in out  # GB on disk, uncompressed, with the default of no pilots
+  assert "--pilots 4 would cost 585" in out  # the counterfactual, for the same_realization arm
 
 
 def test_the_estimate_cli_needs_realization_counts() -> None:
@@ -654,3 +654,150 @@ def test_pilots_only_matter_for_the_same_realization_scope() -> None:
   for scope in ("same_cn2", "global"):
     assert not ConditioningConfig(mechanism="film", scope=scope, k_max=4).needs_pilots
   assert ConditioningConfig(mechanism="film", scope="same_realization", k_max=4).needs_pilots
+
+
+# --------------------------------------------------------------------- writing
+
+
+def test_shards_are_written_uncompressed_by_default(
+  tiny_config: GenerateConfig, tmp_path: Path
+) -> None:
+  """Compression is off because on this data it is nearly pure cost.
+
+  A propagated speckle field is high-entropy: gzip measures about 1.08x on it and writes two
+  orders of magnitude slower.  Paying that on the generator's critical path -- where every shard
+  writer is holding a GPU -- is the wrong trade, so the default filter is none.
+  """
+  import h5py
+
+  from csc.generate.run import generate_shard
+
+  path = generate_shard(
+    tmp_path / "plain.h5",
+    tiny_config,
+    split="train",
+    cn2=4.4e-9,
+    n_realizations=1,
+    seed_start=0,
+  )
+  with h5py.File(path) as handle:
+    assert handle["psi_symbol"].compression is None
+    assert handle["psi_symbol"].chunks is None, "contiguous, so a row write is one sequential write"
+
+
+def test_compression_is_still_available_when_asked_for(
+  tiny_config: GenerateConfig, tmp_path: Path
+) -> None:
+  """The 7% is there for anyone who wants it, and a filter implies a chunked layout."""
+  import h5py
+
+  from csc.generate.run import generate_shard
+
+  path = generate_shard(
+    tmp_path / "gz.h5",
+    tiny_config,
+    split="train",
+    cn2=4.4e-9,
+    n_realizations=1,
+    seed_start=0,
+    compression="gzip",
+  )
+  with h5py.File(path) as handle:
+    assert handle["psi_symbol"].compression == "gzip"
+    assert handle["psi_symbol"].chunks is not None
+
+
+def test_a_shard_only_takes_its_final_name_once_it_is_complete(
+  tiny_config: GenerateConfig, tmp_path: Path
+) -> None:
+  """Streaming rows to disk must not weaken what a ``*.h5`` file means.
+
+  Rows are written as they are produced, so the file exists while it is still incomplete.  It
+  exists under ``.h5.partial`` until the last row lands: the manifest globs ``*.h5``, and a
+  half-written shard that matched it would enter a dataset as if it were whole.
+  """
+  from csc.generate.writer import ShardWriter
+
+  target = tmp_path / "shard.h5"
+  writer = ShardWriter(
+    target,
+    tiny_config,
+    split="train",
+    cn2=4.4e-9,
+    n_realizations=1,
+    seed_start=0,
+    num_classes=tiny_config.num_classes,
+  )
+  assert not target.exists(), "the incomplete shard must not answer to the finished name"
+  assert (tmp_path / "shard.h5.partial").exists()
+  assert list(tmp_path.glob("*.h5")) == []
+
+  assert writer.write() == target
+  assert target.exists()
+  assert not (tmp_path / "shard.h5.partial").exists()
+
+
+def test_parallel_generation_forwards_the_compression_choice(tmp_path: Path) -> None:
+  """``--compress`` shapes the file, so it has to reach the child like every other such flag."""
+  import h5py
+
+  from csc.launch.generate import main
+
+  out = tmp_path / "gz"
+  assert (
+    main(
+      [
+        "--all",
+        "--out-dir",
+        str(out),
+        "--preset",
+        "smoke",
+        "--pilots",
+        "0",
+        "--compress",
+        "gzip",
+        "--train",
+        "1",
+        "--cn2-grid",
+        "4.4e-10",
+        "--gpus",
+        "0",
+      ]
+    )
+    == 0
+  )
+  with h5py.File(next(out.rglob("*.h5"))) as handle:
+    assert handle["psi_symbol"].compression == "gzip", "the child ignored --compress"
+
+
+def test_a_failed_shard_leaves_a_partial_and_no_open_handle(
+  tiny_config: GenerateConfig, tmp_path: Path
+) -> None:
+  """A crash midway must not produce something the manifest would accept.
+
+  Streaming means the file exists while the shard is incomplete, so failure has a new way to go
+  wrong: leaving a half-written file under the finished name, or leaking the handle that holds it.
+  """
+  import h5py
+
+  from csc.generate.writer import ShardWriter
+
+  target = tmp_path / "doomed.h5"
+  with pytest.raises(RuntimeError):
+    with ShardWriter(
+      target,
+      tiny_config,
+      split="train",
+      cn2=4.4e-9,
+      n_realizations=1,
+      seed_start=0,
+      num_classes=tiny_config.num_classes,
+    ):
+      raise RuntimeError("the solver fell over")
+
+  assert not target.exists()
+  partial = tmp_path / "doomed.h5.partial"
+  assert partial.exists(), "the incomplete data stays, under a name no glob will pick up"
+  # Readable, which is only true if the handle was actually closed.
+  with h5py.File(partial) as handle:
+    assert handle.attrs["split"] == "train"

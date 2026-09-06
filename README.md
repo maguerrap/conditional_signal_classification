@@ -240,14 +240,14 @@ csc-generate --estimate --preset study --train 200 --val 50 --test 50
 
 | Preset | Grid | Samples | Field solves | On disk | Memmap pack |
 |---|---|---|---|---|---|
-| `study` | 500² × 100 | 58,500 | 58,500 | **111 GB** | 29 GB |
-| `medium` | 250² × 100 | 58,500 | 58,500 | 28 GB | 7 GB |
+| `study` | 500² × 100 | 58,500 | 58,500 | **117 GB** | 29 GB |
+| `medium` | 250² × 100 | 58,500 | 58,500 | 29 GB | 7 GB |
 
 **No pilot beams are stored by default**, and that is the single biggest reason those numbers are
 what they are. A pilot is a *full propagated field*, the same size as the symbol, and because every
 `(realization, class)` pair has its own medium they cannot be shared across a realization's classes.
-Four of them would be four fifths of the dataset and five times the solves: 557 GB and 292,500
-solves instead of 111 GB and 58,500.
+Four of them would be four fifths of the dataset and five times the solves: 585 GB and 292,500
+solves instead of 117 GB and 58,500.
 
 They are not needed. The conditioning this study uses draws its references from **other samples at
 the same Cn²** (`scope="same_cn2"`) — which is what the companion note describes and what the legacy
@@ -255,7 +255,16 @@ loader did — and those are already in the shard. Pilots buy only `scope="same_
 conditions on the symbol's *own* channel: a stronger claim, and the one place the 5× is justified.
 Generate with `--pilots 4` when you want to run that arm.
 
-**gzip buys almost nothing**: speckle is high-entropy and the measured ratio on real shards is 1.05×.
+**Shards are written uncompressed**, and that is a speed decision rather than a space one. Speckle
+is high-entropy: gzip measures 1.08× on it while writing at 46 MB/s, against 6 GB/s with no
+filter. Paying 135× the write time to save 7% would be a poor trade anywhere; on the generator's
+critical path, where sixteen shard writers are each holding a GPU, it is the difference between a
+node that is busy solving and one that is busy deflating. `--compress gzip` restores it.
+
+Rows stream to disk as they are produced, into a `.h5.partial` file renamed into place when the
+shard is complete — so the write overlaps the propagation, peak memory is one row rather than a
+whole 3 GB shard, and a `*.h5` file still means a finished shard.
+
 What training actually reads is the memmap pack — one real float16 image per sample, no phase.
 
 Set `GPUS` to generate in parallel. Shards are independent — separate solves writing separate

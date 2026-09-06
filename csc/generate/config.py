@@ -31,7 +31,7 @@ class GenerateConfig:
   ``n_pilots`` is zero by default, and that is the largest single lever on cost.  A pilot is a full
   propagated field the same size as the symbol, and each ``(realization, class)`` pair has its own
   medium, so pilots cannot be shared: four of them are four fifths of the dataset and five times the
-  solves -- 557 GB against 111 GB at the study grid.  They buy only ``scope="same_realization"``
+  solves -- 585 GB against 117 GB at the study grid.  They buy only ``scope="same_realization"``
   conditioning.  The conditioning the note describes draws its references from other samples at the
   same Cn2, which are already in the shard.
 
@@ -179,14 +179,15 @@ class GenerateConfig:
     complex64 = 8
     return (1 + self.n_pilots) * pixels * complex64
 
-  def estimate(self, counts: dict, cn2_levels: int, *, compression: float = 1.05) -> dict:
+  def estimate(self, counts: dict, cn2_levels: int, *, compression: float = 1.0) -> dict:
     """Size and workload of a whole dataset.
 
     Args:
       counts: realizations per split, e.g. ``{"train": 200, "val": 50, "test": 50}``.
       cn2_levels: how many turbulence strengths the grid has.
-      compression: measured gzip ratio on speckle.  Close to one on purpose -- a turbulent
-        intensity field is high-entropy, and 1.05 is what the shipped shards actually achieve.
+      compression: ratio to divide the raw bytes by.  One by default, because shards are
+        written uncompressed: gzip measures 1.08x on speckle and writes 135x slower, which is a
+        trade nothing about this data justifies.
 
     Returns:
       Sample, solve and byte counts, plus the size of the float16 memmap pack training reads.

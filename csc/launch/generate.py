@@ -69,6 +69,14 @@ def build_parser() -> argparse.ArgumentParser:
   parser.add_argument("--amp-sigma", type=float, default=None, help="transmitter amplitude jitter")
   parser.add_argument("--phase-sigma", type=float, default=None, help="transmitter phase jitter")
   parser.add_argument(
+    "--compress",
+    default="none",
+    choices=("none", "gzip", "lzf"),
+    help="HDF5 filter for the field arrays.  None by default: speckle is high-entropy, so gzip "
+    "measures 1.08x while writing at 46 MB/s against 6 GB/s uncompressed -- 135x slower to save "
+    "7%%, on the generator's critical path",
+  )
+  parser.add_argument(
     "--print-plan",
     action="store_true",
     help="print the whole dataset layout as TSV and exit; --train/--val/--test give the sizes",
@@ -116,7 +124,7 @@ def estimate(args) -> int:
 
   Worth running before committing a node to a week of generation.  ``--pilots`` is the largest
   single lever: each one is a full propagated field, so the default of zero is the difference
-  between 111 GB and 557 GB at the study grid.
+  between 117 GB and 585 GB at the study grid.
 
   Args:
     args: parsed arguments; needs the split counts and optionally ``--cn2-grid``.
@@ -155,7 +163,7 @@ def estimate(args) -> int:
   solves_note = "symbol + pilots" if base.n_pilots else "one per sample"
   print(f"  field solves     {report['field_solves']:>12,}   ({solves_note})")
   print(f"  raw arrays       {gb(report['bytes_raw']):>12}")
-  print(f"  on disk          {gb(report['bytes_stored']):>12}   (gzip on speckle is ~1.05x)")
+  print(f"  on disk          {gb(report['bytes_stored']):>12}   (uncompressed; gzip saves 7%)")
   print(
     f"  memmap pack      {gb(report['bytes_pack']):>12}   (float16 intensity, what training reads)"
   )
@@ -258,6 +266,7 @@ def generate_dataset(args) -> int:
       ("--sensor-pool", args.sensor_pool),
       ("--amp-sigma", args.amp_sigma),
       ("--phase-sigma", args.phase_sigma),
+      ("--compress", args.compress),
     ):
       if value is not None:
         command += [flag, str(value)]
@@ -402,6 +411,7 @@ def main(argv: list[str] | None = None) -> int:
     n_realizations=args.realizations,
     seed_start=seed_start,
     progress=None if args.quiet else report_progress(out.stem),
+    compression=None if args.compress == "none" else args.compress,
   )
   size_mb = path.stat().st_size / 1e6
   print(f"wrote {path} ({size_mb:.1f} MB)", flush=True)

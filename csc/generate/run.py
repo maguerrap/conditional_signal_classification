@@ -71,6 +71,7 @@ def generate_shard(
   n_realizations: int,
   seed_start: int,
   progress: Callable[[int, int], None] | None = None,
+  compression: str | None = None,
 ) -> Path:
   """Generate and write one ``(split, cn2)`` shard.
 
@@ -82,6 +83,8 @@ def generate_shard(
     n_realizations: independent media; each carries one sample per symbol.
     seed_start: first seed of this shard's block, from :func:`plan_shards`.
     progress: called as ``(done, total)`` after every sample.
+    compression: HDF5 filter for the field arrays.  ``None`` -- the default -- is two orders of
+      magnitude faster and costs 7% of the space, because speckle barely compresses.
 
   Returns:
     The path written.
@@ -93,7 +96,13 @@ def generate_shard(
   num_classes = alphabet.num_classes
 
   propagator = Propagator(config)
-  writer = ShardWriter(
+  total = n_realizations * num_classes
+  done = 0
+
+  # Rows go to disk as they are produced, so the write overlaps the propagation instead of
+  # following it.  The `with` matters because of that: a solve that dies partway now has a file
+  # open, and the shard has to be released -- under its `.partial` name -- rather than leaked.
+  with ShardWriter(
     path,
     config,
     split=split,
@@ -101,33 +110,31 @@ def generate_shard(
     n_realizations=n_realizations,
     seed_start=seed_start,
     num_classes=num_classes,
-  )
+    compression=compression,
+  ) as writer:
+    for row in range(n_realizations):
+      for class_index in range(num_classes):
+        seed = sample_seed(seed_start, row, class_index, num_classes)
+        # The coefficient jitter is drawn from the medium seed, so the whole sample -- field
+        # and transmitter alike -- is reproducible from the one number stored on disk.
+        rng = np.random.default_rng(seed)
+        coefficients = transmit_coefficients(
+          alphabet.coefficients[class_index],
+          config.coeff_amp_sigma,
+          config.coeff_phase_sigma,
+          rng,
+        )
+        symbol, pilots = propagator.run(coefficients, cn2, seed)
+        writer.set(
+          row,
+          class_index,
+          SampleFields(symbol=symbol, pilots=pilots, coefficients=coefficients, seed=seed),
+        )
+        done += 1
+        if progress is not None:
+          progress(done, total)
 
-  total = n_realizations * num_classes
-  done = 0
-  for row in range(n_realizations):
-    for class_index in range(num_classes):
-      seed = sample_seed(seed_start, row, class_index, num_classes)
-      # The coefficient jitter is drawn from the medium seed, so the whole sample -- field
-      # and transmitter alike -- is reproducible from the one number stored on disk.
-      rng = np.random.default_rng(seed)
-      coefficients = transmit_coefficients(
-        alphabet.coefficients[class_index],
-        config.coeff_amp_sigma,
-        config.coeff_phase_sigma,
-        rng,
-      )
-      symbol, pilots = propagator.run(coefficients, cn2, seed)
-      writer.set(
-        row,
-        class_index,
-        SampleFields(symbol=symbol, pilots=pilots, coefficients=coefficients, seed=seed),
-      )
-      done += 1
-      if progress is not None:
-        progress(done, total)
-
-  return writer.write()
+    return writer.write()
 
 
 def report_progress(label: str, every: int = 25):
