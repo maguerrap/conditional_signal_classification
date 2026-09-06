@@ -555,6 +555,9 @@ the cold page cache and looks worst.
 
 ## The conditioning study
 
+**[scripts/README.md](scripts/README.md) is the runbook** — every command, in order, with the knobs
+and a one-minute rehearsal. What follows is why it is shaped that way.
+
 The claim under test is narrow: **giving a receiver a handful of other measurements taken through
 the same turbulence strength makes it decode better.** The design is paired — eight architectures,
 each trained twice, identical but for their conditioning — so the result is the sign of eight
