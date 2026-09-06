@@ -7,8 +7,9 @@ The four scopes are four different physical claims, and they are the heart of th
     proposal: a pilot beam sent alongside the data measures the channel the data is crossing.
 
 ``same_cn2``
-    The references share only the turbulence *strength*.  This is what the legacy pipeline actually
-    did.  If it matches ``same_realization``, conditioning is estimating a scalar, not a channel.
+    The references share only the turbulence *strength*, and cost nothing to store because they
+    are already in the shard.  If this matches ``same_realization``, conditioning is estimating a
+    scalar, not inverting a channel.
 
 ``global``
     References drawn from anywhere in the dataset.  A model that still improves is learning

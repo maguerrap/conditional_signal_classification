@@ -50,8 +50,8 @@ from csc.models.backbones.shufflenet import ShuffleNetV2Config
 from csc.models.backbones.swin import SwinConfig
 from csc.models.backbones.vit import ViTConfig
 
-#: References per example.  Four is the number the legacy loader used, and ``k_train="uniform"``
-#: means one model covers every K from 1 to 4 rather than needing a model per K.
+#: References per example.  ``k_train="uniform"`` means one model covers every K from 1 to 4
+#: rather than needing a model per K.
 K_MAX = 4
 
 #: The transverse waist in pixels at the *native* grid: ``w0 / dx`` is 3 mm / 0.1 mm for every
@@ -155,7 +155,7 @@ def _candidates(resolution: int, native: int) -> dict[str, list]:
 
 
 #: Which mechanism each backbone is conditioned with.  Convolutional and MLP trunks take FiLM --
-#: a per-channel scale and shift, the legacy model's mechanism.  Transformers take AdaLN-Zero,
+#: a per-channel scale and shift.  Transformers take AdaLN-Zero,
 #: which modulates the normalisation inside each block and starts from an exact identity.
 MECHANISMS = {
   "cnn": "film",

@@ -37,10 +37,10 @@ def wait(process, timeout: float = 60.0) -> int:
 
 
 def test_devices_are_named_in_the_child_environment() -> None:
-  """**Regression test for bug D1.**
+  """Each job is told which cards it owns, in its own environment.
 
-  The legacy scripts hardcoded ``CUDA_VISIBLE_DEVICES = "1"`` at the top of six files, which made
-  fifteen of sixteen cards unreachable and stopped any script from running twice at once.
+  Setting ``CUDA_VISIBLE_DEVICES`` in the parent, or at import time in a library, would make
+  every other card unreachable and stop two jobs sharing a host.
   """
   environment = job_environment((4, 5), base={})
   assert environment["CUDA_VISIBLE_DEVICES"] == "4,5"

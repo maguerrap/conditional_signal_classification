@@ -1,12 +1,13 @@
-"""FiLM-conditioned CNN: the legacy conditional model, with the design flaws removed.
+"""FiLM-conditioned CNN: the conditional baseline.
 
-Three changes from the original beyond the framework port:
+Three properties worth naming, because each is what makes the comparison against
+``cnn_baseline`` mean something:
 
-* ``k_train="uniform"`` means one model covers every K, replacing the previous approach of
-  training a separate model per conditioning count.
-* ``scope="same_cn2"`` draws references from other samples at the same turbulence strength, which
-  is what the paper describes and what the legacy loader did -- but the draw is now deterministic
-  and the target is excluded from its own reference set, neither of which was true before.
+* ``k_train="uniform"`` means one model covers every K, so an accuracy-vs-K curve comes from a
+  single run rather than one model per conditioning count.
+* ``scope="same_cn2"`` draws references from other samples at the same turbulence strength -- what
+  the companion note describes.  The draw is deterministic, and the target is excluded from its
+  own reference set.
 * An auxiliary Cn2 regression head makes the conditioning embedding interpretable, so it can be
   plotted against the true turbulence strength.
 """

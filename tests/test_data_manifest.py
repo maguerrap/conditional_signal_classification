@@ -189,11 +189,10 @@ def test_disjoint_splits_pass() -> None:
 
 
 def test_overlapping_splits_are_rejected() -> None:
-  """**Regression test for bug B3.**
+  """Two splits drawing on the same seeds share turbulence realizations.
 
-  Two splits drawing on the same seeds share turbulence realizations, which is train/test leakage
-  that inflates the result without ever looking wrong.  The legacy generator made this
-  unfalsifiable by recording no seeds at all.
+  That is train/test leakage which inflates the result without ever looking wrong, and it is
+  only falsifiable because every shard records the seed block it owns.
   """
   with pytest.raises(ValueError, match="train/test leakage"):
     check_seed_disjointness([_spec("train", (0, 150)), _spec("test", (100, 200))])
@@ -337,13 +336,11 @@ def test_log_cn2_is_the_natural_scale() -> None:
 
 
 def test_a_saved_manifest_round_trips_from_anywhere(tmp_path: Path, v2_dataset: list[Path]) -> None:
-  """**Regression test.**
+  """``root`` is stored relative to the manifest file, not to the working directory.
 
-  ``save`` used to write ``root`` in the caller's frame while ``load`` read it relative to the
-  manifest file.  Those agree only when the manifest is written from the directory above the
-  dataset, so it looked fine in tests and doubled the path in real use --
-  ``data/v2/smoke/data/v2/smoke/train/...`` -- the first time anyone pointed csc-train at a
-  manifest stored inside its own dataset directory.
+  The two agree only when the manifest is written from the directory above the dataset, so a
+  manifest stored *inside* its own dataset directory is the case that separates them: reading it
+  from anywhere must still resolve to the same shards.
   """
   root = v2_dataset[0].parent.parent
   manifest = build_manifest(root)

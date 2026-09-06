@@ -94,14 +94,14 @@ def test_v1_shard_layout(v1_shard: Path, spec: SyntheticSpec) -> None:
     data = f["psi_finals"]
     assert data.shape == (spec.n_realizations, NUM_CLASSES, spec.resolution, spec.resolution)
     assert data.dtype == np.complex64
-    assert dict(f.attrs) == {}, "the legacy format carries no metadata at all"
+    assert dict(f.attrs) == {}, "a v1 shard carries no metadata at all"
 
 
 def test_v1_shard_reproduces_the_shared_medium_defect(v1_shard: Path) -> None:
   """All 15 classes of a realization must be linear combinations of ONE mode basis.
 
-  This is the legacy behaviour (E2 in the audit).  The fixture must reproduce it so that
-  ``test_seed_derivation`` has a meaningful "before" to contrast with.
+  A v1 shard has one medium per realization, so the fixture must reproduce that to give
+  ``test_seed_derivation`` something to contrast the v2 layout with.
   """
   with h5py.File(v1_shard, "r") as f:
     data = f["psi_finals"][0]  # (15, H, W)
@@ -209,7 +209,7 @@ def test_v2_shard_without_pilots(tmp_path: Path) -> None:
 
 
 def test_v2_dataset_fixture_has_disjoint_seed_ranges(v2_dataset: list[Path]) -> None:
-  """Overlapping seeds between splits would be train/test leakage (bug B3)."""
+  """Overlapping seeds between splits would be train/test leakage."""
   per_split: dict[str, list[np.ndarray]] = {}
   for path in v2_dataset:
     with h5py.File(path, "r") as f:

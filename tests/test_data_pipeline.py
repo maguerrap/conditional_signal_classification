@@ -217,7 +217,7 @@ def test_conditional_batch_shapes(manifest: DatasetManifest, scope: str) -> None
 def test_same_realization_references_share_the_symbols_medium(
   manifest: DatasetManifest,
 ) -> None:
-  """The physically meaningful setting, and the one the legacy loader never actually provided."""
+  """The only scope whose references travelled the symbol's own medium."""
   batch = next(iter(conditional(manifest, "same_realization")))
   for row, mask in zip(batch.cond_realization_ids, batch.cond_mask, strict=True):
     valid = row[mask]
@@ -458,7 +458,7 @@ def test_every_registered_dataset_is_well_formed() -> None:
 
 
 def test_heldout_split_is_the_complement_of_the_training_view() -> None:
-  """The generalisation experiment the original study never ran."""
+  """Training on the complement of the held-out levels, so the two views cannot overlap."""
   from csc.data.registry import heldout_sets
   from csc.registry import DATASETS
 
@@ -509,9 +509,9 @@ def test_worker_count_does_not_change_the_stream(manifest: DatasetManifest) -> N
   """Prefetch workers are a throughput knob, not an experimental variable.
 
   If the number of workers changed the sample order or the augmentation draws, then tuning the
-  input pipeline for speed would silently change the model -- and the legacy loader was in
-  exactly that position, because it seeded its conditioning draws from process-global
-  ``np.random`` state that every worker inherits identically.
+  input pipeline for speed would silently change the model.  Every draw is a function of the
+  example's index and the pipeline seed, never of process-global ``np.random`` state, which each
+  worker would inherit identically.
   """
   single = [b.y.copy() for b in pipeline(manifest, seed=11)]
   multi = [b.y.copy() for b in pipeline(manifest, seed=11, config=data_config(workers=2))]
@@ -541,13 +541,12 @@ def test_conditional_stream_is_also_worker_independent(manifest: DatasetManifest
 
 
 def test_grain_can_read_its_flags_without_an_absl_main() -> None:
-  """**Regression test.**
+  """Grain's absl flags must be parsed before a worker process starts.
 
   Grain reads ``--grain_enable_multiprocess_worker_profiling`` when it spawns workers, and absl
-  refuses to hand over any flag before a command line has been parsed.  Our entrypoints use
-  argparse, so absl's flags are never parsed -- which made every ``--workers`` above zero fail at
-  the first batch, in production as well as in tests, with an error naming a profiling flag
-  nobody had set.
+  refuses to hand over any flag before a command line has been parsed.  The entrypoints here use
+  argparse, so something has to parse absl's flags on their behalf, or every ``--workers`` above
+  zero fails at the first batch with an error naming a profiling flag nobody set.
   """
   result = subprocess.run(
     [

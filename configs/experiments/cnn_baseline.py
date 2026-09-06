@@ -1,9 +1,8 @@
 """The unconditional CNN baseline.
 
-Architecturally identical to the legacy model -- 169,015 parameters, layer for layer -- so it is
-the reference point the rebuilt pipeline is validated against.  What differs is everything around
-it: the dropout mask now advances with the step, there is a validation split, and the run is
-checkpointed.
+The reference architecture at 169,015 parameters: four convolutional stages into a two-layer
+head.  Every conditional result is measured against this, so it is deliberately the plainest thing
+in the zoo -- no conditioning, no auxiliary head, nothing to explain away.
 """
 
 from _base import base_config

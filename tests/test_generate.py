@@ -34,12 +34,11 @@ from csc.generate.writer import detector_response
 
 
 def test_every_class_gets_its_own_medium() -> None:
-  """**Regression test.**
+  """Every ``(realization, class)`` sample gets its own medium.
 
-  The original generator drew one seed per realization and used it for all classes, so a shard
-  advertising N x C samples really held N independent channels.  A model can key on the medium
-  instead of the symbol, and a split by realization leaks: the same medium appears on both sides
-  under different labels.
+  Sharing one medium across a realization's classes would leave a shard advertising N x C samples
+  holding only N independent channels: a model can then key on the medium instead of the symbol,
+  and the same medium appears under several labels.
   """
   seeds = [sample_seed(0, row=7, class_index=c, num_classes=15) for c in range(15)]
   assert len(set(seeds)) == 15
@@ -63,12 +62,11 @@ def test_every_sample_of_a_shard_lands_in_its_block() -> None:
 
 
 def test_the_plan_gives_every_shard_a_disjoint_block() -> None:
-  """**Regression test.**
+  """Blocks are laid end to end by accumulating starts, never by multiplying an index by a size.
 
-  Splits have different realization counts, so their seed blocks have different lengths.  An
-  earlier version computed the start as ``index * size`` using the shard's *own* size, which
-  silently overlapped the moment the sizes stopped matching -- train would claim [30, 60) and val
-  [45, 60), which is precisely the train/test leakage the seeding exists to prevent.
+  Splits have different realization counts, so their blocks have different lengths: an
+  ``index * size`` layout using each shard's own size overlaps the moment the sizes stop
+  matching, which is the train/test leakage the seeding exists to prevent.
   """
   plan = plan_shards({"train": 4, "val": 2, "test": 2}, (1e-9, 1e-8, 1e-7), num_classes=15)
   assert len(plan) == 9
@@ -106,12 +104,12 @@ def test_a_degenerate_shard_is_rejected() -> None:
 
 
 def test_the_volume_is_built_once_per_solve() -> None:
-  """**Regression test for the ~100x generation cost.**
+  """The medium is built once per sample, not once per propagation step.
 
-  The original ``delta_n_fn`` called ``random_medium_spectral`` itself, and the solver calls that
-  function once per z-step -- so the whole (nx, ny, nz) volume was generated nz times and all but
-  one slice discarded each time.  The replacement receives the volume as ``medium`` and only
-  indexes it, so the cost of a step no longer depends on how the medium was made.
+  The solver calls ``delta_n_fn`` once per z-step, so a callback that generates the volume itself
+  would build the whole ``(nx, ny, nz)`` array ``nz`` times and discard all but one slice each
+  time -- about a hundredfold on the study grid.  The callback here receives the volume as
+  ``medium`` and only indexes it.
   """
   import jax.numpy as jnp
 
@@ -158,11 +156,10 @@ def test_turbulence_scales_are_validated() -> None:
 
 
 def test_coarsening_actually_reduces_the_array() -> None:
-  """**Regression test for bug B2.**
+  """Coarsening returns a genuinely smaller array.
 
-  The legacy coarsener pooled and then interpolated straight back to the original grid, so the
-  file was the same size and the network saw the same number of pixels.  That is a blur, not a
-  lower-resolution sensor.
+  Pooling and then interpolating back to the original grid leaves the file the same size and the
+  network seeing the same pixel count: a blur, not a lower-resolution sensor.
   """
   assert coarsen(np.zeros((500, 500)), 5).shape == (100, 100)
   assert coarsen(np.zeros((3, 15, 64, 64)), 4).shape == (3, 15, 16, 16)
@@ -339,14 +336,14 @@ def test_generation_is_reproducible(tmp_path: Path, tiny_config: GenerateConfig)
 
 @pytest.mark.slow
 def test_the_small_preset_is_actually_in_a_scintillation_regime() -> None:
-  """**Regression test for a preset that looked fine and taught the model nothing.**
+  """A cheap preset still has to scintillate, or it teaches the model nothing.
 
-  A cheap preset is tempting to build by shrinking the grid and coarsening ``dx`` to keep the
-  aperture.  That also coarsens the *medium*: at ``dx = 8e-4`` the 3 mm beam spans four points and
-  the 1 mm inner scale spans one, so the beam sees an essentially uniform refractive index.  A
-  uniform index is piston phase, which does not change intensity at all -- so the images come out
-  the same at every turbulence strength, and a model trained on them reports identical accuracy
-  across four decades of Cn2 while looking perfectly healthy.
+  Shrinking the grid and coarsening ``dx`` to keep the aperture also coarsens the *medium*: at
+  ``dx = 8e-4`` the 3 mm beam spans four points and the 1 mm inner scale spans one, so the beam
+  sees an essentially uniform refractive index.  A uniform index is piston phase, which does not
+  change intensity at all -- the images come out the same at every turbulence strength, and a
+  model trained on them reports identical accuracy across four decades of Cn2 while looking
+  perfectly healthy.
 
   The scintillation index -- normalised intensity variance over the illuminated region -- is the
   cheapest quantity that catches it, because it is exactly what turbulence is supposed to raise.
@@ -397,14 +394,13 @@ def test_physical_presets_resolve_the_medium(name: str) -> None:
 
 
 def test_the_aperture_must_hold_the_outermost_mode() -> None:
-  """**Regression test for a dataset that trained fine and was half-missing a mode.**
+  """A grid sized for the beam waist can still clip the outermost mode.
 
-  The ``small`` preset was first written at 128px, chosen so the beam *waist* was comfortably
-  resolved.  But an ``LG_{p,l}`` ring sits at roughly ``w0 * sqrt(|l|/2 + p)``, and for the
-  highest mode in the set -- ``(1, 9)`` -- that is 2.4 waists out.  On a 128px grid with a 30px
-  waist, measured directly, only **49%** of that mode's power falls inside the aperture: the
-  highest bit of every symbol was half-cut, and nothing complained.  A CNN trained on it and
-  reported a perfectly plausible accuracy curve.
+  An ``LG_{p,l}`` ring sits at roughly ``w0 * sqrt(|l|/2 + p)``, and for the highest mode in the
+  default set -- ``(1, 9)`` -- that is 2.4 waists out.  On a 128px grid with a 30px waist, only
+  **49%** of that mode's power falls inside the aperture, so the highest bit of every symbol is
+  half-cut while the images look entirely reasonable and a model trained on them reports a
+  plausible accuracy curve.
   """
   with pytest.raises(ValueError, match="clips the outermost mode"):
     GenerateConfig(resolution=128, dx=1e-4, nz=40, pml_width=12)
@@ -611,10 +607,11 @@ def test_a_pilot_free_shard_omits_the_dataset(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 def test_parallel_generation_forwards_the_shard_shaping_flags(tmp_path: Path) -> None:
-  """**Regression test.**
+  """Every flag that shapes a shard's contents reaches the child process.
 
-  ``--all`` builds a child command per shard, and a flag it forgets to forward is silently ignored:
-  ``--pilots 0`` produced shards full of pilots, five times the intended size, with no warning.
+  ``--all`` builds a child command per shard, and a flag it does not forward is silently ignored
+  -- the parallel path then writes something other than what was asked for, at whatever size that
+  implies.
   """
   import h5py
 

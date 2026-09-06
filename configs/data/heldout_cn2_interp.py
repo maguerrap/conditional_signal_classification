@@ -1,9 +1,8 @@
 """Training data with three turbulence levels held out, for the interpolation study.
 
-This is the experiment the previous codebase never ran: models trained on all 13 Cn2 values and
-tested on the same 13 cannot demonstrate that a *conditional* model adapts to a channel it has not
-seen.  Excluding a few interior levels from training and scoring on them is the cheapest
-convincing version of that test.
+A model trained on all 13 Cn2 values and tested on the same 13 cannot demonstrate that a
+*conditional* model adapts to a channel it has not seen.  Excluding a few interior levels from
+training and scoring on exactly those is the cheapest convincing version of that test.
 """
 
 import dataclasses

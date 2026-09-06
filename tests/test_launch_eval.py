@@ -2,8 +2,8 @@
 
 The launcher's job is to make evaluation reproduce training by construction: it reads the run's own
 recorded config rather than taking architecture flags, so the model it scores cannot disagree with
-the model that was trained.  That is the drift the legacy scripts had, where the evaluation file
-carried its own copy of the network.
+the model that was trained.  A second description of the network, carried by the evaluator, is the
+thing that would eventually drift.
 """
 
 from __future__ import annotations

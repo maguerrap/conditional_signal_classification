@@ -1,8 +1,7 @@
 """Tests every registered backbone must pass.
 
 Parameterised over ``MODELS.names()`` rather than a hand-written list, so a backbone added later
-inherits all of this automatically.  Several of these tests exist because of a specific defect in
-the previous codebase, and say so.
+inherits all of this automatically.
 """
 
 from __future__ import annotations
@@ -141,8 +140,8 @@ def test_satisfies_the_classifier_protocol(name: str) -> None:
 
 @pytest.mark.parametrize("name", MODEL_NAMES)
 def test_logits_are_raw_not_log_softmax(name: str) -> None:
-  """The legacy models returned log_softmax, which forbids temperature scaling and makes label
-  smoothing subtly wrong.  Normalisation belongs in the loss, not the model."""
+  """Log-softmax in the model would forbid temperature scaling and make label smoothing subtly
+  wrong.  Normalisation belongs in the loss, not the model."""
   model = build_model(make_config(name), rngs=nnx.Rngs(0))
   model.eval()
   logits = model(small_batch()["x"]).logits
@@ -184,13 +183,12 @@ def test_model_is_jittable_and_compiles_once(name: str) -> None:
 
 @pytest.mark.parametrize("name", MODEL_NAMES)
 def test_dropout_mask_advances_between_train_steps(name: str) -> None:
-  """**Regression test for bug B1.**
+  """The dropout mask must differ between steps.
 
-  The legacy training loop passed the same PRNG key to every step of every epoch, so the dropout
-  mask was byte-identical for the whole run: the same half of the head was zeroed every time and
-  the survivors were scaled by two, then evaluation restored all of them unscaled.  A frozen mask
-  is worse than no dropout -- it is a train/test architecture mismatch.  NNX RNG streams advance
-  with each call, which makes that failure unrepresentable.
+  A loop that passes the same PRNG key to every step zeroes the same half of the head for the
+  whole run and scales the survivors by two, then restores all of them unscaled at evaluation.
+  A frozen mask is worse than no dropout: it is a train/test architecture mismatch.  NNX RNG
+  streams advance with each call, which makes that unrepresentable here.
   """
   config = make_config(name, dropout=0.5)
   model = build_model(config, rngs=nnx.Rngs(0))
@@ -475,11 +473,10 @@ def test_cnn_matches_the_legacy_parameter_count() -> None:
 
 
 def test_shufflenet_supports_non_doubling_widths() -> None:
-  """**Regression test for bug B6.**
+  """Each normalisation is sized by the tensor it normalises, not by the block's input width.
 
-  The legacy block sized ``branch2_norm_in`` by the block's *input* width while applying it to a
-  tensor of ``out_channels // 2``.  That only worked because every stride-2 block happened to
-  double the width; this configuration would have failed.
+  The two are equal only while every stride-2 block doubles the width.  This configuration does
+  not, so it separates them.
   """
   config = config_class("shufflenet")(stem_features=24, stage_features=(40, 80, 120))
   model = build_model(config, rngs=nnx.Rngs(0))
@@ -517,15 +514,12 @@ _NON_IMAGE_MECHANISMS = frozenset({"none", "oracle_cn2"})
 
 @pytest.mark.parametrize("name", MODEL_NAMES)
 def test_every_declared_mechanism_actually_reaches_the_output(name: str) -> None:
-  """**Regression test, and a guard against a whole class of silent failure.**
+  """Declaring a mechanism means implementing it.
 
   ``test_conditioning_actually_reaches_the_output`` checks one mechanism per backbone -- whichever
   ``image_mechanism`` prefers -- so a backbone could advertise support for a mechanism its forward
-  pass never applied, and nothing would notice.  Two did: Swin declared ``film`` and dropped the
-  code on the floor, and ``hypernet_lora`` was declared by four backbones and implemented by none.
-  Both looked like working conditional models and produced the unconditional result.
-
-  This walks the whole ``supports`` set, so declaring a mechanism now means implementing it.
+  pass never applied, and nothing would notice: it would look like a working conditional model and
+  produce the unconditional result.  This walks the whole ``supports`` set.
   """
   config_cls = config_class(name)
   supported = config_cls(**SMALL[name]).supports - _NON_IMAGE_MECHANISMS

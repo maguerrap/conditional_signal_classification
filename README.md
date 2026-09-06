@@ -6,10 +6,8 @@ channel**.
 
 Built on **JAX**, **Flax NNX**, **Optax**, **Orbax** and **Grain**.
 
-> **Status: mid-rebuild.** The research scripts under `src/` are being replaced by the `csc`
-> package: a config-driven pipeline with one training entrypoint, one evaluation entrypoint,
-> reproducible data generation and multi-GPU orchestration. Progress is tracked in
-> [§ Rebuild status](#rebuild-status); the legacy scripts still work in the meantime.
+> A config-driven JAX/Flax pipeline: one training entrypoint, one evaluation entrypoint,
+> reproducible data generation and multi-GPU orchestration.
 
 ---
 
@@ -223,8 +221,8 @@ islands and NUMA domains follow the device order.
 
 Each job gets its own `CUDA_VISIBLE_DEVICES` and a share of `XLA_PYTHON_CLIENT_MEM_FRACTION`
 (JAX preallocates ~75% of a card by default, so two co-tenants would otherwise fail on the second
-one's first allocation). This is where bug D1 is fixed: device selection belongs to the launcher,
-not to six hardcoded lines in the library.
+one's first allocation). Device selection belongs to the launcher: nothing inside `csc` reads or
+writes `CUDA_VISIBLE_DEVICES`, so two sweeps can share a host without editing either.
 
 Progress lives in `<workdir>/sweep.db`, so `--resume` is the normal way to invoke a sweep rather
 than a recovery path. Jobs are keyed by `<name>-<config hash>`: reordering the sweep file changes
@@ -428,8 +426,8 @@ decorator; the parameterised shape, determinism and conditioning tests pick it u
 
 ## Rebuild status
 
-The pipeline was built in small, individually tested steps, each landing as one commit. All fifteen
-groups are complete; what remains is running the study itself, which needs the GPU host.
+The pipeline was built in small, individually tested steps. All fifteen groups are complete; what
+remains is running the study itself, which needs the GPU host.
 
 | Group | Steps | Status |
 |---|---|---|
@@ -449,26 +447,9 @@ groups are complete; what remains is running the study itself, which needs the G
 | K — Remaining conditioning: Perceiver resampler, hypernet-LoRA, shared-pool encoding | 88–90 | ✅ done |
 | L — Study and cleanup | 91–95 | ✅ done |
 
-850 tests pass on CPU in about two minutes — no GPU, no real data. `csc-train` runs end to end:
-four backbones, 32 named datasets, nine experiment configs and an ablation sweep expanding to 30
-jobs, with checkpointing, exact resume and live-readable training curves.
-
-What is missing is the evaluator: `csc-eval`, the metric catalogue and `results.h5`.
-
-The ported CNN matches the legacy architecture exactly at 169,015 parameters, layer for layer,
-which is the cheap half of the Equinox-equivalence check; the numerical half needs `equinox`
-installed and runs at step 18.
-
-Until group E lands, the legacy scripts under `src/` remain the working path:
-
-```bash
-python src/training/train_cnn.py       # legacy, Equinox-based
-python src/compare_all_models.py       # legacy evaluation
-```
-
-They carry known defects — a frozen dropout mask, no validation split, no checkpointing — which is
-what motivated the rebuild. Results produced with them should be regenerated once `csc-train`
-reproduces the baseline.
+The suite runs on CPU in about four minutes — no GPU, no real data — and covers the whole path:
+generation, the grain pipeline, every registered backbone and conditioning mechanism, the trainer
+with exact resume, the evaluator, the sweep scheduler and both analysis notebooks.
 
 ---
 

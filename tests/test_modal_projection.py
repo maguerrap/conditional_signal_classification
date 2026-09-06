@@ -185,12 +185,12 @@ def test_a_positive_waist_is_required() -> None:
 
 
 def test_whitening_is_what_makes_the_estimate_unbiased() -> None:
-  """**Regression test.**
+  """Whitening against the Gram matrix is what makes the projection unbiased.
 
-  LG *fields* are orthogonal; their intensities are not.  So a raw overlap with one mode picks up
-  energy from every other mode that is on, and for the multi-mode classes a transmitted mode can
-  score *below* an absent one -- the physics-informed floor then sits below chance for exactly
-  the classes it should handle best.  Solving against the Gram matrix removes the coupling.
+  LG *fields* are orthogonal; their intensities are not.  A raw overlap with one mode therefore
+  picks up energy from every other mode that is on, and for the multi-mode classes a transmitted
+  mode can score *below* an absent one -- putting the physics-informed floor under chance for
+  exactly the classes it should handle best.
   """
   images, _ = clean_fields()
   bits = class_bit_table(NUM_MODES)

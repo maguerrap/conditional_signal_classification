@@ -1,8 +1,8 @@
 """Tests for the loss terms and the training step.
 
 The two headline tests here are structural rather than numerical: **one forward pass per batch**
-and **no host sync inside the loop**.  Both were violated by the legacy code, and both are the kind
-of defect that costs throughput silently rather than failing.
+and **no host sync inside the loop**.  Both are the kind of property that costs throughput silently
+when it lapses, rather than failing.
 """
 
 from __future__ import annotations
@@ -180,10 +180,10 @@ def test_train_step_advances_the_model_and_the_counter() -> None:
 
 
 def test_train_step_returns_device_arrays_not_python_floats() -> None:
-  """**Regression test for P2.**
+  """Nothing in the step may force a host sync.
 
-  ``loss_value.item()`` on every step, as the legacy loop did, blocks Python until the device
-  finishes and stops the next step being dispatched ahead.  Nothing in the step may sync.
+  A per-step ``loss_value.item()`` blocks Python until the device finishes and stops the next
+  step being dispatched ahead of it.
   """
   config = small()
   terms = train_step(make_state(config), make_batch(), config.head, config.conditioning)
@@ -192,10 +192,10 @@ def test_train_step_returns_device_arrays_not_python_floats() -> None:
 
 
 def test_the_model_is_called_exactly_once_per_step() -> None:
-  """**Regression test for P1.**
+  """One forward pass per batch.
 
-  The legacy ``evaluate_step`` computed the loss and then called the model *again* for the
-  logits.  Here the gradient pass hands back the output it already computed.
+  The gradient pass hands back the output it already computed, so the metrics cost no additional
+  call.
   """
   from csc.train.steps import _loss_fn
 
@@ -263,13 +263,12 @@ def test_step_is_deterministic_given_a_seed() -> None:
 
 @pytest.mark.parametrize("k_valid", [1, 2, 3])
 def test_gradients_stay_finite_for_every_reference_count(k_valid: int) -> None:
-  """**Regression test for the NaN that only an end-to-end run surfaced.**
+  """Gradients stay finite at every reference count, including one.
 
   ``masked_moments`` takes a square root of the variance across the reference set.  With a single
   valid reference that variance is *exactly* zero, and the derivative of ``sqrt`` at zero is
-  infinite -- so the forward pass looked perfectly healthy while the first gradient step wrote
-  NaN into every parameter.  ``k_train="uniform"`` draws K=1 routinely, so this was the common
-  case rather than an edge case.
+  infinite: the forward pass looks healthy while the first gradient step writes NaN into every
+  parameter.  ``k_train="uniform"`` draws K=1 routinely, so it is the common case.
   """
   conditioning = ConditioningConfig(
     mechanism="film", scope="same_cn2", k_max=3, encoder="cnn_deepsets"

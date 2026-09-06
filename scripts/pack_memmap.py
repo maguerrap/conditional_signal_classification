@@ -2,7 +2,7 @@
 """Pack a dataset into a shared memory-mapped array for concurrent jobs.
 
 **Why this exists.**  Sixteen training jobs each reading the shards independently means sixteen
-copies of the data in RAM -- at 500x500 that is far more than the host has, which is bug D5.  A
+copies of the data in RAM -- at 500x500 that is far more than the host has.  A
 memmap is backed by one file, so the page cache holds one copy however many jobs read it: sixteen
 concurrent runs over a 40 GB pack cost 40 GB of cache rather than 640 GB of anonymous memory, and
 every job after the first starts warm.

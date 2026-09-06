@@ -1,8 +1,8 @@
 """How many reference beams does conditioning actually need?
 
-The legacy approach would have been a model per K.  Variable-K training makes one model serve every
-K -- references are padded to ``k_max`` and masked, so K varies per example without retriggering
-compilation -- and evaluation then produces an accuracy-vs-K curve from a single run.
+Variable-K training makes one model serve every K -- references are padded to ``k_max`` and
+masked, so K varies per example without retriggering compilation -- and evaluation then produces an
+accuracy-vs-K curve from a single run, rather than needing one model per K.
 
 This sweep varies ``k_max`` itself, which is a different question: not "how many references does
 this model use at test time" but "how many does it pay to *train* against".  A model trained with

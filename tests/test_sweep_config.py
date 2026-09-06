@@ -237,11 +237,11 @@ def write_registering_config(root: Path) -> Path:
 
 
 def test_replay_registers_what_a_json_config_cannot(tmp_path: Path) -> None:
-  """**Regression test.**
+  """A resolved ``config.json`` carries values but not side effects.
 
-  A resolved ``config.json`` carries values but not side effects.  Every job of a sweep on a
-  locally generated dataset died on a ``KeyError`` naming the dataset it was written to train on,
-  because the name is registered by the *source* file and nothing re-ran it.
+  A locally generated dataset's name is registered by the *source* config file, so a job handed
+  only the JSON has no way to resolve the dataset it was written to train on unless something
+  re-runs that file.
   """
   from csc.configs.loader import replay_for_side_effects
   from csc.registry import DATASETS

@@ -56,8 +56,8 @@ def test_import_does_not_pull_in_jax() -> None:
 def test_import_does_not_set_device_env() -> None:
   """``import csc`` must leave device-selection environment variables untouched.
 
-  Six modules in the previous codebase set ``CUDA_VISIBLE_DEVICES`` at module scope, which is
-  what made 16 GPUs unusable.  Only ``csc.parallel`` may set it, and only for a child process.
+  A library that sets it at module scope makes every other card unreachable and stops two runs
+  sharing a host.  Only ``csc.parallel`` may set it, and only for a child process.
   """
   changed = _run(
     """

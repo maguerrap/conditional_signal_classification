@@ -1,11 +1,9 @@
 """The generator, the registry and configs/data must agree about which Cn2 levels exist.
 
-They did not.  The generator wrote ``1.4e-9`` where the registry expected ``1e-9``, and seven of
-thirteen levels had no counterpart on the other side.  Most of that failed loudly -- a filter that
-matches no shards raises -- but the held-out datasets are defined by *exclusion*, and excluding a
-level that was never generated excludes nothing: ``cn2_interp_holdout`` was a copy of ``all_cn2``,
-so the interpolation study would have trained on exactly the levels it was meant to have never
-seen, and reported a generalisation result about them.
+A level named on one side and not the other is not a harmless typo.  A *filter* that matches no
+shards raises, so ``cn2_interp_only`` would fail loudly; an *exclusion* that matches no shards
+excludes nothing, so ``cn2_interp_holdout`` would quietly become the full training set and the
+interpolation study would report a generalisation result about levels the model had seen.
 """
 
 from __future__ import annotations
@@ -60,10 +58,10 @@ def test_the_local_data_configs_ask_for_levels_the_script_generates() -> None:
 
 
 def test_the_generation_script_reads_the_canonical_grid() -> None:
-  """**Regression test.**
+  """The script reads the grid rather than repeating it.
 
-  The script used to hard-code a six-level grid for every preset, so ``study`` generated six of
-  the thirteen levels the registry's held-out datasets are defined against.
+  A grid written out in the shell would have to be kept in step with the one the registry's
+  held-out datasets are defined against, and nothing would report it when it drifted.
   """
   script = (Path(__file__).resolve().parent.parent / "scripts" / "generate_dataset.sh").read_text()
   assert "csc.cn2" in script, "the script must read the grid rather than repeat it"
@@ -110,10 +108,10 @@ def test_binning_at_generation_equals_coarsening_in_the_pipeline() -> None:
 
 
 def test_the_resolution_study_reads_one_dataset() -> None:
-  """**Regression test.**
+  """Every cell reads the same shards, so the comparison is of resolutions and nothing else.
 
-  Each cell used to name its own ``lg15/resR_binP`` family, which meant four generated datasets
-  with four different seed blocks: a resolution comparison confounded with a data comparison.
+  A separately generated dataset per cell would carry its own seed blocks, confounding the
+  resolution with the data.
   """
   from csc.configs.loader import load_sweep
 

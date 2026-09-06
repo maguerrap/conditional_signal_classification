@@ -5,8 +5,8 @@ transverse spacing, over six turbulence levels that genuinely differ.  Twenty re
 level is still far too few to draw a conclusion from, but the *shape* of the result -- accuracy
 falling as Cn2 rises -- should be visible, and if it is not, something upstream is wrong.
 
-The architecture is the legacy CNN with its four stages intact; at 256px they leave a 16x16 feature
-map, which the model's own resolution validation accepts.
+The architecture is the baseline CNN with its four stages intact; at 256px they leave a 16x16
+feature map, which the model's own resolution validation accepts.
 """
 
 from _base import CONFIG_ROOT

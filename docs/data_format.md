@@ -33,7 +33,7 @@ in the script that made it is a shard nobody can reproduce in six months.
 
 | Attribute | Meaning |
 |---|---|
-| `schema_version` | `2`. Version 1 is the legacy `psi_finals` layout, still readable. |
+| `schema_version` | `2`. Version 1 is the `psi_finals` layout, still readable. |
 | `cn2`, `split` | Which cell of the dataset this is. |
 | `resolution`, `sensor_pool` | What is stored, and the detector binning applied to get it. |
 | `sim_resolution`, `dx`, `dz`, `nz` | The solver grid, so the physics is reconstructable. |

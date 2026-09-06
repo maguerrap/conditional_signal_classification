@@ -191,13 +191,12 @@ def test_pivot_leaves_missing_combinations_as_nan(tmp_path: Path) -> None:
 
 
 def test_pivot_groups_turbulence_levels_that_agree_to_rounding(tmp_path: Path) -> None:
-  """**Regression test.**
+  """Rows are grouped by turbulence level within a tolerance, not by exact bits.
 
   Cn2 reaches this table through several code paths -- stored in a shard, averaged over samples,
-  written, read back -- and one of them used to pass through float32, moving 4.4e-10 to
-  4.39999980894612e-10.  Two runs that arrived by different routes then disagreed in the seventh
-  digit, and pivoting produced two half-empty rows per level, which reads as missing data rather
-  than as a rounding difference.
+  written, read back -- and a float32 hop anywhere along one of them moves 4.4e-10 to
+  4.39999980894612e-10.  Grouping on exact equality would then split one level into two
+  half-empty rows, which reads as missing data rather than as a rounding difference.
   """
   drifted = float(np.float32(4.4e-10))
   assert drifted != 4.4e-10, "the premise of this test is that these differ in the last digits"
@@ -229,13 +228,11 @@ def test_pivot_still_separates_genuinely_different_levels(tmp_path: Path) -> Non
 
 
 def test_pivot_absorbs_a_float32_round_trip(tmp_path: Path) -> None:
-  """**Regression test.**
+  """The grouping tolerance is set by the physics, not by float precision.
 
-  The tolerance is set by how close two physically distinct turbulence levels can be -- adjacent
-  grid points differ by a factor of about 1.4 -- not by float precision.  A 1e-6 tolerance was
-  tight enough to split one level in two whenever results written before and after the float32
-  fix were compared in the same table: the round trip through a log and back moves a value by
-  about 2e-6, just over the line.
+  Adjacent grid points differ by a factor of about 1.4, so there is a wide margin before two
+  distinct levels could merge.  A tolerance chosen at float precision instead would be too tight:
+  a round trip through a log and back moves a value by about 2e-6.
   """
   # The two values a real runs/ directory actually contained, read out of the files: the first
   # from an evaluation written before the float32 fix, the second after.  Reconstructing the

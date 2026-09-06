@@ -194,8 +194,8 @@ def test_evaluation_is_reproducible(
 ) -> None:
   """**Two evaluations of one checkpoint must agree exactly.**
 
-  The legacy evaluation re-randomised its conditioning references on every call, so its numbers
-  moved between runs of the same script.
+  Conditioning references are drawn with a fixed seed; re-randomising them per call would make
+  a run's headline number depend on when it was scored.
   """
   config = make_config(eval_dataset_name)
   model = build_model(config.model, rngs=nnx.Rngs(0))

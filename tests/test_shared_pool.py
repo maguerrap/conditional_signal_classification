@@ -1,10 +1,9 @@
 """Tests for encoding a shared reference pool once per batch.
 
-**Regression test for P8.**  With ``scope="same_cn2"`` every example in a batch draws its references
-from the same small pool, so the collated array holds the same handful of images repeated once per
-target.  Encoding it as it stands costs ``B x K`` trunk forwards where ``P`` would do -- at the
-evaluation setting (a pool of 5 realizations x 15 classes, ``B = 256``, ``K = 4``) that is 1024
-forwards instead of 75.
+With ``scope="same_cn2"`` every example in a batch draws its references from the same small pool,
+so the collated array holds the same handful of images repeated once per target.  Encoding it as it
+stands costs ``B x K`` trunk forwards where ``P`` would do -- at the evaluation setting (a pool of 5
+realizations x 15 classes, ``B = 256``, ``K = 4``) that is 1024 forwards instead of 75.
 
 Two things have to hold, and only one of them is about speed: the encoder must run ``P`` times, and
 the result must be *identical* to the naive path.  An optimisation that changes the numbers is not

@@ -233,7 +233,7 @@ def test_same_realization_uses_the_symbols_own_pilots(pilot_source: HDF5ShardSou
 
 
 def test_same_cn2_draws_from_the_same_shard(train_source: HDF5ShardSource) -> None:
-  """What the legacy loader actually did: same turbulence strength, different realization."""
+  """Same turbulence strength, different realization: the references the study conditions on."""
   sampler = _sampler(train_source, "same_cn2", k_max=3)
   record = train_source[20]
   _, _, mask, ids = sampler(record, np.random.default_rng(0))
@@ -270,8 +270,8 @@ def test_references_are_distinct_realizations(train_source: HDF5ShardSource) -> 
 
 
 def test_sampling_is_deterministic_in_the_seed(train_source: HDF5ShardSource) -> None:
-  """The legacy loader called np.random inside __getitem__: unreproducible, and with several
-  workers every worker drew the same references."""
+  """Draws are a function of the seed, not of process-global RNG state that every worker would
+  inherit identically."""
   sampler = _sampler(train_source, "same_cn2")
   record = train_source[7]
   a = sampler(record, np.random.default_rng(11))[1]
@@ -282,7 +282,7 @@ def test_sampling_is_deterministic_in_the_seed(train_source: HDF5ShardSource) ->
 
 
 def test_uniform_k_varies_but_stays_within_k_max(train_source: HDF5ShardSource) -> None:
-  """One model covers every K, replacing the per-K models the legacy code trained."""
+  """One model covers every K, so an accuracy-vs-K curve needs one training run."""
   sampler = _sampler(train_source, "same_cn2", k_max=4)
   counts = {
     int(sampler(train_source[0], np.random.default_rng(seed))[2].sum()) for seed in range(40)

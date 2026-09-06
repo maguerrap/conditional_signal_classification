@@ -130,7 +130,7 @@ def test_prediction_concatenates_every_batch_in_order() -> None:
 
 
 def test_a_short_final_batch_is_not_dropped() -> None:
-  """The legacy evaluation averaged per-batch means, under-weighting the ragged final batch."""
+  """Averaging per-batch means would under-weight the ragged final batch."""
   predictions = predict_dataset(StubClassifier(), [make_batch(8), make_batch(3, 8)], expected=11)
   assert len(predictions) == 11
 

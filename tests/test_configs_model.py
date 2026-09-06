@@ -141,8 +141,8 @@ def test_toy_defaults() -> None:
 def test_the_class_count_is_derived_from_the_alphabet() -> None:
   """The alphabet is the single source of truth; the counts follow from it.
 
-  They used to be fields cross-checked against each other.  Deriving them makes the three
-  unable to disagree, rather than merely checked for disagreement.
+  Deriving them rather than storing them alongside makes the three unable to disagree, rather
+  than merely checked for disagreement.
   """
   from csc.alphabet import AlphabetSpec, single_mode_alphabet
 

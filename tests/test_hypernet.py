@@ -55,11 +55,11 @@ def test_zero_init_is_identical_for_every_code() -> None:
 
 
 def test_a_positive_init_scale_makes_the_code_matter() -> None:
-  """**Regression test.**
+  """A positive ``init_scale`` must actually change the output.
 
-  ``init_scale`` used to drive the *gate*.  With LoRA's conventional zero-initialised up
-  projection the delta is then identically zero at every init_scale, so the mechanism was inert:
-  four backbones declared support for it and silently produced the unconditional result.
+  It scales the up-projection, not the gate.  Scaling the gate instead would leave the delta
+  identically zero at every ``init_scale``, because LoRA's up-projection is zero-initialised --
+  an inert mechanism that produces the unconditional result while looking conditional.
   """
   x, code = inputs()
   lora = layer(init_scale=0.05)

@@ -1,8 +1,8 @@
 """The unconditional baseline on the full study dataset.
 
-The reference point every conditional result is measured against: the legacy architecture, one
-extra stage to cope with 500px inputs, trained on all thirteen turbulence levels and scored on each
-of them separately.  Nothing here is conditioned, so a gap between this and
+The reference point every conditional result is measured against: the baseline architecture with
+one extra stage to cope with 500px inputs, trained on all thirteen turbulence levels and scored on
+each of them separately.  Nothing here is conditioned, so a gap between this and
 :mod:`study_film_cnn` is a gap attributable to the references.
 """
 

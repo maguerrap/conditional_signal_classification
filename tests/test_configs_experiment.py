@@ -1,7 +1,7 @@
 """Tests for :mod:`csc.configs.experiment` -- the cross-field checks.
 
-Every test here corresponds to a failure that, in the previous codebase, surfaced only after a job
-had been queued and run.
+Each check turns a failure that would otherwise surface an hour into a run into a ``ValueError``
+at config load.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from csc.configs.serialize import from_dict, to_dict
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
 class _ToyModelConfig(ModelConfig):
-  """A backbone with a 16x total downsampling factor, like the legacy 4-pool CNN."""
+  """A backbone with a 16x total downsampling factor: four pooling stages."""
 
   downsample: int = 16
 
@@ -201,7 +201,7 @@ def test_best_metric_must_be_namespaced() -> None:
 
 
 def test_val_metric_without_a_val_dataset_is_rejected() -> None:
-  """Model selection with nothing to select on -- the legacy runs' silent default."""
+  """Model selection with nothing to select on: a best-metric on a split that is never scored."""
   with pytest.raises(ValueError, match="nothing to select on"):
     make(data=DataConfig(dataset="d", val_dataset=None, array_resolution=100))
 

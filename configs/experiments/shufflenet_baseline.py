@@ -1,8 +1,7 @@
 """The unconditional ShuffleNetV2 baseline.
 
-A far cheaper convnet than the plain CNN at comparable parameter count, and the second architecture
-in the original study.  Its normalisation sizing is fixed here, so non-doubling stage widths are
-now expressible.
+A far cheaper convnet than the plain CNN at comparable parameter count.  Each normalisation is
+sized by the tensor it normalises, so non-doubling stage widths are expressible.
 """
 
 from _base import base_config

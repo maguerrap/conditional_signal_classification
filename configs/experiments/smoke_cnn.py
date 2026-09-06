@@ -4,7 +4,7 @@ Exists to prove the whole path works -- generate, mix, train, checkpoint, evalua
 with no GPU and no real data.  The numbers it produces are meaningless: three realizations per
 turbulence level cannot separate fifteen classes, and they are not meant to.
 
-The architecture is the legacy CNN with its stages trimmed from four to three.  At 64px a fourth
+The architecture is the baseline CNN with its stages trimmed from four to three.  At 64px a fourth
 stage would leave a 4x4 feature map, which the model's own resolution validation rejects at config
 load rather than after an hour of training.
 """
