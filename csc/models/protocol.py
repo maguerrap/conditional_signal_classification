@@ -40,8 +40,8 @@ class ModelOutput:
   """
 
   #: Symbol logits, ``(B, num_classes)``.  Unnormalised -- losses and metrics apply their own
-  #: softmax.  The legacy models returned log-softmax, which silently forbids temperature
-  #: scaling and makes label smoothing subtly wrong.
+  #: softmax.  Log-softmax here would forbid temperature scaling and make label smoothing
+  #: subtly wrong, so the head emits raw scores and every consumer normalises for itself.
   logits: Float[Array, "B C"]
 
   #: Per-mode presence logits, ``(B, M)``.  Only the multilabel task emits them.

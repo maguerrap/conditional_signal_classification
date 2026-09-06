@@ -6,8 +6,8 @@ function, not a pass over the test set.
 
 Evaluation is deterministic by construction.  Augmentation is off, shuffling is off, the final
 batch is kept rather than dropped, and conditioning references are drawn with a fixed seed, so two
-evaluations of one checkpoint agree exactly.  The legacy evaluation re-randomised its conditioning
-on every call, which made its numbers quietly irreproducible.
+evaluations of one checkpoint agree exactly.  Re-randomising the references per call would make a
+run's headline number depend on when it was scored.
 """
 
 from __future__ import annotations

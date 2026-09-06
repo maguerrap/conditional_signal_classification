@@ -8,9 +8,8 @@ in sync, and ``dataclasses.replace`` on a config is all a sweep file needs to de
 
 **Conditioning is composed, not baked in.**  A backbone declares which injection mechanisms it can
 host; :class:`ConditioningConfig` picks one.  That turns {backbone} x {mechanism} into a cross
-product rather than a combinatorial explosion of hand-written classes -- the previous codebase had
-``CNN``, ``FiLM_CNN``, ``ShuffleNetV2`` and ``FiLM_ShuffleNet`` as four independent files, and
-adding cross-attention would have meant four more.
+product rather than a combinatorial explosion of hand-written classes: adding a mechanism reaches
+every backbone that declares it, and adding a backbone inherits every mechanism it can host.
 
 **The resolution is validated.**  Global average pooling means most of these networks *accept* any
 input size, which is exactly why a 25x resolution mismatch went unnoticed for the whole project.
@@ -70,7 +69,7 @@ REFERENCE_ENCODERS = (
 #:     setting, and the only one that measures channel inversion rather than turbulence-strength
 #:     estimation.  Requires shards that carry pilot beams.
 #: ``same_cn2``
-#:     A different realization at the same turbulence strength.  What the legacy code did.
+#:     A different realization at the same turbulence strength.  Free: already in the shard.
 #: ``global``
 #:     Any shard.  A control that should destroy the benefit.
 #: ``shuffled``
@@ -168,8 +167,8 @@ class ConditioningConfig:
   #: the mistake it is rather than an inherited default.
   k_max: int = 1
   #: ``"uniform"`` samples K ~ U{1..k_max} per example; ``"fixed"`` always uses k_max.
-  #: Uniform means one model serves every K and evaluation yields an accuracy-vs-K curve, in
-  #: place of the legacy approach of training a separate model per K.
+  #: Uniform means one model serves every K and evaluation yields an accuracy-vs-K curve, rather
+  #: than needing one trained model per K.
   k_train: Literal["uniform", "fixed"] = "uniform"
 
   #: Weight of an auxiliary log-Cn2 regression head on the conditioning embedding.  A small

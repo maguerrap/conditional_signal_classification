@@ -141,7 +141,7 @@ class SyntheticSpec:
 def make_v1_shard(path: str | Path, spec: SyntheticSpec | None = None) -> Path:
   """Write a legacy-format shard: ``psi_finals`` of shape ``(N, 15, H, W)``, no metadata.
 
-  Reproduces the legacy defect faithfully -- a single medium shared by all 15 classes of a
+  Reproduces the v1 layout faithfully -- a single medium shared by all 15 classes of a
   realization -- so tests that assert the *new* generator fixes it have something to compare to.
   """
   spec = spec or SyntheticSpec()
@@ -150,7 +150,7 @@ def make_v1_shard(path: str | Path, spec: SyntheticSpec | None = None) -> Path:
     (spec.n_realizations, NUM_CLASSES, spec.resolution, spec.resolution), dtype=np.complex64
   )
   for i in range(spec.n_realizations):
-    # One medium for the whole realization: the legacy behaviour.
+    # One medium for the whole realization, as v1 shards have.
     mode_fields = synthetic_mode_fields(spec.seed_start + i, resolution=spec.resolution)
     for c in range(NUM_CLASSES):
       data[i, c] = _symbol_from_modes(mode_fields, CLASS_BITS[c].astype(np.complex64))

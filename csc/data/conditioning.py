@@ -4,16 +4,15 @@ This module is where the study's central experimental axis lives, so it is worth
 about what each scope actually gives the model.
 
 ``same_realization``
-    The pilot beams propagated through the *identical* medium as the symbol.  This is the setting
-    the original README described and the only one that tests channel inversion.  It requires
-    shards generated with pilots -- a reference through the same medium cannot be recovered after
-    the fact.
+    The pilot beams propagated through the *identical* medium as the symbol.  The only scope that
+    tests channel inversion, and the expensive one: it needs shards generated with pilots, because
+    a reference through the same medium cannot be recovered after the fact.
 
 ``same_cn2``
-    A different realization at the same turbulence strength.  **This is what the legacy loader
-    actually did**, despite the README's claim: it drew uniformly from the whole file, and every
-    sample in a file shares only its Cn2.  A model conditioned this way can learn to estimate
-    turbulence strength, not to invert a particular channel -- a much weaker claim.
+    A different realization at the same turbulence strength.  The default, and what the study uses:
+    the references are already in the shard, so it costs no extra storage.  A model conditioned
+    this way can learn to estimate turbulence strength rather than to invert a particular channel,
+    which is a weaker claim and the one this data supports.
 
 ``global``
     Any shard at all.  A control that should destroy most of the benefit.
@@ -24,9 +23,9 @@ about what each scope actually gives the model.
 
 Two properties are enforced rather than hoped for.  **The target never appears in its own reference
 set** -- for ``same_cn2`` and ``global`` the sampler rejects its own realization, and
-``test_no_target_in_conditioning`` checks it.  And **sampling is deterministic**: the legacy loader
-called ``np.random`` inside ``__getitem__``, which is unreproducible and, with more than one worker
-process, hands every worker the identical draw.
+``test_no_target_in_conditioning`` checks it.  And **sampling is deterministic**: the draw is a
+function of the example's index and the pipeline seed, so it is reproducible and two worker
+processes do not hand out the same reference set.
 """
 
 from __future__ import annotations
@@ -52,9 +51,8 @@ class SampleConditioning:
   """Attach ``K_max`` reference measurements to a record, with a validity mask.
 
   Slots are always allocated at ``K_max`` and masked.  Resizing the batch per example would
-  retrigger XLA compilation for every distinct K, which is precisely what makes variable-K
-  training impractical -- and variable K is what lets one model replace the per-K models the
-  legacy code trained.
+  retrigger XLA compilation for every distinct K, which is what makes variable-K training
+  impractical -- and variable K is what lets one model serve every K instead of one model per K.
   """
 
   source: HDF5ShardSource

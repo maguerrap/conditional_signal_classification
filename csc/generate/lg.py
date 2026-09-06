@@ -1,10 +1,12 @@
 """Analytic Laguerre-Gaussian modes.
 
-Ported verbatim in physics from ``legacy/pre_processing/data_generation.py``.  The formulae are
-unchanged on purpose: this is the definition of the dataset, and a "tidier" rewrite that shifted a
-Gouy phase or a normalisation would silently produce a different problem while every test still
-passed.  What changed is the interface -- the modes are built once and reused, rather than
-reconstructed inside every simulation loop.
+These formulae *are* the definition of the dataset, so they are written out literally rather than
+factored for elegance: a rewrite that shifted a Gouy phase or a normalisation would produce a
+different problem while every test still passed.
+
+The interface is built for reuse -- :func:`mode_basis` constructs the whole basis once per shard,
+because it does not depend on the medium and rebuilding it per sample is the difference between a
+generator that finishes and one that does not.
 """
 
 from __future__ import annotations
@@ -23,7 +25,7 @@ MODES: tuple[tuple[int, int], ...] = ((0, 1), (1, 4), (0, -6), (1, 9))
 
 @dataclasses.dataclass(frozen=True)
 class BeamConfig:
-  """Transmitter optics.  Defaults are the values the original study used.
+  """Transmitter optics.  Defaults are the study's values.
 
   Attributes:
     w0: beam waist, metres.

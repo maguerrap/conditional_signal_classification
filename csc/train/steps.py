@@ -5,14 +5,9 @@ alongside the loss, so the logits the gradient already computed are reused for t
 of being thrown away.  Train accuracy, symbol and bit error rate and the auxiliary Cn2 error
 therefore cost *zero* extra FLOPs.
 
-The legacy code did the opposite, in two places at once.  ``evaluate_step`` computed the loss and
-then called the model again for the logits; and ``compare_all_models.py`` and
-``compute_confusion_matrices.py`` each ran a complete independent pass over the whole test set to
-derive metrics from what were, in the end, the same predictions.
-
 **No host syncs inside the loop.**  Metrics accumulate on device and are read once per logging
-interval.  ``loss_value.item()`` on every step, as the legacy loop did, blocks Python until the
-device finishes and stops the next step from being dispatched ahead.
+interval.  A per-step ``loss_value.item()`` would block Python until the device finishes and stop
+the next step from being dispatched ahead of it.
 """
 
 from __future__ import annotations

@@ -4,8 +4,7 @@ Three sinks because they answer three different questions.  Stdout is for watchi
 is for grepping one; ``curves.h5`` is for plotting many, offline, without importing JAX.
 
 The curve file is written in SWMR mode, so it can be read *while the run is in progress*.  That is
-the difference between noticing a diverging run in minute three and noticing it in hour four -- and
-the legacy loop wrote its loss to a ``tqdm`` postfix, which is to say nowhere.
+the difference between noticing a diverging run in minute three and noticing it in hour four.
 
 Throughput is logged alongside accuracy, deliberately.  A regression in examples-per-second shows up
 in the same notebook as a regression in accuracy, instead of being discovered when a sweep

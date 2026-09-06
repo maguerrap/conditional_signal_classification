@@ -1,7 +1,7 @@
 """Checkpointing with Orbax, including the data iterator.
 
-The legacy loop wrote one file after the final epoch.  A crash at epoch 99 of 100 lost the run, and
-"resume" was not a concept the code had.
+Checkpoints are written on a step interval, so a crash costs at most that interval rather than the
+whole run, and a preempted job can be resumed rather than restarted.
 
 What is saved is deliberately more than the parameters:
 

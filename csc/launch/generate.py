@@ -243,9 +243,8 @@ def generate_dataset(args) -> int:
       args.alphabet,
       "--quiet",
     ]
-    # Every flag that shapes what a shard *contains* must reach the child, or the parallel path
-    # silently generates something different from the sequential one -- which is how `--pilots 0`
-    # produced shards full of pilots.
+    # Every flag that shapes what a shard *contains* has to reach the child.  One that does not is
+    # silently ignored, and the parallel path writes something different from the sequential one.
     for flag, value in (
       ("--resolution", args.resolution),
       ("--nz", args.nz),

@@ -1,10 +1,9 @@
 """How a job is actually started.
 
-**Device selection belongs here, not in the library.**  The legacy code set
-``os.environ["CUDA_VISIBLE_DEVICES"] = "1"`` at the top of six different files, which is bug D1: it
-makes fifteen of the sixteen cards unreachable and it means a training script cannot be run twice
-concurrently without editing it.  The backend sets it per job, in the child's environment, and
-nothing in ``csc`` ever reads it.
+**Device selection belongs here, not in the library.**  Setting ``CUDA_VISIBLE_DEVICES`` at import
+time inside library modules makes every other card unreachable and stops a script being run twice
+on one host.  The backend sets it per job, in the child's environment, and nothing in ``csc`` ever
+reads it.
 
 Two more environment settings matter as much and are easier to forget:
 

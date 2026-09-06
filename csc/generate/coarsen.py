@@ -1,14 +1,15 @@
 """Detector binning.
 
-**Coarsening produces a genuinely smaller array.**  The legacy ``coarsen_data.py`` pooled the field
-and then interpolated it straight back to the original grid, so the file was the same size, the
-network saw the same number of pixels, and the only thing that changed was that the high
-frequencies had been smoothed away.  That is a blur, not a lower-resolution sensor, and it made
-"resolution" experiments measure something other than what they claimed.
+**Coarsening produces a genuinely smaller array.**  Pooling and then interpolating back to the
+original grid would leave the file the same size and the network seeing the same pixel count, with
+only the high frequencies smoothed away -- a blur rather than a coarser sensor, and a "resolution"
+experiment that measures something other than resolution.
 
 Binning is the physical model of a detector: a pixel integrates the intensity falling on it.  It
-destroys information and cannot be undone, which is why ``sensor_pool`` belongs to the dataset's
-identity rather than to the input pipeline.
+destroys the phase and cannot be undone, so ``sensor_pool`` belongs to the dataset's identity.  A
+model that simply wants fewer pixels should coarsen at load time instead, via
+``data.array_resolution`` -- the same arithmetic, applied where it can be changed without
+regenerating anything.
 """
 
 from __future__ import annotations

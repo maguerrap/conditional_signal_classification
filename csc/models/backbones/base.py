@@ -1,10 +1,10 @@
 """Machinery every backbone shares.
 
 Three things are the same whatever the architecture is: turning the reference beams into a pooled
-code, the parameter-free ``bn_adapt`` renormalisation, and the auxiliary Cn2 head.  They were
-written out separately in each backbone, which is how ``bn_adapt`` ended up with three
-implementations that agreed by inspection rather than by construction -- and how a fix to the
-epsilon in one of them would have reached one of the three.
+code, the parameter-free ``bn_adapt`` renormalisation, and the auxiliary Cn2 head.  They live here
+so that every backbone shares one implementation by construction -- a change to the epsilon in
+``bn_adapt`` reaches all of them, and two backbones cannot quietly disagree about what the
+mechanism means.
 
 What is *not* here is anything architecture-specific.  Where the conditioning code enters the
 network -- per-channel FiLM in a convnet, AdaLN inside a transformer block, extra tokens in a

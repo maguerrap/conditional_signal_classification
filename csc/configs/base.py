@@ -102,7 +102,7 @@ class ConstantSchedule(ScheduleConfig):
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
 class CosineSchedule(ScheduleConfig):
-  """Cosine decay to ``peak * end_frac``.  The default, matching the legacy runs."""
+  """Cosine decay to ``peak * end_frac``.  The default schedule."""
 
   end_frac: float = 0.0
 

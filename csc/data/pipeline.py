@@ -247,7 +247,7 @@ def build_pipeline(
 
   if config.device_prefetch > 0 and device is not None:
     # Double-buffered host-to-device transfer.  Without it the copy sits on the critical path,
-    # which is exactly where the legacy loop's per-step `jnp.array(batch_X)` lived.
+    # rather than on the critical path as a per-step `jnp.array(...)` conversion would be.
     batched = grain.experimental.device_put(
       batched, device, device_buffer_size=config.device_prefetch
     )

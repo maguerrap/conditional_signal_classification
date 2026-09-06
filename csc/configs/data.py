@@ -49,9 +49,9 @@ class NormaliseConfig:
 
   ``dataset_zscore`` is the default: statistics computed once over the training split and stored
   in the manifest, so the mapping is identical for train, val and test and is recoverable from a
-  checkpoint.  ``per_image_max`` is what the legacy code had commented out; it is the right
-  choice only if the receiver has automatic gain control, because it destroys the absolute
-  intensity information that scintillation-based turbulence estimation relies on.
+  checkpoint.  ``per_image_max`` is the right choice only if the receiver has automatic gain
+  control, because it destroys the absolute intensity that scintillation-based turbulence
+  estimation relies on.
   """
 
   kind: Literal["dataset_zscore", "per_image_max", "per_image_zscore", "log1p", "none"] = (

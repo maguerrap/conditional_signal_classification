@@ -1,24 +1,23 @@
 """Turning a stored complex field into a network input.
 
 The stored data is complex, because that is what the solver produces and because throwing phase
-away is a *modelling* decision, not a storage one.  The legacy pipeline hard-coded ``np.abs`` in
-the loader, which made "what does the network see?" unanswerable from a run's configuration.  Here
-the observable is a recorded config field, and the four choices mean different receivers:
+away is a *modelling* decision, not a storage one.  The observable is a recorded config field, so
+"what does the network see?" is answerable from a run's configuration alone.  The four choices are
+four different receivers:
 
 ``intensity``
     ``|psi|^2`` -- what a camera measures.  The default.
 ``amplitude``
-    ``|psi|`` -- what the legacy code actually used, kept so old runs can be reproduced.
+    ``|psi|`` -- a square-root-compressed intensity, which weights the speckle halo more heavily.
 ``log_intensity``
     ``log1p`` of the intensity, which compresses the enormous dynamic range between the bright core
     and the speckle halo.
 ``complex_2ch``
     Real and imaginary parts as two channels -- a coherent receiver that measures phase.
 
-Normalisation is likewise explicit.  Every scaling line in the legacy loader was commented out, so
-raw ``|psi|`` at an arbitrary absolute power reached the network; the alternative that had been
-commented out, per-image max scaling, destroys the absolute intensity that scintillation-based
-turbulence estimation depends on.  Both are available, neither is silent.
+Normalisation is likewise explicit, and the choice matters: per-image max scaling destroys the
+absolute intensity that scintillation-based turbulence estimation depends on, while feeding raw
+``|psi|`` leaves the network an arbitrary absolute power.  Both are available, neither is implicit.
 """
 
 from __future__ import annotations

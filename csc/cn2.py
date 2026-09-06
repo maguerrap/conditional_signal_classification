@@ -1,15 +1,13 @@
 """The turbulence grid, defined once.
 
-Three places need to agree about which values of ``Cn2`` exist: the generator that writes a shard
+Three places have to agree about which values of ``Cn2`` exist: the generator that writes a shard
 per level, the dataset registry that names filtered views of them, and the data configs that ask
-for those views by name.  They were three separate literals, and they had drifted -- the generator
-wrote ``1.4e-9`` where the registry expected ``1e-9``, so seven of thirteen levels had no
-counterpart on the other side.
+for those views by name.  All three read the grid from here, so there is one list to change.
 
-Most of that disagreement failed loudly, because :meth:`csc.data.registry.DatasetSpec.resolve`
-raises when a filter matches no shards.  One case did not: a dataset defined by *excluding* levels
-silently excluded nothing, so ``cn2_interp_holdout`` was a copy of ``all_cn2`` and the
-interpolation study measured a model trained on the levels it was supposed to have never seen.
+A level named in only one of them is not a harmless typo.  A *filter* that matches no shards raises
+-- :meth:`csc.data.registry.DatasetSpec.resolve` refuses an empty dataset -- but an *exclusion* that
+matches no shards excludes nothing, and a held-out dataset silently becomes the full one.  The
+import-time check at the bottom of this module is what rules that out.
 
 This module is a leaf on purpose -- no imports, nothing to initialise -- so both the generation
 path and the analysis path can depend on it.
@@ -76,7 +74,7 @@ def heldout_sets() -> tuple[tuple[float, ...], tuple[float, ...]]:
 
 
 # A held-out level that is not on the grid excludes nothing, which is the one failure mode here
-# that is silent.  Checking at import means it cannot ship.
+# that is silent.  Checking at import means such a mismatch cannot reach a run.
 _missing = sorted(set(CN2_GRID_COARSE + HELDOUT_INTERP + HELDOUT_EXTRAP) - set(CN2_GRID))
 if _missing:  # pragma: no cover - a guard against editing one tuple and not the other
   raise ValueError(

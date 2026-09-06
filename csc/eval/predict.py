@@ -5,10 +5,8 @@ separation is the whole design: the model runs once, the logits are materialised
 else -- accuracy, calibration, bit error rate, a bootstrap, a McNemar test against another run --
 is arithmetic on numpy.
 
-The legacy code had no such seam, and paid for it twice over.  ``compare_all_models.py`` ran the
-full test set to get loss and accuracy; ``compute_confusion_matrices.py`` then ran the *same* test
-set again to get the confusion matrix from what were, in the end, the same predictions.  Adding a
-metric meant adding a third pass.
+Without that seam every metric costs its own pass over the test set, and adding one costs another.
+Here the pass happens once and the metrics are derived from what it produced.
 """
 
 from __future__ import annotations
@@ -82,7 +80,7 @@ def predict_dataset(model, pipeline, *, expected: int | None = None) -> Predicti
       model: anything satisfying the ``Classifier`` protocol.  Put into eval mode by the caller.
       pipeline: a :class:`~csc.data.pipeline.PipelineSpec` yielding ``Batch`` objects.
       expected: the sample count to assert against.  Worth passing: a silently truncated
-          evaluation set is a plausible-looking wrong number, and the legacy evaluation averaged
+          evaluation set is a plausible-looking wrong number, and averaging over a padded
           per-batch means, which quietly under-weighted the short final batch.
   """
   import jax

@@ -1,17 +1,16 @@
-"""The baseline convolutional backbone, ported to Flax NNX.
+"""The baseline convolutional backbone.
 
-This one class replaces the legacy ``CNN`` *and* ``FiLM_CNN``, which were separate files differing
-only in whether a modulation step ran between normalisation and activation.  Here the conditioning
-mechanism is a field: ``conditioning.mechanism="none"`` gives the plain network,
-``"film"`` inserts per-stage modulation, ``"oracle_cn2"`` drives the same modulation from the true
-turbulence strength, and ``"bn_adapt"`` needs no parameters at all.
+The conditional and unconditional networks are one class, because they differ only in whether a
+modulation step runs between normalisation and activation.  The mechanism is a field:
+``conditioning.mechanism="none"`` gives the plain network, ``"film"`` inserts per-stage modulation,
+``"oracle_cn2"`` drives the same modulation from the true turbulence strength, and ``"bn_adapt"``
+needs no parameters at all.
 
-Two departures from the legacy model, both deliberate:
+Two conventions it shares with every other backbone here:
 
 * **NHWC, batch-first.**  No ``jax.vmap`` wrapper at the call site, and the layout cuDNN wants.
-* **Raw logits, not log-softmax.**  The legacy models returned ``log_softmax``, which quietly
-  rules out temperature scaling and makes label smoothing wrong.  Normalisation belongs in the
-  loss and the metrics, not in the model.
+* **Raw logits, not log-softmax.**  Normalising inside the model rules out temperature scaling and
+  makes label smoothing wrong; it belongs in the loss and the metrics.
 """
 
 from __future__ import annotations
@@ -47,7 +46,7 @@ _CNN_MECHANISMS = frozenset(
 class CNNConfig(ModelConfig):
   """Four convolutional stages, global average pooling, an MLP head.
 
-  Defaults reproduce the legacy architecture: channels ``(20, 40, 80, 160)``, GroupNorm with 4
+  Defaults are the reference architecture: channels ``(20, 40, 80, 160)``, GroupNorm with 4
   groups, 2x2 max pooling after each stage, and an ``160 -> 80 -> 40 -> 15`` head.
   """
 
@@ -152,9 +151,9 @@ class CNN(ConditionedBackbone):
       self.film = nnx.List([None] * len(config.channels))
 
     # The trunk ends at the last hidden width and the head does the final projection, so the
-    # layer sequence is exactly the legacy `160 -> 80 -> 40 -> 15` rather than one layer more.
-    # `activate_output=True` places the ReLU and the dropout where the legacy model had them:
-    # after fc2, immediately before the classifier.
+    # layer sequence is `160 -> 80 -> 40 -> 15` rather than one layer more.
+    # `activate_output=True` puts the ReLU and the dropout after fc2, immediately before the
+    # classifier, so the representation the head sees is the activated one.
     trunk_out = config.mlp_hidden[-1] if config.mlp_hidden else config.channels[-1]
     self.head_trunk = MLP(
       config.channels[-1],

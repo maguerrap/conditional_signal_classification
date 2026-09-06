@@ -2,7 +2,7 @@
 
 A receiver that is confidently wrong is worse than one that is uncertain, because a confidence
 score is only useful if it can be acted on -- to request a retransmission, to weight a soft decoder,
-to abstain.  Accuracy says nothing about that, and the legacy evaluation reported nothing else.
+to abstain.  Accuracy says nothing about that, which is why it is not the only thing reported.
 
 Temperature scaling is included because it is nearly free and usually helps a lot.  It is fitted on
 the *validation* split and applied to test; fitting it on the data it is then evaluated on would

@@ -1,8 +1,8 @@
 """Packing a dataset into a shared memory-mapped array.
 
-**The fix for D5.**  The legacy loaders read every shard into RAM: at 500x500, thirteen files of
-200 realizations by 15 classes is about 156 GB of complex data *per process*.  Run sixteen of those
-concurrently, as this node is meant to, and the host dies before the first epoch.
+Reading whole shards into RAM does not scale to this node: at 500x500, thirteen files of 200
+realizations by 15 classes is about 156 GB of complex data *per process*, and sixteen concurrent
+jobs exhaust the host before the first epoch.
 
 A memmap fixes it for the reason that matters here: the pages are backed by one file, so the page
 cache holds **one** copy no matter how many jobs read it.  Sixteen concurrent runs over a 40 GB

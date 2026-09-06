@@ -1,10 +1,9 @@
 """The training loop.
 
-One loop serves conditional and unconditional models alike, because every model takes the same
-call signature and the pipeline attaches references only when the model's config asks for them.
-That is the whole reason four near-identical training scripts collapse into this file.
+One loop serves conditional and unconditional models alike: every model takes the same call
+signature, and the pipeline attaches references only when the model's config asks for them.
 
-Three properties the loop is built around, all of which the legacy code got wrong:
+Three properties the loop is built around:
 
 * **One forward pass per batch** -- the metrics ride along with the gradient; see
   :mod:`csc.train.steps`.
@@ -91,7 +90,7 @@ class Trainer:
     )
 
     # The shards agree on an alphabet or the manifest would not have built, so the first is
-    # representative.  A legacy shard records none, and passing ``None`` skips the check rather
+    # representative.  A v1 shard records none, and passing ``None`` skips the check rather
     # than inventing one it cannot support.
     shard_alphabet = next(
       (s.alphabet for s in self.train_data.shards if s.alphabet is not None), None

@@ -1,9 +1,9 @@
 """Step timing, split into compute and data wait.
 
-The distinction matters: a slow epoch caused by the model needs a different fix from a slow epoch
-caused by the input pipeline, and the previous codebase could not tell them apart because loading
-was synchronous with the step (``num_workers=0``).  :class:`StepTimer` separates the two and the
-trainer warns when the data wait exceeds a threshold, naming the likely remedy.
+The distinction is what makes a slow epoch actionable: a model-bound step and an input-bound step
+need opposite fixes, and a single wall-clock figure cannot tell them apart.  :class:`StepTimer`
+attributes each step's time to one or the other, and the trainer warns when the data wait exceeds a
+threshold, naming the likely remedy.
 
 Deliberately free of JAX: the caller is responsible for whatever synchronisation makes a
 measurement meaningful.  Timing an asynchronous dispatch measures nothing, so the trainer blocks

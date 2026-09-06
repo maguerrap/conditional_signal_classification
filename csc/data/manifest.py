@@ -4,11 +4,10 @@ A manifest is built once by scanning a directory tree and is then the single sou
 the data.  Building it is where the checks live, because that is the last moment at which a problem
 is cheap to fix.
 
-The check that matters most is **seed disjointness**.  The legacy generator derived its turbulence
-seed from a hand-edited literal (``for j in range(21, 22)``) and recorded it nowhere, so whether
-train and test shared random media was unfalsifiable -- and a shared medium between splits is
-train/test leakage of exactly the kind that inflates a result without ever looking wrong.
-:func:`build_manifest` refuses to produce a manifest whose splits overlap in seed range.
+The check that matters most is **seed disjointness**.  A medium shared between splits is
+train/test leakage of exactly the kind that inflates a result without ever looking wrong, and it is
+undetectable unless every shard records the seed block it owns.  :func:`build_manifest` refuses to
+produce a manifest whose splits overlap in seed range.
 """
 
 from __future__ import annotations
@@ -148,9 +147,9 @@ def _shard_from_dict(entry: dict) -> ShardSpec:
 def check_seed_disjointness(shards: Sequence[ShardSpec]) -> None:
   """Raise if two different splits claim overlapping turbulence seeds.
 
-  **The regression test for the legacy leakage risk.**  Shards with no recorded seed range are
-  skipped -- there is nothing to check -- but :func:`build_manifest` reports them separately so
-  the gap is visible rather than silent.
+  Shards with no recorded seed range are skipped -- there is nothing to check -- but
+  :func:`build_manifest` reports them separately, so an unverifiable dataset is visible rather
+  than indistinguishable from a verified one.
   """
   by_split: dict[str, list[ShardSpec]] = {}
   for shard in shards:

@@ -1,8 +1,8 @@
 """Convolutional building blocks, NHWC.
 
-The legacy models were written per-sample in NCHW and wrapped in ``jax.vmap`` at every call site.
-These are batch-first and channels-last, which is the layout cuDNN prefers on A100 and what flax
-convolutions expect natively -- so the transposes and the three ``vmap`` wrappers both disappear.
+Batch-first and channels-last throughout: the layout cuDNN prefers on A100 and the one flax
+convolutions expect natively, so nothing here transposes and nothing needs a ``vmap`` wrapper at
+the call site.
 
 GroupNorm is used throughout rather than BatchNorm.  It is independent of batch size, which means
 a model evaluated at batch 1 (the deployment-relevant latency measurement) behaves identically to

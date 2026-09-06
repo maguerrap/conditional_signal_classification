@@ -1,13 +1,12 @@
 """``csc-train`` -- the single training entrypoint.
 
-One command trains any model in the zoo, conditional or not, because the config decides everything
-and the loop decides nothing.  This replaces four near-identical scripts that differed in about
-nine lines each.
+One command trains any model in the zoo, conditional or not: the config decides everything and the
+loop decides nothing.
 
 **Device selection happens here and nowhere else.**  ``CUDA_VISIBLE_DEVICES`` is read from the
 environment the launcher was given, before JAX is imported, which is the only point at which it has
-any effect.  The library itself never touches it -- six modules in the legacy codebase set it at
-import time, which is what made a 16-GPU host unusable.
+any effect.  Nothing inside ``csc`` reads or writes it, so a host's cards stay assignable per
+process and two runs can share a node without editing either one.
 """
 
 from __future__ import annotations

@@ -1,14 +1,11 @@
-"""ShuffleNetV2, ported to Flax NNX with the normalisation-sizing bug fixed.
+"""ShuffleNetV2.
 
-The legacy block built ``branch2_norm_in`` with ``in_channels`` features but applied it to the
-output of ``branch2_1x1_in``, which has ``out_channels // 2``.  That only worked because every
-stride-2 block in the hand-written network happened to satisfy ``out_channels == 2 * in_channels``;
-the first width change would have produced an obscure shape error several layers downstream.  Here
-each norm is sized by the tensor it actually normalises, and ``test_shufflenet_widths`` builds a
-non-doubling configuration that the legacy code could not have constructed.
+Every normalisation is sized by the tensor it actually normalises rather than by the block's input
+width.  The two are equal only while ``out_channels == 2 * in_channels``, which holds for the
+doubling stage widths but not in general, so ``test_shufflenet_widths`` builds a non-doubling
+configuration to keep the two from being conflated again.
 
-As with the CNN, one class covers both the plain and the FiLM-conditioned variants, which were
-separate files before.
+As with the CNN, one class covers both the plain and the FiLM-conditioned variants.
 """
 
 from __future__ import annotations
@@ -136,7 +133,7 @@ class ShuffleNetV2Block(nnx.Module):
 class ShuffleNetV2Config(ModelConfig):
   """Lightweight backbone: a strided stem, then three stages of shuffle blocks.
 
-  Defaults reproduce the legacy network: a 24-channel stride-2 stem, a stride-2 max pool, stages
+  Defaults are the reference network: a 24-channel stride-2 stem, a stride-2 max pool, stages
   of width ``(48, 96, 192)`` with two blocks each, and a 512-channel 1x1 projection before global
   pooling.
   """
@@ -239,8 +236,8 @@ class ShuffleNetV2(ConditionedBackbone):
       conditioning, config.in_channels, rngs=rngs, feature_dim=config.final_features
     )
 
-    # Modulation is applied after the stem and after each stage -- the points where the legacy
-    # FiLM_ShuffleNet applied it.
+    # Modulation is applied after the stem and after each stage: the points where the channel
+    # width changes, so a per-channel scale and shift has a distinct set of channels to act on.
     if conditioning.mechanism in ("film", "oracle_cn2"):
       widths = [config.stem_features, *config.stage_features]
       selected = (

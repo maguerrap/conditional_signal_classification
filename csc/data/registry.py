@@ -1,9 +1,8 @@
 """Named datasets: a stable label for a filtered view of the manifest.
 
-A config says ``"lg15/res100_bin5/train/all_cn2"`` rather than listing thirteen file paths, which
-is what the legacy training scripts did -- and what made changing the data mean editing four
-scripts in sync.  The name is recorded in every run's config, so "which data was this?" is
-answerable from the run directory alone.
+A config says ``"lg15/res500_bin1/train/all_cn2"`` rather than listing thirteen file paths, so
+changing which data a study uses is one edit rather than one per script.  The name is recorded in
+every run's config, so "which data was this?" is answerable from the run directory alone.
 
 The naming convention is ``family/resolution_sensor/split/selection``:
 
@@ -14,7 +13,7 @@ The naming convention is ``family/resolution_sensor/split/selection``:
 * ``train`` / ``val`` / ``test``,
 * ``all_cn2``, ``cn2_grid``, or a held-out selection.
 
-The held-out selections are the experiment the legacy study never ran: models trained on all
+The held-out selections are what make a generalisation claim testable: a model trained on all
 thirteen turbulence levels and tested on the same thirteen cannot show that a *conditional* model
 adapts to a channel it has not seen.
 """
@@ -132,8 +131,7 @@ def _register_family(resolution: int, sensor_pool: int) -> None:
       only_cn2=interpolation,
       description=(
         "Only the withheld interior levels. Tests whether a conditional model adapts to a "
-        "channel strength it never trained on -- the experiment the original study never "
-        "ran."
+        "channel strength it never trained on."
       ),
       **common,
     )

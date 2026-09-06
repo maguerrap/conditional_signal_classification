@@ -3,8 +3,8 @@
 ``ExperimentConfig`` is where the independently-valid pieces are checked *against each other*.
 That is the whole point of it: a conditional model paired with an unconditional loader, a network
 whose downsampling factor exceeds the input resolution, a metric name nothing will ever emit --
-each of those used to be a failure discovered after the job had been queued, scheduled and run.
-Here they are ``ValueError`` at import time, before a GPU is touched.
+each of those is a ``ValueError`` at import time, before a GPU is touched, rather than a failure
+discovered after the job has been queued, scheduled and run.
 
 Checks that need the dataset manifest (class counts, whether shards carry pilot beams, the stored
 resolution) cannot happen here, because the manifest is not loaded yet.  Those live in
@@ -40,8 +40,7 @@ class EvalConfig:
   checkpoint: str = "best"
 
   #: Persist per-sample logits.  Costs disk, but it means a new metric or a McNemar test between
-  #: two runs never requires re-running the model -- which is what forced the previous codebase
-  #: to evaluate the whole test set twice in two separate scripts.
+  #: two runs is arithmetic on stored arrays rather than another pass over the test set.
   save_predictions: bool = True
 
   #: Bootstrap resamples for confidence intervals.  0 disables them.

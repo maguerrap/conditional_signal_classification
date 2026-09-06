@@ -8,9 +8,8 @@ offline notebook can load a hundred runs into one flat table without knowing any
 group layout.
 
 ``predictions.h5`` is the *raw* artefact: per-sample logits and targets.  It exists so that a new
-metric, a new figure, or a McNemar test between two runs never requires re-running a model.  That
-is what made the legacy evaluation need two full passes over the test set -- one script for the
-accuracy, another for the confusion matrix -- and adding a third metric would have meant a third.
+metric, a new figure, or a McNemar test between two runs is arithmetic on stored arrays rather than
+another pass over the test set with a model and an accelerator.
 """
 
 from __future__ import annotations

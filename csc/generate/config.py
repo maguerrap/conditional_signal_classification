@@ -1,9 +1,9 @@
 """Configuration for data generation.
 
-Every physical quantity the original script hardcoded lives here, so a shard's provenance is a
-dataclass rather than a diff against a script.  The defaults reproduce the original study exactly;
-the presets below trade fidelity for time when the point is to exercise the pipeline rather than to
-produce publishable data.
+Every physical quantity that shapes a shard lives here, so its provenance is a dataclass that gets
+written into the file rather than something to be reconstructed from a script.  The defaults are the
+study's; the presets below trade fidelity for time when the point is to exercise the pipeline rather
+than to produce publishable data.
 """
 
 from __future__ import annotations

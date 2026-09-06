@@ -1,8 +1,7 @@
 """``csc-eval`` -- score a trained checkpoint and write ``results.h5``.
 
 Reads the run's own ``config.json``, so the model it evaluates is by construction the model that
-was trained: no second copy of the architecture to keep in sync, which is what let the legacy
-evaluation scripts drift from the training scripts.
+was trained.  There is no second description of the architecture to keep in step with the first.
 
 The same evaluation protocol is applied to every run, so numbers are comparable across the study
 rather than only within a run.

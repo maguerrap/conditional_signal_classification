@@ -1,15 +1,14 @@
 """Core classification metrics.
 
-Two things the legacy evaluation got wrong are fixed structurally here rather than by being careful.
+Two properties are structural here rather than a matter of care at the call site.
 
-**Accuracy is computed once over all samples**, not as an unweighted mean of per-batch means.  With
-1425 test samples at batch 50 the final batch holds 25 and was weighted equally with the 50s -- a
-small bias, in a headline number (bug B4).  Every function here takes the whole array.
+**Accuracy is computed once over all samples**, not as an unweighted mean of per-batch means.  A
+short final batch weighted equally with the full ones biases the headline number, so every function
+here takes the whole array rather than a batch.
 
-**The confusion matrix is vectorised.**  The legacy version looped in Python over every test
-sample; ``np.bincount`` on the flattened ``(true, predicted)`` index is three orders of magnitude
-faster and is what makes a per-turbulence-level confusion matrix cheap enough to compute for every
-run (P7).
+**The confusion matrix is vectorised.**  ``np.bincount`` on the flattened ``(true, predicted)``
+index is three orders of magnitude faster than a Python loop, which is what makes a
+per-turbulence-level confusion matrix cheap enough to compute for every run.
 """
 
 from __future__ import annotations
@@ -53,8 +52,8 @@ def top_k_accuracy(targets: np.ndarray, logits: np.ndarray, k: int = 2) -> float
 def confusion_matrix(targets: np.ndarray, predictions: np.ndarray, num_classes: int) -> np.ndarray:
   """``(C, C)`` counts, ``[true, predicted]``.
 
-  Vectorised via ``bincount`` over the flattened pair index -- the loop it replaces was the
-  slowest thing in the legacy evaluation.
+  Vectorised via ``bincount`` over the flattened pair index, so the cost is independent of the
+  class count and a per-level matrix is affordable for every run.
   """
   if targets.size != predictions.size:
     raise ValueError("targets and predictions differ in length")

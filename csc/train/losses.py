@@ -5,9 +5,8 @@ Everything here is a pure function of a :class:`~csc.models.protocol.ModelOutput
 rule enforceable: the training step runs the model once, and both the loss and the metrics are
 computed from that one output.
 
-The legacy code could not do this.  Its ``evaluate_step`` computed the loss, then called the model
-*again* to get the logits for accuracy, so every evaluation batch cost two forward passes -- and
-during training it computed no accuracy at all, because getting it would have meant a second pass.
+Keeping them free of the model is what makes train-time accuracy affordable: it is derived from
+the output the gradient already produced, so it costs no additional forward pass.
 """
 
 from __future__ import annotations
@@ -126,7 +125,7 @@ def metrics_from_output(output: ModelOutput, batch: Batch) -> dict[str, jax.Arra
   """Metrics computed from the forward pass the gradient already needed.
 
   Zero extra FLOPs: the logits are in hand.  This is why the rebuilt trainer can log a train
-  accuracy curve that the legacy loop could not afford.
+  accuracy curve at no additional cost.
 
   Per-mode bit error rate is computed for *every* run, whichever head is configured, by decoding
   the predicted symbol back to its mode bits -- it is a headline communications metric and it

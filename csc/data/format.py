@@ -20,7 +20,7 @@ That absence is the problem this module makes explicit.  A v1 file cannot say wh
 strength it holds, which split it belongs to, or which seeds produced it -- so
 :func:`read_shard_info` returns ``None`` for those fields rather than guessing, and the manifest
 builder requires them to be supplied.  :data:`LEGACY_CN2_BY_STEM` records the filename-to-Cn2
-mapping recovered from the original generation script, which is the only surviving record of it.
+mapping in :data:`LEGACY_CN2`, since the files themselves record nothing.
 """
 
 from __future__ import annotations
@@ -62,11 +62,8 @@ LEGACY_DATASET = "psi_finals"
 #: The four Laguerre-Gaussian modes as ``(p, l)`` pairs, in the order the generator used them.
 DEFAULT_MODES: tuple[tuple[int, int], ...] = ((0, 1), (1, 4), (0, -6), (1, 9))
 
-#: Turbulence strength for each legacy filename stem, recovered from the call list at the bottom of
-#: ``legacy/pre_processing/data_generation.py`` and cross-checked against the dataset table in
-#: ``src/compare_all_models.py``.  The legacy files carry no metadata whatsoever, so this table is
-#: the only surviving record of which file holds which Cn2 -- losing it would make the existing
-#: data unreadable.
+#: Turbulence strength for each v1 filename stem.  A v1 file carries no metadata at all, so this
+#: table is the only thing that says which file holds which Cn2.
 LEGACY_CN2_BY_STEM: dict[str, float] = {
   "easy": 4.4e-10,
   "e-m_1": 6e-10,
@@ -167,7 +164,7 @@ class ShardInfo:
   n_pilots: int = 0
   modes: tuple[tuple[int, int], ...] = DEFAULT_MODES
   #: What the shard's labels mean.  ``None`` for a v1 shard, which recorded nothing about its
-  #: alphabet -- those are assumed to be the subset code, which is what the legacy generator
+  #: alphabet -- those are assumed to be the subset code, which is what a v1 generator
   #: wrote and the only thing they can be.
   alphabet: AlphabetSpec | None = None
   attrs: dict[str, Any] = dataclasses.field(default_factory=dict)
