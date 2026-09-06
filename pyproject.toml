@@ -62,7 +62,7 @@ csc-generate = "csc.launch.generate:main"
 csc-sweep = "csc.launch.sweep:main"
 
 [project.urls]
-Repository = "https://github.com/maguerrap/conditional_signal_classification"
+Repository = "https://github.com/Forgotten/conditional_signal_classification"
 Solver = "https://github.com/Forgotten/paraxial_wave_solver"
 
 [tool.setuptools.packages.find]

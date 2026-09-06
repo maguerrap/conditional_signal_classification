@@ -172,7 +172,7 @@ and evaluation produces an accuracy-vs-`K` curve directly.
 ## Installation
 
 ```bash
-git clone https://github.com/maguerrap/conditional_signal_classification.git
+git clone https://github.com/Forgotten/conditional_signal_classification.git
 cd conditional_signal_classification
 pip install -e ".[dev,analysis]"
 ```
