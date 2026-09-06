@@ -660,6 +660,7 @@ legacy/          the superseded implementation, kept as a document (see legacy/R
 
 | Document | What it covers |
 |---|---|
+| [docs/conditioning_study_plan.md](docs/conditioning_study_plan.md) | The plan: three turbulence scenarios from one generation run, the packing matrix, and the run schedule |
 | [docs/running_the_study.md](docs/running_the_study.md) | Step-by-step execution of the study, with expected output and failure modes at every stage |
 | [scripts/README.md](scripts/README.md) | What each script is, and the study in five steps |
 | [docs/data_format.md](docs/data_format.md) | The v2 shard layout, seed allocation, and the linearity invariant that checks it |
