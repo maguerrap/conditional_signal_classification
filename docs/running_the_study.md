@@ -199,8 +199,9 @@ magnitude longer and leaves the GPUs idle.
 
 ### 4a. Pack
 
-The study scripts pack automatically. Doing it up front is better here, because packing four
-resolutions in one go lets you verify all of them before committing 72 runs:
+A cell packs its own resolution if it does not find one, so this step is not strictly required —
+but **do it anyway**. Packing all four up front lets you verify every one before committing 72 runs,
+and a cell that packs mid-sweep does it while sixteen GPUs wait.
 
 ```bash
 for res in 500 250 125 50; do
@@ -263,6 +264,27 @@ done
 Each must end with **`pack is current`**. A pack is a cache; a stale one produces a run that
 completes with plausible numbers describing data that no longer exists.
 
+### 4c. Confirm all eight packs exist
+
+```bash
+for res in 500 250 125 50; do
+  for split in train val; do
+    d="data/packs/pairs/${res}/${split}"
+    if [[ -f "${d}/header.json" ]]; then
+      python -c "
+import json,sys
+h=json.load(open('${d}/header.json'))
+print(f\"  ok   ${d}  {h['shape'][0]:,} samples at {h['resolution']}px {h['dtype']}\")"
+    else
+      echo "  MISSING ${d}"
+    fi
+  done
+done
+```
+
+**All eight lines must say `ok`**, and the resolution in each must equal the directory name. Do not
+start step 5 until they do.
+
 ### Failure modes
 
 | Symptom | Cause | Action |
@@ -309,11 +331,27 @@ scripts/study_conditioning/04_coarse_eighth.sh   #  50px — 16 runs
 ...
 ```
 
-**Check after each cell:**
+**Check after each cell — both of these:**
 
 ```bash
+# 1. Every run produced results.
 find runs/pairs -name results.h5 | wc -l      # 16 after cell 1, 32 after cell 2, ...
+
+# 2. Every run read a PACK, not the shards.
+grep -h "input source" $(find runs/pairs -name model_summary.txt) | sort | uniq -c
 ```
+
+The second check must show **only `MemmapShardSource`** lines, one per resolution:
+
+```text
+  16 input source    MemmapShardSource(shards=13, samples=39000, resolution=500, observable=intensity)
+  16 input source    MemmapShardSource(shards=13, samples=39000, resolution=250, observable=intensity)
+```
+
+If you see `HDF5ShardSource`, that cell read the 500px shards and coarsened every sample on load —
+correct results, roughly an order of magnitude slower. It means `PACKS` was unset or its pack was
+missing. Stop, fix it, and re-run that cell (delete the affected runs first so they are retrained,
+since the sweep will otherwise skip them as finished).
 
 **Each cell is resumable.** The sweep keys on each cell's resolved config hash: re-run the same
 script and it skips what finished. Failed cells are *not* retried automatically — add
@@ -355,9 +393,19 @@ compared *across* pairs, so this is not a confound.
 
 ## 6. Run the control
 
+**In the same shell as step 5**, so it inherits `DATA_DIR`, `DATA_CONFIG`, `PACKS`, `WORKDIR` and
+`GPUS`. In a fresh shell, export them again first — otherwise this reads the `small` dataset, or
+reads the study shards without a pack.
+
 ```bash
+export DATA_DIR=data/v2/study DATA_CONFIG=study500 PACKS=data/packs/pairs \
+       WORKDIR=runs/pairs GPUS=0-15 JOBS_PER_GPU=2
+
 scripts/study_conditioning/05_control_global.sh
 ```
+
+It reuses the 500px pack from step 4 — `data/packs/pairs/500/` — and should print
+`--- data/packs/pairs/500/train exists, skipping`.
 
 **Eight runs, not sixteen** — this is expected and correct. The unconditional half of each pair is
 byte-identical to what `01_native.sh` already trained, so it is not retrained; the report compares
@@ -377,6 +425,14 @@ here, it was never about the channel.
 ```bash
 scripts/study_conditioning/06_report.sh
 ```
+
+**In the same shell again**, or re-export as in step 6.
+
+Evaluation reads the **shards**, not the packs, and that is deliberate: the test datasets are
+thirteen per-Cn² views that a training pack does not cover, and scoring is one pass rather than
+hundreds of epochs. `DataConfig.for_eval` drops `memmap_dir` for any dataset that is not the
+validation split, so this needs no flag — and seeing `HDF5ShardSource` in the *evaluation* logs is
+correct, unlike in step 5.
 
 This evaluates anything left unscored, then writes two files:
 
