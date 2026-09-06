@@ -23,7 +23,7 @@ Built on **JAX**, **Flax NNX**, **Optax**, **Orbax** and **Grain**.
 - [Repository layout](#repository-layout)
 - [Design notes](#design-notes)
 - [Development](#development)
-- [Rebuild status](#rebuild-status)
+- [What is here](#what-is-here)
 - [License](#license)
 
 ---
@@ -131,20 +131,33 @@ number of classes.
 
 ## Conditioning on the channel
 
-A **conditional** model additionally receives $K$ reference beams propagated through the *same*
-medium as the symbol, and adapts its features to that measurement. This is the optical analogue of
-a channel-estimation preamble.
+A **conditional** model additionally receives $K$ reference measurements of the channel and adapts
+its features to them. This is the optical analogue of a channel-estimation preamble.
 
-The pipeline treats the conditioning *mechanism* as a free axis, composable with any backbone:
+**Where the references come from is the experiment.** The `scope` decides it, and the two options
+are not the same claim:
+
+| Scope | What a reference is | Cost |
+|---|---|---|
+| `same_cn2` | another realization at the symbol's own turbulence **strength** | free — already in the shard |
+| `same_realization` | a pilot beam through the symbol's **own medium** | needs `--pilots`, 5× the dataset and 5× the solves |
+| `global` | any shard at all — the control that should destroy the benefit | free |
+
+`same_cn2` is the default and what the study runs: a model conditioned this way can learn to
+estimate turbulence strength, which is a weaker claim than inverting a particular channel and the
+one this data supports. `same_realization` is the stronger claim and the expensive one; generate
+with `--pilots 4` to run that arm. (`shuffled` exists in the enum as an evaluation-time null test
+and is rejected as a training scope.)
+
+The conditioning *mechanism* is a free axis, composable with any backbone that declares it:
 
 | | |
 |---|---|
 | **Backbones** | `cnn`, `shufflenet`, `resnet18_gn`, `convnext`, `vit`, `funnel_vit`, `swin`, `mixer`, `modal_projection` |
 | **Mechanisms** | `none`, `film`, `adaln`, `adaln_zero`, `xattn`, `token_concat`, `token_concat_resampled`, `channel_concat`, `hypernet_lora`, `oracle_cn2`, `bn_adapt` |
-| **Reference encoders** | `cnn_mean`, `cnn_deepsets`, `shared_backbone`, `perceiver_resampler` |
-| **Scopes** | `same_realization`, `same_cn2`, `global`, `shuffled` |
+| **Reference encoders** | `cnn_mean`, `cnn_deepsets`, `set_transformer`, `shared_backbone`, `perceiver_resampler` |
 
-Two of these exist to make the results interpretable rather than to win:
+Two mechanisms exist to make the results interpretable rather than to win:
 
 - **`oracle_cn2`** conditions on the *true* $\log C_n^2$. It is not deployable — it is the ceiling
   that answers whether learned conditioning does anything beyond estimating turbulence strength.
@@ -186,28 +199,47 @@ with `h5py` and `numpy` alone, so they run on a laptop.
 Generating data needs the [paraxial solver](https://github.com/Forgotten/paraxial_wave_solver);
 training and evaluation do not.
 
+**A small dataset, trained and scored, in two commands.** Every experiment config names the
+dataset it needs, so the two have to match: `small_cnn` reads `small256/*`, `smoke_cnn` reads
+`smoke64/*`, and the `study_*` and shipped baseline configs read `lg15/res500_bin1/*`.
+
 ```bash
-# 1. Generate a dataset: one HDF5 shard per (split, Cn2), with pilot beams and recorded seeds.
-#    The shell driver reads the seed layout from `--print-plan`, so the splits cannot overlap.
+# 1. Generate: one HDF5 shard per (split, Cn2), each recording the seed of every sample.
+#    The driver reads the seed layout from `--print-plan`, so the splits cannot overlap.
 scripts/generate_dataset.sh small 20 6 6                # -> data/v2/small, minutes on a CPU
-GPUS=0-15 scripts/generate_dataset.sh study 200 50 50   # the real thing, across a whole node
 
-# 2. Train and evaluate in one go. Rebuilds the manifest, trains, scores the best checkpoint.
+# 2. Train and evaluate in one go: rebuilds the manifest, trains, scores the best checkpoint.
 scripts/train_model.sh configs/experiments/small_cnn.py data/v2/small
+```
 
-# ...or drive the steps directly:
-csc-generate --out data/v2/small/train/cn2-4.4e-09.h5 --preset small \
-    --split train --cn2 4.4e-9 --realizations 20 --seed-start 600
-csc-train --config configs/experiments/film_cnn.py --manifest data/v2/small/manifest.json
-csc-eval --run runs/film_cnn/<run-id> --manifest data/v2/small/manifest.json --checkpoint best
+**The study dataset, end to end, in one.** Generate, verify, pack, train, evaluate — each stage
+checking what the last produced, every stage skippable and resumable:
 
-# 3. Pack the observable once, at the resolution the model will receive. This is what keeps
-#    the loader from being the bottleneck; see "Packing" below.
+```bash
+GPUS=0-15 scripts/run_study.sh                            # configs/experiments/study_cnn.py
+STAGES=pack,train,eval RESOLUTION=50 scripts/run_study.sh # reuse the shards, repack smaller
+```
+
+Or drive the stages yourself:
+
+```bash
+# Generate. 39 shards, 58,500 solves, 117 GB. Check the cost first with `csc-generate --estimate`.
+GPUS=0-15 scripts/generate_dataset.sh study 200 50 50 data/v2/study
+
+# Pack the observable at the resolution the model receives -- this is what keeps the loader from
+# being the bottleneck at 500px. See § Packing.
 python scripts/pack_memmap.py --manifest data/v2/study/manifest.json \
     --dataset lg15/res500_bin1/train/all_cn2 --resolution 100 \
     --out data/packs/study_100/train
 
-# 4. Run many experiments concurrently across every GPU on the node.
+# Train, then score the best checkpoint.
+csc-train --config configs/experiments/study_cnn.py --manifest data/v2/study/manifest.json \
+    --cfg.data.array_resolution=100 \
+    --cfg.data.memmap_dir=data/packs/study_100/train \
+    --cfg.data.val_memmap_dir=data/packs/study_100/val
+csc-eval --run runs/study/<run-id> --manifest data/v2/study/manifest.json --checkpoint best
+
+# Run many experiments concurrently across every GPU on the node...
 csc-sweep --sweep configs/sweeps/conditioning_ablation.py --gpus 0-15 --jobs-per-gpu 2 --resume
 
 # ...or hand the same sweep to a cluster.
@@ -316,20 +348,29 @@ csc-train --config configs/experiments/vit_adaln.py \
 ### What a run directory contains
 
 ```text
-runs/film_cnn/20260904-141203-a1b2c3d4/
-├── config.py                # the config file, copied verbatim
+runs/study/20260904-141203-a1b2c3d4/
+├── config.py                # the config file, copied verbatim, with anything it imports
 ├── config.json              # the fully resolved config
-├── metadata.json            # git sha, dirty patch, host, GPUs, library versions, argv
+├── config_hash.txt          # what a sweep resumes on
+├── overrides.json           # the --cfg. flags this run was given
+├── metadata.json            # git sha, host, GPUs, library versions, argv
+├── git.patch                # the uncommitted diff, when the tree was dirty
+├── requirements.lock.txt    # every installed version, frozen
+├── artifacts/
+│   ├── model_summary.txt    # architecture, parameter count, and the input source it read
+│   └── norm_stats.json      # the normalisation actually applied
 ├── logs/
-│   ├── train_metrics.jsonl
-│   ├── curves.h5            # training curves, SWMR — readable while the run is in progress
-│   └── stdout.log
-├── checkpoints/{best,final,<step>}/
+│   ├── train_metrics.jsonl · eval_metrics.jsonl
+│   └── curves.h5            # SWMR — readable while the run is in progress
+├── checkpoints/{best,final,steps/}
 ├── eval/<eval-name>/{results.h5, predictions.h5}
 └── STATUS · DONE · summary.json
 ```
 
-`predictions.h5` holds the logits, so a new metric or figure never requires re-running the model.
+`predictions.h5` holds the logits, so a new metric, a new figure or a McNemar test against another
+run never requires re-running the model. `git.patch` and `requirements.lock.txt` mean a result
+produced from uncommitted work is still reproducible, and `artifacts/model_summary.txt` records
+whether the run read shards or a pack — which is otherwise unrecoverable afterwards.
 
 ---
 
@@ -394,7 +435,7 @@ non-divisor is refused with the divisors named. That gives five useful sizes:
 | 50 | 5 KB | 195 MB | 49 MB | ~4 min |
 
 The pack *time* barely moves because it is dominated by reading the 78 GB of shards; only the
-output shrinks. So pack every resolution you intend to compare in one pass over the data:
+output shrinks. So pack every resolution you intend to compare:
 
 ```bash
 for res in 500 250 125 100 50; do
@@ -410,6 +451,12 @@ done
 All five together are 33 GB, against 117 GB of shards. Not every model needs every size — the
 patch-based backbones need a resolution their patch size divides — but packing is cheap enough
 that deciding later costs nothing.
+
+**Packing runs one process per shard, up to one per core.** Each shard occupies a disjoint,
+contiguous row range, so workers write the same file without coordinating, and each hashes the
+shard it just read while those bytes are still in the page cache. Measured on six shards with six
+workers: **11.7 s → 2.7 s**. `--workers N` caps it; `--workers 1` packs in-process. The result is
+byte-identical either way, which `test_packing_in_parallel_gives_the_same_bytes` pins.
 
 ### Training from a pack
 
@@ -580,19 +627,26 @@ CSC_DATA=data/v2/study jupyter lab notebooks/02_dataset_explorer.ipynb
 
 ```text
 csc/
-├── configs/     nested frozen dataclasses + the python config loader
-├── models/      protocol · backbones/ · heads · conditioning/ · layers/
-├── data/        format · manifest · sources · transforms · pipeline · mixture · registry
-├── train/       trainer · steps · losses · optim · checkpoint · logging · workdir
-├── eval/        predict · metrics/ · writer · io
-├── generate/    lg · medium · simulate · coarsen · writer · registry
+├── alphabet.py  what a class is: the subset code, or a prescribed constellation
+├── cn2.py       the turbulence grid, and the held-out levels, defined once
+├── registry.py  the name → object tables (models, datasets)
+├── configs/     base · data · model · experiment · loader · serialize
+├── models/      protocol · build · heads · backbones/ · conditioning/ · layers/
+├── data/        format · manifest · registry · sources · memmap · transforms
+│                augment · conditioning · pipeline · stats · pool
+├── train/       trainer · steps · losses · checkpoint · logging · workdir
+├── eval/        predict · evaluator · metrics/ · writer · io
+├── generate/    config · lg · medium · simulate · seeds · coarsen · writer · run
 ├── launch/      train.py · eval.py · generate.py · sweep.py
-├── parallel/    scheduler · backends · mesh
+├── parallel/    scheduler · backends · slurm · state · sweep · mesh
+├── testing/     fixtures shared by the tests
 └── utils/       git · env · timing · hdf5
 
 configs/         experiments/ · data/ · sweeps/   (config instances, python)
-notebooks/       offline analysis — no JAX import
-scripts/         generation and training shell drivers, memmap packing
+notebooks/       01 offline analysis of results · 02 dataset explorer — neither imports JAX
+scripts/         generate_dataset.sh · pack_memmap.py · train_model.sh · run_study.sh
+                 bench_pipeline.py · compare_pairs.py · build_results_index.py
+                 study_conditioning/  the paired study, one script per cell
 tests/           CPU-only, no real data required
 legacy/          the superseded implementation, kept as a document (see legacy/README.md)
 ```
@@ -635,11 +689,17 @@ per sample mean a symbol cannot be re-synthesised after the fact. Mixup and CutM
 here — fields superpose, intensities do not — so enabling them sets a flag in the run metadata that
 marks the results as not comparable with physically clean runs.
 
-**Resolution is three quantities.** `sim_resolution` (the solver grid), `sensor_pool` (detector
-binning, which destroys information and is part of the dataset's identity) and `array_resolution`
-(what the network receives) are tracked separately. Each model validates itself against the
-resolution it will actually get, so a configuration that degenerates fails at config load rather
-than after hours of training.
+**Resolution is three quantities, and only one of them is a modelling choice.**
+`sim_resolution` is the solver grid. `sensor_pool` is detector binning, applied at generation: it
+destroys the phase, cannot be undone, and is therefore part of the dataset's identity — which is
+why the study generates at `sensor_pool=1` and never uses it. `array_resolution` is what the
+network receives, and it is free to change, because box-averaging a frame as it loads computes the
+same intensities a coarser detector would measure (measured: 5.8e-07 relative). Each model
+validates itself against the resolution it will actually get, so a configuration that degenerates
+fails at config load rather than after hours of training.
+
+That freedom has a cost, and [§ Packing](#packing) is how it is paid: coarsening per sample is
+~800× slower than reading a frame already stored at the target resolution.
 
 ---
 
@@ -651,7 +711,7 @@ pre-commit install
 
 pytest                                        # CPU-only, no data needed
 pytest -m "not slow and not gpu and not data" # what CI runs
-ruff check csc tests && ruff format csc tests
+ruff check . && ruff format .                 # configs, scripts and notebooks included
 ```
 
 Test markers: `slow` (needs the real solver), `gpu` (needs CUDA), `data` (needs real shards).
@@ -672,32 +732,25 @@ decorator; the parameterised shape, determinism and conditioning tests pick it u
 
 ---
 
-## Rebuild status
+## What is here
 
-The pipeline was built in small, individually tested steps. All fifteen groups are complete; what
-remains is running the study itself, which needs the GPU host.
-
-| Group | Steps | Status |
-|---|---|---|
-| A — Foundation: packaging, registry, provenance, HDF5 helpers, fixtures, CI | 1–6 | ✅ done |
-| B — Config system: dataclasses, validation, serialization, python config loader | 7–13 | ✅ done |
-| C — Model protocol, layers, heads, CNN and ShuffleNet ports | 14–23 | ✅ done |
-| J — Transformer backbones: patch embedding, ViT, funnel transformer | 74–77 | ✅ done |
-| K — Conditioning: FiLM, AdaLN-Zero, cross-attention, token-concat, oracle, BN-adapt | 81–87 | ✅ done |
-| D — Grain data pipeline: manifest, sources, transforms, mixing, augmentation | 24–36 | ✅ done |
-| E — Training loop, checkpointing, `csc-train` | 37–47 | ✅ done |
-| F — Evaluation and `results.h5` | 48–57 | ✅ done |
-| G — Offline analysis notebook | 58 | ✅ done |
-| I — Data generation v2, `csc-generate` | 66–73 | ✅ done |
-| H — Multi-GPU sweep scheduler, memmap packing, SLURM | 60–65 | ✅ done |
-
-| J — Remaining backbones: ResNet-18-GN, ConvNeXt, Swin, Mixer, modal projection | 78–80 | ✅ done |
-| K — Remaining conditioning: Perceiver resampler, hypernet-LoRA, shared-pool encoding | 88–90 | ✅ done |
-| L — Study and cleanup | 91–95 | ✅ done |
+| | |
+|---|---|
+| Backbones | CNN, ResNet-18-GN, ConvNeXt, ShuffleNetV2, MLP-Mixer, modal projection, ViT, Swin, funnel transformer |
+| Conditioning | FiLM, AdaLN, AdaLN-Zero, cross-attention, token-concat (± resampler), channel-concat, hypernet-LoRA, oracle-Cn², BN-adapt |
+| Reference encoders | CNN-mean, CNN-DeepSets, set transformer, shared backbone, Perceiver resampler |
+| Tasks | symbol classification (softmax) and per-bit multilabel, on the same shards |
+| Alphabets | the `2^M − 1` subset code, or a prescribed dictionary constellation |
+| Entrypoints | `csc-generate`, `csc-train`, `csc-eval`, `csc-sweep`, local or SLURM |
 
 The suite runs on CPU in about four minutes — no GPU, no real data — and covers the whole path:
-generation, the grain pipeline, every registered backbone and conditioning mechanism, the trainer
-with exact resume, the evaluator, the sweep scheduler and both analysis notebooks.
+generation, packing, the grain pipeline, every registered backbone and every conditioning mechanism
+a backbone declares, the trainer with exact resume, the evaluator, the sweep scheduler and both
+notebooks. A backbone added later inherits the shape, determinism and conditioning tests from
+`MODELS.names()` without being listed anywhere.
+
+What remains is running the study, which needs the GPU host: generating the 117 GB dataset and
+working through `scripts/study_conditioning/`.
 
 ---
 

@@ -112,6 +112,8 @@ def test_referenced_dataset_names_are_registered() -> None:
   from csc.registry import DATASETS
 
   body = "\n".join(p.read_text() for p in markdown_files())
-  cited = {s for s in backticked(body) if s.startswith("lg15/")}
+  # A trailing `*` names a family rather than a dataset -- `lg15/res500_bin1/*` is prose for
+  # "the datasets under this prefix", and there is nothing to look up.
+  cited = {s for s in backticked(body) if s.startswith("lg15/") and not s.endswith("*")}
   missing = sorted(name for name in cited if name not in DATASETS)
   assert not missing, f"the docs name unregistered datasets: {missing}"
