@@ -18,6 +18,7 @@ Built on **JAX**, **Flax NNX**, **Optax**, **Orbax** and **Grain**.
 - [Conditioning on the channel](#conditioning-on-the-channel)
 - [Installation](#installation)
 - [Quickstart](#quickstart)
+- [The conditioning study](#the-conditioning-study)
 - [Repository layout](#repository-layout)
 - [Design notes](#design-notes)
 - [Development](#development)
@@ -325,6 +326,71 @@ runs/film_cnn/20260904-141203-a1b2c3d4/
 ```
 
 `predictions.h5` holds the logits, so a new metric or figure never requires re-running the model.
+
+---
+
+## The conditioning study
+
+The claim under test is narrow: **giving a receiver a handful of other measurements taken through
+the same turbulence strength makes it decode better.** The design is paired — eight architectures,
+each trained twice, identical but for their conditioning — so the result is the sign of eight
+differences rather than a ranking of eight numbers.
+
+### Generate the dataset
+
+```bash
+GPUS=0-15 scripts/generate_dataset.sh study 200 50 50 data/v2/study
+```
+
+39 shards, one per `(split, Cn²)`, over the thirteen-level grid in `csc/cn2.py`. **117 GB and
+58,500 field solves.** No detector binning and no pilot beams: shards are written at the solver's
+own resolution with the phase intact, and a lower-resolution experiment coarsens on load rather
+than getting its own dataset. `csc-generate --estimate --preset study --train 200 --val 50 --test
+50` prints the cost before you commit a node to it.
+
+Then pack the memmap once, so concurrent jobs share one resident copy:
+
+```bash
+python scripts/pack_memmap.py --manifest data/v2/study/manifest.json
+```
+
+### Run the pairs
+
+```bash
+scripts/study_conditioning/00_preflight.sh          # builds every cell, trains nothing
+DATA_CONFIG=study500 DATA_DIR=data/v2/study GPUS=0-15 \
+    scripts/study_conditioning/01_native.sh         # 16 runs: 8 pairs at 500px
+```
+
+`02_coarse_half.sh`, `03_coarse_quarter.sh` and `04_coarse_eighth.sh` are the same eight pairs at
+250, 125 and 50 px. **Nothing is regenerated** — `csc.data.transforms.resize_area` box-averages each
+frame, and each reference frame with the identical reduction, as it is loaded. Binning at generation
+computes the same intensities to float32 rounding while destroying the phase, so the coarsening
+lives where it can be changed.
+
+`05_control_global.sh` is the control: the same conditioned models with references drawn from *any*
+turbulence level. It separates "conditioning helps" from "extra images help".
+
+Every script is resumable — the sweep state keys on each cell's resolved config hash, so re-running
+skips what finished.
+
+### Read the result
+
+```bash
+scripts/study_conditioning/06_report.sh
+```
+
+Writes `results/conditioning.md`: per pair and per turbulence level, the accuracy difference with
+McNemar's test on the stored per-sample predictions, and a sign test across the eight architectures.
+McNemar is the right test because both arms saw the same evaluation samples in the same order; the
+sign test is the right summary because eight architectures are eight near-independent experiments.
+
+To look at the data itself — the alphabet, the modes, symbols across turbulence levels, what
+coarsening does to them — open `notebooks/02_dataset_explorer.ipynb`:
+
+```bash
+CSC_DATA=data/v2/study jupyter lab notebooks/02_dataset_explorer.ipynb
+```
 
 ---
 
