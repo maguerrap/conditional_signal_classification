@@ -49,6 +49,24 @@ print(f"    {len(manifest.shards)} shards, {len(levels)} turbulence levels, seed
 PYEOF
 }
 
+# The registered dataset name for one split, read from the data config rather than guessed from
+# its filename.  The two coincide for `small256` and `smoke64` and do not for `study500`, whose
+# splits are registered as `lg15/res500_bin1/<split>/all_cn2`.
+dataset_name() {
+    "${PYTHON}" - "${DATA_CONFIG}" "$1" <<'DATASET_NAME_PY'
+import sys
+from pathlib import Path
+
+from csc.configs.loader import load_module
+
+config = load_module(Path("configs/data") / f"{sys.argv[1]}.py").get_config()
+name = config.dataset if sys.argv[2] == "train" else config.val_dataset
+if not name:
+    raise SystemExit(f"{sys.argv[1]} has no {sys.argv[2]} dataset")
+print(name)
+DATASET_NAME_PY
+}
+
 # The dataset's own resolution, and the divisors a coarsened cell may use.  Read from the data
 # config rather than hard-coded, so a 500px study dataset gets 250/100/50 where a 256px one gets
 # 128/64/32.  Area-averaging needs an integral ratio, so a non-divisor is refused up front.
@@ -94,7 +112,7 @@ pack_cell() {
             continue
         fi
         local args=(--manifest "${MANIFEST}"
-                    --dataset "${DATA_CONFIG}/${split}/all_cn2"
+                    --dataset "$(dataset_name "${split}")"
                     --register "configs/data/${DATA_CONFIG}.py"
                     --out "${out}")
         args+=(--resolution "${cell}")
