@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import dataclasses
 from pathlib import Path
+import sys
 
 import numpy as np
 
@@ -218,7 +219,13 @@ def evaluate_checkpoint(
   sample_counts: dict[str, int] = {}
 
   for name in names:
-    shards = resolve_dataset(name, manifest)
+    try:
+      shards = resolve_dataset(name, manifest)
+    except ValueError as exc:
+      if datasets is not None:
+        raise
+      print(f"warning: skipping evaluation dataset {name!r}: {exc}", file=sys.stderr)
+      continue
     pipeline = build_pipeline(
       config.data.for_eval(name),
       manifest=manifest,
@@ -255,16 +262,22 @@ def evaluate_checkpoint(
     cn2_by_dataset[name] = float(np.exp(np.average(np.log(levels), weights=weights)))
     sample_counts[name] = len(predictions)
 
+  if not scored:
+    raise ValueError(
+      f"None of the evaluation datasets {names} could be resolved in the manifest."
+    )
+
+  evaluated_names = list(scored.keys())
   results_path = output_dir / "results.h5"
   with ResultsWriter(results_path, attrs=attrs or {}) as writer:
     writer.write_meta(
       class_labels=class_labels(num_modes),
       mode_pl=np.array([[0, 1], [1, 4], [0, -6], [1, 9]][:num_modes]),
-      dataset_names=list(names),
-      cn2=np.array([cn2_by_dataset[n] for n in names]),
-      n_samples=np.array([sample_counts[n] for n in names]),
+      dataset_names=evaluated_names,
+      cn2=np.array([cn2_by_dataset[n] for n in evaluated_names]),
+      n_samples=np.array([sample_counts[n] for n in evaluated_names]),
     )
-    for name in names:
+    for name in evaluated_names:
       entry = scored[name]
       writer.write_scalars(name, cn2_by_dataset[name], entry["scalars"])
       writer.write_per_class(name, entry["per_class"])

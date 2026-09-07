@@ -10,7 +10,7 @@
 #   WORKDIR         where runs are written              (default runs/pairs)
 #   GPUS            devices, '0-7' or '0,1'            (default 0)
 #   JOBS_PER_GPU    co-tenants per card                 (default 1)
-#   STEPS           optimisation steps per run          (default 3000)
+#   STEPS           optimisation steps per run          (default 10000)
 #   SEEDS           comma-separated                     (default 0)
 #   SCENARIO        all | extrap | interp                (default all)
 #   PACKS           pack root, or empty to read shards   (default data/packs/pairs)
@@ -20,11 +20,11 @@ set -euo pipefail
 
 PYTHON="${PYTHON:-python}"
 DATA_DIR="${DATA_DIR:-data/v2/small}"
-DATA_CONFIG="${DATA_CONFIG:-small256}"
+DATA_CONFIG="${DATA_CONFIG:-study500}"
 WORKDIR="${WORKDIR:-runs/pairs}"
 GPUS="${GPUS:-0}"
 JOBS_PER_GPU="${JOBS_PER_GPU:-1}"
-STEPS="${STEPS:-3000}"
+STEPS="${STEPS:-10000}"
 SEEDS="${SEEDS:-0}"
 PACKS="${PACKS-data/packs/pairs}"
 SCENARIO="${SCENARIO:-all}"
@@ -180,17 +180,11 @@ print(len(load_sweep('${SWEEP}')))
 # reads it -- see the note in scripts/study_conditioning/README.md.)  Scoring here rather than in
 # the report keeps the expensive part on the node that has the GPUs.
 evaluate_new_runs() {
-    local run
-    while IFS= read -r run; do
-        if [[ -f "${run}/eval/best/results.h5" ]]; then
-            continue
-        fi
-        echo "--- evaluating ${run}"
-        "${PYTHON}" -m csc.launch.eval \
-            --run "${run}" \
-            --manifest "${MANIFEST}" \
-            --register "configs/data/${DATA_CONFIG}.py" \
-            --checkpoint best \
-            --quiet
-    done < <(find "${WORKDIR}" -name STATUS -exec dirname {} \; | sort)
+    "${PYTHON}" -m csc.launch.sweep_eval \
+        --workdir "${WORKDIR}" \
+        --manifest "${MANIFEST}" \
+        --register "configs/data/${DATA_CONFIG}.py" \
+        --gpus "${GPUS}" \
+        --jobs-per-gpu "${JOBS_PER_GPU_EVAL:-4}" \
+        --checkpoint best
 }

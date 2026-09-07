@@ -183,40 +183,48 @@ class Scheduler:
     running: dict[int, tuple[Job, Handle, float, tuple[int, ...]]] = {}
     results: list[JobResult] = []
 
-    while pending or running:
-      while pending:
-        taken = self.pool.acquire()
-        if taken is None:
-          break
-        slot, devices = taken
-        job = pending.pop(0)
-        try:
-          handle = self.backend.launch(job, devices)
-        except Exception as exc:  # a backend that cannot start is a failed job, not a crash
+    try:
+      while pending or running:
+        while pending:
+          taken = self.pool.acquire()
+          if taken is None:
+            break
+          slot, devices = taken
+          job = pending.pop(0)
+          try:
+            handle = self.backend.launch(job, devices)
+          except Exception as exc:  # a backend that cannot start is a failed job, not a crash
+            self.pool.release(slot)
+            results.append(JobResult(job.name, JobStatus.FAILED, None, devices, 0.0))
+            self.on_event("failed", job, results[-1])
+            del exc
+            continue
+          running[slot] = (job, handle, time.monotonic(), devices)
+          self.on_event("launched", job, None)
+
+        finished = [(slot, entry) for slot, entry in running.items() if entry[1].poll() is not None]
+        for slot, (job, handle, started, devices) in finished:
+          returncode = handle.poll()
+          del running[slot]
           self.pool.release(slot)
-          results.append(JobResult(job.name, JobStatus.FAILED, None, devices, 0.0))
-          self.on_event("failed", job, results[-1])
-          del exc
-          continue
-        running[slot] = (job, handle, time.monotonic(), devices)
-        self.on_event("launched", job, None)
+          result = JobResult(
+            name=job.name,
+            status=JobStatus.DONE if returncode == 0 else JobStatus.FAILED,
+            returncode=returncode,
+            devices=devices,
+            seconds=time.monotonic() - started,
+          )
+          results.append(result)
+          self.on_event(result.status, job, result)
 
-      finished = [(slot, entry) for slot, entry in running.items() if entry[1].poll() is not None]
-      for slot, (job, handle, started, devices) in finished:
-        returncode = handle.poll()
-        del running[slot]
-        self.pool.release(slot)
-        result = JobResult(
-          name=job.name,
-          status=JobStatus.DONE if returncode == 0 else JobStatus.FAILED,
-          returncode=returncode,
-          devices=devices,
-          seconds=time.monotonic() - started,
-        )
-        results.append(result)
-        self.on_event(result.status, job, result)
-
-      if running and not finished:
-        time.sleep(self.poll_interval)
+        if running and not finished:
+          time.sleep(self.poll_interval)
+    except (KeyboardInterrupt, SystemExit):
+      for slot, (job, handle, started, devices) in list(running.items()):
+        try:
+          handle.terminate()
+        except Exception:
+          pass
+      raise
 
     return results

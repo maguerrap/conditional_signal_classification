@@ -63,12 +63,14 @@ def multilabel_bce(
 
 
 def _cn2_regression(predicted: jax.Array, target: jax.Array) -> jax.Array:
-  """Mean squared error on ``log10(Cn2)``.
+  """Mean squared error on normalized ``log10(Cn2)``.
 
-  On the log scale by construction: the turbulence grid spans two and a half decades, so a linear
-  error would be dominated entirely by the strongest level.
+  On the log scale by construction. The target is normalized around the grid center
+  (-8.0) with scale 1.5 so the head (initialized near 0) starts with loss ~0.25 rather
+  than (8.0)^2 = 64.0, preventing the auxiliary loss from overwhelming cross-entropy.
   """
-  return jnp.mean(jnp.square(predicted - target))
+  norm_target = (target + 8.0) / 1.5
+  return jnp.mean(jnp.square(predicted - norm_target))
 
 
 def compute_loss(

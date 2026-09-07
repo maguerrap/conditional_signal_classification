@@ -121,6 +121,14 @@ def main(argv: list[str] | None = None) -> int:
     run_root, metadata_path=run_root / "metadata.json", extra=args.register
   )
 
+  import jax
+  cache_dir = Path.home() / ".cache" / "jax_nv_cache"
+  try:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    jax.config.update("jax_compilation_cache_dir", str(cache_dir))
+  except Exception:
+    pass
+
   from flax import nnx
 
   from csc.data.manifest import DatasetManifest

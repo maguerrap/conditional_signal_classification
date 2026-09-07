@@ -59,11 +59,12 @@ class SweepState:
   def __init__(self, path: str | Path) -> None:
     self.path = Path(path)
     self.path.parent.mkdir(parents=True, exist_ok=True)
-    self._connection = sqlite3.connect(self.path, isolation_level=None)
+    self._connection = sqlite3.connect(self.path, timeout=60.0, isolation_level=None)
     self._connection.row_factory = sqlite3.Row
     # WAL so a reader -- a status command, a notebook -- can look at a sweep in progress
     # without blocking the writer or seeing a torn row.
     self._connection.execute("PRAGMA journal_mode=WAL")
+    self._connection.execute("PRAGMA busy_timeout = 60000")
     self._connection.executescript(_SCHEMA)
 
   # -- lifecycle ---------------------------------------------------------

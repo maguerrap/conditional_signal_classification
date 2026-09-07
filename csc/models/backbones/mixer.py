@@ -165,14 +165,7 @@ class Mixer(ConditionedBackbone):
     self.setup_conditioning(conditioning, config.in_channels, rngs=rngs)
 
     if conditioning.mechanism in ("film", "oracle_cn2"):
-      selected = (
-        set(range(config.depth)) if conditioning.stages is None else set(conditioning.stages)
-      )
-      if selected and max(selected) >= config.depth:
-        raise ValueError(
-          f"conditioning.stages={sorted(selected)} exceeds the {config.depth} blocks "
-          "of this backbone"
-        )
+      selected = set(conditioning.resolve_stages(config.depth))
       self.film = nnx.List(
         [
           FiLM(

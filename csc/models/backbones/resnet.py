@@ -172,16 +172,7 @@ class ResNet(ConditionedBackbone):
     )
 
     if conditioning.mechanism in ("film", "oracle_cn2"):
-      selected = (
-        set(range(len(config.channels)))
-        if conditioning.stages is None
-        else set(conditioning.stages)
-      )
-      if selected and max(selected) >= len(config.channels):
-        raise ValueError(
-          f"conditioning.stages={sorted(selected)} exceeds the {len(config.channels)} "
-          f"stages of this backbone"
-        )
+      selected = set(conditioning.resolve_stages(len(config.channels)))
       self.film = nnx.List(
         [
           FiLM(

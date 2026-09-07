@@ -240,14 +240,7 @@ class ShuffleNetV2(ConditionedBackbone):
     # width changes, so a per-channel scale and shift has a distinct set of channels to act on.
     if conditioning.mechanism in ("film", "oracle_cn2"):
       widths = [config.stem_features, *config.stage_features]
-      selected = (
-        set(range(len(widths))) if conditioning.stages is None else set(conditioning.stages)
-      )
-      if selected and max(selected) >= len(widths):
-        raise ValueError(
-          f"conditioning.stages={sorted(selected)} exceeds the {len(widths)} modulation "
-          f"points of this backbone (stem plus {len(config.stage_features)} stages)"
-        )
+      selected = set(conditioning.resolve_stages(len(widths)))
       self.film = nnx.List(
         [
           FiLM(

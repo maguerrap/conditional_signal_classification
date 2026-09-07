@@ -267,6 +267,20 @@ class ConditioningConfig:
     if self.stages is not None and (not self.stages or min(self.stages) < 0):
       raise ValueError(f"stages must be non-empty non-negative indices, got {self.stages}")
 
+  def resolve_stages(self, num_stages: int) -> tuple[int, ...]:
+    """Resolve stage indices against the actual number of stages in a backbone.
+
+    Negative indices count backwards from the final stage (e.g. -1 is the last stage).
+    """
+    if self.stages is None:
+      return tuple(range(num_stages))
+    resolved = tuple(s if s >= 0 else num_stages + s for s in self.stages)
+    if any(s < 0 or s >= num_stages for s in resolved):
+      raise ValueError(
+        f"stages {self.stages} out of range for a {num_stages}-stage model (resolved: {resolved})"
+      )
+    return resolved
+
   @property
   def enabled(self) -> bool:
     """Whether this model consumes conditioning at all."""

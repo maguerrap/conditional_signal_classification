@@ -478,7 +478,7 @@ def from_environment() -> list[ExperimentConfig]:
     data_name=os.environ.get("CSC_PAIRS_DATA", "small256"),
     resolution=resolution,
     seeds=seeds,
-    steps=int(os.environ.get("CSC_PAIRS_STEPS", "3000")),
+    steps=int(os.environ.get("CSC_PAIRS_STEPS", "10000")),
     scope=os.environ.get("CSC_PAIRS_SCOPE", "same_cn2"),
     scenario=os.environ.get("CSC_PAIRS_SCENARIO", "all"),
     backbones=tuple(os.environ.get("CSC_PAIRS_BACKBONES", ",".join(ORDER)).split(",")),

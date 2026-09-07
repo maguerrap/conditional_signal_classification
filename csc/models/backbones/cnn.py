@@ -122,16 +122,7 @@ class CNN(ConditionedBackbone):
     # modulation to the deeper stages is a real ablation: early features are largely generic
     # edge detectors and conditioning them mostly wastes parameters.
     if conditioning.mechanism in ("film", "oracle_cn2"):
-      selected = (
-        set(range(len(config.channels)))
-        if conditioning.stages is None
-        else set(conditioning.stages)
-      )
-      if selected and max(selected) >= len(config.channels):
-        raise ValueError(
-          f"conditioning.stages={sorted(selected)} exceeds the {len(config.channels)} "
-          f"stages of this backbone"
-        )
+      selected = set(conditioning.resolve_stages(len(config.channels)))
       # One slot per stage, `None` where conditioning is not applied, so the forward pass
       # indexes positionally instead of carrying a dict through the pytree.
       self.film = nnx.List(

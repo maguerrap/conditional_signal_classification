@@ -56,6 +56,43 @@ def job_environment(
   return environment
 
 
+import signal
+
+
+class ProcessHandle:
+  """A process handle that terminates the entire process group upon cancellation."""
+
+  def __init__(self, process: subprocess.Popen) -> None:
+    self.process = process
+
+  @property
+  def pid(self) -> int:
+    return self.process.pid
+
+  def poll(self) -> int | None:
+    return self.process.poll()
+
+  def wait(self, timeout: float | None = None) -> int:
+    return self.process.wait(timeout=timeout)
+
+  def __getattr__(self, name: str):
+    return getattr(self.process, name)
+
+  def terminate(self) -> None:
+    if self.process.poll() is not None:
+      return
+    try:
+      os.killpg(self.process.pid, signal.SIGTERM)
+      self.process.wait(timeout=3.0)
+    except (ProcessLookupError, subprocess.TimeoutExpired):
+      try:
+        os.killpg(self.process.pid, signal.SIGKILL)
+      except ProcessLookupError:
+        pass
+    except Exception:
+      self.process.terminate()
+
+
 class LocalBackend:
   """Runs each job as a subprocess on this node, with its own log file.
 
@@ -81,7 +118,7 @@ class LocalBackend:
   def log_path(self, job: Job) -> Path:
     return self.log_dir / f"{job.name}.log"
 
-  def launch(self, job: Job, devices: tuple[int, ...]) -> subprocess.Popen:
+  def launch(self, job: Job, devices: tuple[int, ...]) -> ProcessHandle:
     environment = job_environment(
       devices,
       jobs_per_gpu=self.jobs_per_gpu,
@@ -104,4 +141,4 @@ class LocalBackend:
     # Closing our copy leaves the child holding the only handle, so the file is released as
     # soon as the job exits rather than when the sweep does.
     handle.close()
-    return process
+    return ProcessHandle(process)

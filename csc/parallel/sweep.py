@@ -87,6 +87,9 @@ def build_jobs(
       str(manifest),
       "--workdir",
       str(workdir),
+      "--run-id",
+      name,
+      "--resume",
       *(["--register", str(register)] if register else []),
       *extra_args,
     ]
