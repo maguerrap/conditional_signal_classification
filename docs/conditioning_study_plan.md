@@ -212,9 +212,9 @@ sign-test p = 0.070.
 
 ### 5.3 The old holdout config is gone — *done*
 
-`configs/data/heldout_cn2_interp.py` named `lg15/res100_bin5/train/cn2_interp_holdout`, from the
-binned family the study no longer generates, so it could not resolve against any manifest the
-generator produces. Nothing imported it. `SCENARIO=interp` supersedes it and it has been deleted.
+The former heldout_cn2_interp data config named `lg15/res100_bin5/train/cn2_interp_holdout`, from
+the binned family the study no longer generates, so it could not resolve against any manifest the
+generator produces. Nothing imported it. `SCENARIO=interp` supersedes it, and it has been deleted.
 
 ---
 
