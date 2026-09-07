@@ -210,17 +210,11 @@ Levels withheld from training: 7.0e-08, 7.5e-08, 8.0e-08.
 sign-test p = 0.070.
 ```
 
-### 5.3 `configs/data/heldout_cn2_interp.py` is stale — *not blocking*
+### 5.3 The old holdout config is gone — *done*
 
-It names `lg15/res100_bin5/train/cn2_interp_holdout`, from the binned family the study no longer
-generates:
-
-```text
-FAILS: dataset 'lg15/res100_bin5/train/cn2_interp_holdout' matched no shards in the manifest
-```
-
-Superseded by `SCENARIO=interp`. Either repoint it at `res500_bin1` or delete it; leaving it is a
-trap.
+`configs/data/heldout_cn2_interp.py` named `lg15/res100_bin5/train/cn2_interp_holdout`, from the
+binned family the study no longer generates, so it could not resolve against any manifest the
+generator produces. Nothing imported it. `SCENARIO=interp` supersedes it and it has been deleted.
 
 ---
 
