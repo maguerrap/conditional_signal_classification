@@ -165,11 +165,13 @@ class Scheduler:
     backend: Backend,
     *,
     poll_interval: float = 1.0,
+    launch_delay: float = 0.0,
     on_event: Callable[[str, Job, JobResult | None], None] | None = None,
   ) -> None:
     self.pool = pool
     self.backend = backend
     self.poll_interval = poll_interval
+    self.launch_delay = launch_delay
     self.on_event = on_event or (lambda *_: None)
 
   def run(self, jobs: Iterable[Job]) -> list[JobResult]:
@@ -201,6 +203,8 @@ class Scheduler:
             continue
           running[slot] = (job, handle, time.monotonic(), devices)
           self.on_event("launched", job, None)
+          if self.launch_delay > 0 and pending:
+            time.sleep(self.launch_delay)
 
         finished = [(slot, entry) for slot, entry in running.items() if entry[1].poll() is not None]
         for slot, (job, handle, started, devices) in finished:

@@ -57,6 +57,12 @@ def build_parser() -> argparse.ArgumentParser:
     "--dry-run", action="store_true", help="print the jobs that would run, and stop"
   )
   parser.add_argument("--poll-interval", type=float, default=2.0)
+  parser.add_argument(
+    "--launch-delay",
+    type=float,
+    default=0.0,
+    help="seconds to pause between launching jobs, staggering JAX JIT compilation",
+  )
   parser.add_argument("--python", default=None, help="interpreter for the child jobs")
   parser.add_argument(
     "--backend",
@@ -181,7 +187,13 @@ def main(argv: list[str] | None = None) -> int:
         flush=True,
       )
 
-    scheduler = Scheduler(pool, backend, poll_interval=args.poll_interval, on_event=on_event)
+    scheduler = Scheduler(
+      pool,
+      backend,
+      poll_interval=args.poll_interval,
+      launch_delay=args.launch_delay,
+      on_event=on_event,
+    )
     results = scheduler.run(queued)
 
     failures = [r for r in results if r.status != JobStatus.DONE]
