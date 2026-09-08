@@ -13,12 +13,12 @@ import matplotlib.ticker as ticker
 import numpy as np
 
 
-def load_all_metrics(arch: str, cond: str) -> tuple[dict[float, list[float]], dict[float, list[float]]]:
+def load_all_metrics(root: Path, arch: str, cond: str) -> tuple[dict[float, list[float]], dict[float, list[float]]]:
   """Extract per-Cn2 metrics across all seeds for a given architecture and conditioning."""
   accs_by_cn2 = defaultdict(list)
   nlls_by_cn2 = defaultdict(list)
   
-  paths = glob.glob(f"runs/exhaustive/exhaustive/coarse50/{arch}/{cond}/seed*/*/eval/best/results.h5")
+  paths = sorted(glob.glob(str(root / arch / cond / "seed*" / "*" / "eval" / "best" / "results.h5")))
   for p in paths:
     with h5py.File(p, "r") as f:
       tbl = f["table"][:]
@@ -46,8 +46,15 @@ def compute_stats(data_dict: dict[float, list[float]]) -> tuple[list[float], np.
 
 
 def main():
+  default_data = (
+    Path("runs/exhaustive_13cn2/exhaustive_13cn2/coarse50")
+    if Path("runs/exhaustive_13cn2/exhaustive_13cn2/coarse50").exists()
+    else Path("runs/exhaustive/exhaustive/coarse50")
+  )
   out_dir = Path("figures")
   out_dir.mkdir(parents=True, exist_ok=True)
+  runs_fig_dir = Path("runs/exhaustive_13cn2/figures")
+  runs_fig_dir.mkdir(parents=True, exist_ok=True)
 
   # Configure typography & aesthetics
   plt.rcParams.update({
@@ -73,7 +80,7 @@ def main():
   ]
 
   n_rows = len(models)
-  fig, axes = plt.subplots(n_rows, 2, figsize=(15, 3.2 * n_rows), dpi=300, sharex=True)
+  fig, axes = plt.subplots(n_rows, 2, figsize=(15, 3.1 * n_rows), dpi=300, sharex=True)
 
   # Define palette for curves
   c_uncond = "#2c3e50"   # Deep slate navy for unconditional
@@ -85,26 +92,38 @@ def main():
     ax_acc = axes[i, 1]
 
     # 1. Unconditional Baseline (plain)
-    p_accs, p_nlls = load_all_metrics(arch, "plain")
+    p_accs, p_nlls = load_all_metrics(default_data, arch, "plain")
     cn2s, p_loss_m, p_loss_s = compute_stats(p_nlls)
     _, p_acc_m, p_acc_s = compute_stats(p_accs)
 
     ax_loss.plot(cn2s, p_loss_m, label="Unconditional Baseline", color=c_uncond,
                  linestyle="-", marker="o", markersize=5, linewidth=2.0, alpha=0.9)
-    ax_loss.fill_between(cn2s, p_loss_m - p_loss_s, p_loss_m + p_loss_s, color=c_uncond, alpha=0.12)
+    ax_loss.fill_between(
+      cn2s,
+      np.maximum(1e-8, p_loss_m - p_loss_s),
+      p_loss_m + p_loss_s,
+      color=c_uncond,
+      alpha=0.12,
+    )
 
     ax_acc.plot(cn2s, p_acc_m, label="Unconditional Baseline", color=c_uncond,
                 linestyle="-", marker="o", markersize=5, linewidth=2.0, alpha=0.9)
     ax_acc.fill_between(cn2s, p_acc_m - p_acc_s, p_acc_m + p_acc_s, color=c_uncond, alpha=0.12)
 
     # 2. Conditioned Model (FiLM / AdaLN-Zero)
-    c_accs, c_nlls = load_all_metrics(arch, cond)
+    c_accs, c_nlls = load_all_metrics(default_data, arch, cond)
     _, c_loss_m, c_loss_s = compute_stats(c_nlls)
     _, c_acc_m, c_acc_s = compute_stats(c_accs)
 
     ax_loss.plot(cn2s, c_loss_m, label=f"Conditioned ({cond_label})", color=cond_color,
                  linestyle="--", marker="s", markersize=5, linewidth=2.2, alpha=0.95)
-    ax_loss.fill_between(cn2s, c_loss_m - c_loss_s, c_loss_m + c_loss_s, color=cond_color, alpha=0.15)
+    ax_loss.fill_between(
+      cn2s,
+      np.maximum(1e-8, c_loss_m - c_loss_s),
+      c_loss_m + c_loss_s,
+      color=cond_color,
+      alpha=0.15,
+    )
 
     ax_acc.plot(cn2s, c_acc_m, label=f"Conditioned ({cond_label})", color=cond_color,
                 linestyle="--", marker="s", markersize=5, linewidth=2.2, alpha=0.95)
@@ -113,7 +132,7 @@ def main():
     # 3. Optional Alternative Conditioning (HyperNet LoRA / Cross-Attention)
     alt_cond = "hypernet_lora_r8" if has_alt else None
     if alt_cond:
-      a_accs, a_nlls = load_all_metrics(arch, alt_cond)
+      a_accs, a_nlls = load_all_metrics(default_data, arch, alt_cond)
       if a_accs:
         _, a_loss_m, _ = compute_stats(a_nlls)
         _, a_acc_m, _ = compute_stats(a_accs)
@@ -123,7 +142,7 @@ def main():
                     linestyle=":", marker="^", markersize=4.5, linewidth=1.7, alpha=0.85)
 
     # 4. Oracle Cn2 (Theoretical Upper Bound Ceiling)
-    o_accs, o_nlls = load_all_metrics(arch, "oracle_cn2")
+    o_accs, o_nlls = load_all_metrics(default_data, arch, "oracle_cn2")
     if o_accs:
       _, o_loss_m, _ = compute_stats(o_nlls)
       _, o_acc_m, _ = compute_stats(o_accs)
@@ -142,7 +161,9 @@ def main():
     # Style Left Panel (Test Loss)
     ax_loss.set_xscale("log")
     ax_loss.set_yscale("log")
-    ax_loss.set_ylim(1e-6, 4.0)
+    min_loss = min(float(np.min(p_loss_m)), float(np.min(c_loss_m)))
+    max_loss = max(float(np.max(p_loss_m)), float(np.max(c_loss_m)))
+    ax_loss.set_ylim(max(1e-6, min(1e-5, min_loss * 0.5)), max(6.0, max_loss * 1.5))
     ax_loss.set_ylabel(r"Test Loss $J(\theta)$", fontsize=11)
     ax_loss.set_title(f"{title} — Test Loss", fontweight="bold", loc="left")
     ax_loss.grid(True, which="major", linestyle="-", alpha=0.25, color="gray")
@@ -151,7 +172,8 @@ def main():
 
     # Style Right Panel (Accuracy)
     ax_acc.set_xscale("log")
-    ax_acc.set_ylim(0.55, 1.015)
+    min_acc = min(float(np.min(p_acc_m)), float(np.min(c_acc_m)))
+    ax_acc.set_ylim(min(0.28, min_acc - 0.05), 1.025)
     ax_acc.yaxis.set_major_formatter(ticker.PercentFormatter(1.0, decimals=0))
     ax_acc.set_ylabel("Top-1 Accuracy", fontsize=11)
     ax_acc.set_title(f"{title} — Accuracy", fontweight="bold", loc="left")
@@ -172,12 +194,13 @@ def main():
                fontsize=15, fontweight="bold", y=0.995)
   plt.tight_layout(rect=[0, 0.01, 1, 0.992])
 
-  out_png = out_dir / "all_models_rows_unconditional_vs_conditioned.png"
-  out_pdf = out_dir / "all_models_rows_unconditional_vs_conditioned.pdf"
-  fig.savefig(out_png, dpi=300, bbox_inches="tight")
-  fig.savefig(out_pdf, bbox_inches="tight")
+  for target_dir in [out_dir, runs_fig_dir]:
+    out_png = target_dir / "all_models_rows_unconditional_vs_conditioned.png"
+    out_pdf = target_dir / "all_models_rows_unconditional_vs_conditioned.pdf"
+    fig.savefig(out_png, dpi=300, bbox_inches="tight")
+    fig.savefig(out_pdf, bbox_inches="tight")
+    print(f"Successfully generated:\n  - {out_png}\n  - {out_pdf}")
   plt.close(fig)
-  print(f"Successfully generated:\n  - {out_png}\n  - {out_pdf}")
 
 
 if __name__ == "__main__":

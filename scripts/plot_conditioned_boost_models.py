@@ -28,6 +28,18 @@ ALL_BOOST_MODELS = [
   ("Residual ConvNet (ResNet-18)", "resnet", "film", "FiLM", "#2ca02c"),
 ]
 
+# Complete set of all 8 architectures in the benchmark
+ALL_8_MODELS = [
+  ("Hierarchical Transformer (Swin)", "swin", "adaln_zero", "AdaLN-Zero", "#8c564b"),
+  ("Modern ConvNet (ConvNeXt)", "convnext", "film", "FiLM", "#d62728"),
+  ("Vision Transformer (ViT)", "vit", "adaln_zero", "AdaLN-Zero", "#9467bd"),
+  ("All-MLP Architecture (MLP-Mixer)", "mixer", "film", "FiLM", "#e377c2"),
+  ("Residual ConvNet (ResNet-18)", "resnet", "film", "FiLM", "#2ca02c"),
+  ("Standard ConvNet (CNN)", "cnn", "film", "FiLM", "#1f77b4"),
+  ("Efficient ConvNet (ShuffleNet-V2)", "shufflenet", "film", "FiLM", "#ff7f0e"),
+  ("Physics-Informed (Modal Projection)", "modal_projection", "film", "FiLM", "#17becf"),
+]
+
 
 def load_metrics(root: Path, arch: str, cond: str) -> tuple[dict[float, list[float]], dict[float, list[float]]]:
   """Load per-Cn2 accuracy and NLL across available random seeds."""
@@ -81,7 +93,8 @@ def render_plot(
   })
 
   n_rows = len(models)
-  fig, axes = plt.subplots(n_rows, 2, figsize=(15, 3.25 * n_rows), dpi=300, sharex=True)
+  row_height = 3.1 if n_rows > 5 else 3.25
+  fig, axes = plt.subplots(n_rows, 2, figsize=(15, row_height * n_rows), dpi=300, sharex=True)
   if n_rows == 1:
     axes = np.expand_dims(axes, 0)
 
@@ -106,7 +119,13 @@ def render_plot(
       linewidth=2.0,
       alpha=0.9,
     )
-    ax_loss.fill_between(cn2s, p_loss_m - p_loss_s, p_loss_m + p_loss_s, color=c_uncond, alpha=0.12)
+    ax_loss.fill_between(
+      cn2s,
+      np.maximum(1e-8, p_loss_m - p_loss_s),
+      p_loss_m + p_loss_s,
+      color=c_uncond,
+      alpha=0.12,
+    )
 
     ax_acc.plot(
       cn2s, p_acc_m,
@@ -135,7 +154,13 @@ def render_plot(
       linewidth=2.2,
       alpha=0.95,
     )
-    ax_loss.fill_between(cn2s, c_loss_m - c_loss_s, c_loss_m + c_loss_s, color=color, alpha=0.15)
+    ax_loss.fill_between(
+      cn2s,
+      np.maximum(1e-8, c_loss_m - c_loss_s),
+      c_loss_m + c_loss_s,
+      color=color,
+      alpha=0.15,
+    )
 
     ax_acc.plot(
       cn2s, c_acc_m,
@@ -154,15 +179,22 @@ def render_plot(
     mean_c_acc = np.mean(c_acc_m) * 100
     delta_acc = mean_c_acc - mean_p_acc
     max_acc_gain = np.max(c_acc_m - p_acc_m) * 100
-    low_nll_ratio = p_loss_m[0] / c_loss_m[0] if c_loss_m[0] > 0 else 1.0
 
-    acc_badge = f"Overall Acc: {mean_p_acc:.1f}% -> {mean_c_acc:.1f}% (+{delta_acc:.2f}%)\nMax Single-Cn2 Boost: +{max_acc_gain:.1f}%"
-    loss_badge = f"Low-Cn2 NLL: {p_loss_m[0]:.2e} -> {c_loss_m[0]:.2e} ({low_nll_ratio:.1f}x lower)"
+    # Badges
+    acc_badge = f"Overall Acc: {mean_p_acc:.1f}% -> {mean_c_acc:.1f}% ({delta_acc:+.2f}%)\nMax Single-Cn2 Boost: {max_acc_gain:+.1f}%"
+    if c_loss_m[0] <= p_loss_m[0]:
+      low_nll_ratio = p_loss_m[0] / c_loss_m[0] if c_loss_m[0] > 0 else 1.0
+      loss_badge = f"Low-Cn2 NLL: {p_loss_m[0]:.2e} -> {c_loss_m[0]:.2e} ({low_nll_ratio:.1f}x lower)"
+    else:
+      low_nll_ratio = c_loss_m[0] / p_loss_m[0] if p_loss_m[0] > 0 else 1.0
+      loss_badge = f"Low-Cn2 NLL: {p_loss_m[0]:.2e} -> {c_loss_m[0]:.2e} ({low_nll_ratio:.1f}x higher)"
 
     # Style Left Panel (Test Loss)
     ax_loss.set_xscale("log")
     ax_loss.set_yscale("log")
-    ax_loss.set_ylim(1e-5, 3.5)
+    min_loss = min(float(np.min(p_loss_m)), float(np.min(c_loss_m)))
+    max_loss = max(float(np.max(p_loss_m)), float(np.max(c_loss_m)))
+    ax_loss.set_ylim(max(1e-6, min(1e-5, min_loss * 0.5)), max(6.0, max_loss * 1.5))
     ax_loss.set_ylabel(r"Test Loss $J(\theta) = \mathrm{NLL}$")
     ax_loss.set_title(f"{name} — Test Loss", fontweight="bold", loc="left")
     ax_loss.grid(True, which="major", linestyle="-", alpha=0.25, color="gray")
@@ -176,7 +208,8 @@ def render_plot(
 
     # Style Right Panel (Accuracy)
     ax_acc.set_xscale("log")
-    ax_acc.set_ylim(0.55, 1.015)
+    min_acc = min(float(np.min(p_acc_m)), float(np.min(c_acc_m)))
+    ax_acc.set_ylim(min(0.28, min_acc - 0.05), 1.025)
     ax_acc.yaxis.set_major_formatter(ticker.PercentFormatter(1.0, decimals=0))
     ax_acc.set_ylabel("Top-1 Classification Accuracy")
     ax_acc.set_title(f"{name} — Top-1 Accuracy", fontweight="bold", loc="left")
@@ -207,28 +240,31 @@ def render_plot(
 
 
 def main():
+  default_data = (
+    Path("runs/exhaustive_13cn2/exhaustive_13cn2/coarse50")
+    if Path("runs/exhaustive_13cn2/exhaustive_13cn2/coarse50").exists()
+    else Path("runs/exhaustive/exhaustive/coarse50")
+  )
   parser = argparse.ArgumentParser(
-    description="Plot unconditional vs. conditioned performance for models with significant boost."
+    description="Plot unconditional vs. conditioned performance across model architectures."
   )
   parser.add_argument(
     "--data-root",
     type=Path,
-    default=Path("runs/exhaustive/exhaustive/coarse50"),
+    default=default_data,
     help="Root directory containing benchmark evaluation runs.",
   )
   parser.add_argument(
     "--out-dir",
     type=Path,
-    default=Path("runs/exhaustive/figures"),
+    default=Path("runs/exhaustive_13cn2/figures"),
     help="Directory to save output figures.",
   )
-  parser.add_argument(
-    "--include-resnet",
-    action="store_true",
-    default=False,
-    help="Include ResNet-18 (which has positive boost up to +2.5% and lowest NLL overall).",
-  )
   args = parser.parse_args()
+
+  top_figures = Path("figures")
+  top_figures.mkdir(parents=True, exist_ok=True)
+  args.out_dir.mkdir(parents=True, exist_ok=True)
 
   # 1. Primary 4-model configuration (Swin, ConvNeXt, MLP-Mixer, ViT)
   primary_models = [m for m in ALL_BOOST_MODELS if m[1] in ["swin", "convnext", "mixer", "vit"]]
@@ -236,17 +272,19 @@ def main():
     primary_models,
     args.data_root,
     args.out_dir / "boost_models_unconditional_vs_conditioned",
-    "Architectures with Significant Conditioning Boost: Unconditional vs. Conditioned Performance",
+    "13-Level Turbulence Grid: Architectures with Significant Conditioning Boost (50px)",
   )
-
-  # Also save a copy to the top-level figures/ directory
-  top_figures = Path("figures")
-  top_figures.mkdir(parents=True, exist_ok=True)
   render_plot(
     primary_models,
     args.data_root,
     top_figures / "boost_models_unconditional_vs_conditioned",
-    "Architectures with Significant Conditioning Boost: Unconditional vs. Conditioned Performance",
+    "13-Level Turbulence Grid: Architectures with Significant Conditioning Boost (50px)",
+  )
+  render_plot(
+    primary_models,
+    args.data_root,
+    top_figures / "boost_models_unconditional_vs_conditioned_13cn2",
+    "13-Level Turbulence Grid: Architectures with Significant Conditioning Boost (50px)",
   )
 
   # 2. 5-model configuration (including ResNet-18)
@@ -264,6 +302,33 @@ def main():
     "Architectures with Conditioning Boost (Including ResNet-18): Unconditional vs. Conditioned Performance",
   )
 
+  # 3. All 8 Models configuration (Full Exhaustive Suite)
+  render_plot(
+    ALL_8_MODELS,
+    args.data_root,
+    args.out_dir / "boost_models_all_archs_unconditional_vs_conditioned",
+    "13-Level Turbulence Study: Unconditional Baseline vs. Conditioned Across All 8 Architectures",
+  )
+  render_plot(
+    ALL_8_MODELS,
+    args.data_root,
+    top_figures / "boost_models_all_archs_unconditional_vs_conditioned",
+    "13-Level Turbulence Study: Unconditional Baseline vs. Conditioned Across All 8 Architectures",
+  )
+  render_plot(
+    ALL_8_MODELS,
+    args.data_root,
+    top_figures / "all_models_unconditional_vs_conditioned",
+    "13-Level Turbulence Study: Unconditional Baseline vs. Conditioned Across All 8 Architectures",
+  )
+  render_plot(
+    ALL_8_MODELS,
+    args.data_root,
+    args.out_dir / "all_models_unconditional_vs_conditioned",
+    "13-Level Turbulence Study: Unconditional Baseline vs. Conditioned Across All 8 Architectures",
+  )
+
 
 if __name__ == "__main__":
   main()
+

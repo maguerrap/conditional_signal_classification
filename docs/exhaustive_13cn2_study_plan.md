@@ -9,14 +9,23 @@ Free-space optical (FSO) communication signals propagating through atmospheric t
 
 In the previous study (`runs/exhaustive`), 118 experimental runs evaluated 8 architectural backbones across 59 conditioning variants and 2 random seeds on a **6-level coarse grid** (`CN2_GRID_COARSE`) using a flat `ConstantSchedule(peak=1e-3)`. 
 
-This document defines the comprehensive plan to scale the study to the full physical **13-level turbulence grid** (`CN2_GRID`), spanning weak scintillation ($C_n^2 = 4.4 \times 10^{-10}\,\text{m}^{-2/3}$) to complete saturation ($C_n^2 = 8.0 \times 10^{-8}\,\text{m}^{-2/3}$). 
+This document defines the comprehensive plan to run the study on the full physical **13-level turbulence grid** (`CN2_GRID`), spanning weak scintillation ($C_n^2 = 4.4 \times 10^{-10}\,\text{m}^{-2/3}$) to complete saturation ($C_n^2 = 8.0 \times 10^{-8}\,\text{m}^{-2/3}$), focused specifically at **50px resolution** with **strict file and directory isolation**.
 
-### Key Innovations in the 13-Level Study
-1. **Full-Spectrum Physical Sampling**: Expands coverage from 6 to 13 levels (58,500 total field solves across 39 shards), concentrating sampling density in the critical transition-to-saturation regime ($2.5 \times 10^{-8} \dots 8.0 \times 10^{-8}$).
-2. **Dedicated High-Throughput Memory-Mapped Data Packing**: Cleanly isolated memmap packs (`data/packs/study13/`) eliminating shard contention and cache staleness while bounding host RAM to ~244 MB.
-3. **Cosine Learning Rate Schedule with Linear Warmup**: Upgrades optimization from constant learning rate to a 500-step linear ramp-up followed by cosine decay, stabilizing early modulation gradients and preventing late-stage oscillation.
-4. **Resilient 16-GPU Cluster Orchestration**: Hardened execution script (`08_exhaustive_13cn2.sh`) featuring SQLite WAL mode, shared-memory leak sanitation, atomic completion verification, and decoupled parallel evaluation (64 concurrent slots).
-5. **Audited Metric Evaluation**: Replaces skewed raw scalar averaging with log-trapezoidal Area Under the Curve ($\text{AUC}_{\text{log}}$), per-$C_n^2$ bootstrap intervals, and empirical null hypothesis controls.
+### Key Decisions & Constraints for this Study
+1. **Pinned 50px Resolution (`coarse50`)**:
+   - The study is strictly constrained to 50px resolution (`coarse50`), which offers the best signal-to-noise ratio after coarsening, broad spatial receptive field coverage relative to the beam waist ($w_0 / dx = 3.0$), and the fastest epoch throughput (609 steps/epoch at batch size 64). This provides the cleanest, most statistically reliable signal across all 8 architectural backbones and 59 conditioning variants.
+2. **Zero Overlap with Existing Run Files**:
+   - All runs, databases, logs, configs, checkpoints, and evaluations are placed in a strictly separated workspace: `runs/exhaustive_13cn2/`.
+   - Experiment identifiers use the unique prefix `exhaustive_13cn2/coarse50/...`, ensuring zero naming collision with `runs/exhaustive/`.
+   - The existing `runs/exhaustive/` directory (with its 6-level models and logs) is 100% preserved and left untouched.
+3. **13-Level 50px Packs Verified**:
+   - The canonical `data/packs/pairs/50/` pack has been cryptographically audited against `data/v2/study/manifest.json`. Both `train` (`[39000, 50, 50, 1]`, 186 MB) and `val` (`[9750, 50, 50, 1]`, 47 MB) hold all 13 physical shards with **zero SHA-256 hash mismatches**.
+4. **Cosine Learning Rate Schedule with Linear Warmup**:
+   - Upgrades optimization from constant learning rate to a 500-step linear ramp-up followed by cosine decay, stabilizing early modulation gradients and preventing late-stage oscillation.
+5. **Resilient 16-GPU Cluster Orchestration**:
+   - Hardened execution script (`08_exhaustive_13cn2.sh`) featuring SQLite WAL mode on `runs/exhaustive_13cn2/sweep.db`, shared-memory leak sanitation, atomic completion verification, and decoupled parallel evaluation (64 concurrent slots).
+6. **Audited Metric Evaluation**:
+   - Replaces skewed raw scalar averaging with log-trapezoidal Area Under the Curve ($\text{AUC}_{\text{log}}$), per-$C_n^2$ bootstrap intervals, and empirical null hypothesis controls.
 
 ---
 
@@ -44,7 +53,7 @@ $$\text{CN2\_GRID} = (4.4\times 10^{-10},\, 8.0\times 10^{-10},\, 1.4\times 10^{
 - **Saturation Regime**: $2.5\times 10^{-8} \dots 8.0\times 10^{-8}\,\text{m}^{-2/3}$ (strong focusing, multiple scattering, scintillation saturation)
 
 ### Raw Dataset Audit (`data/v2/study`)
-The dataset generated in `data/v2/study` contains exactly 39 shards at native resolution $500 \times 500$:
+The dataset in `data/v2/study` contains exactly 39 shards at native resolution $500 \times 500$:
 
 | Split | Shards | Realizations / Shard | Total Samples / Shard (15 classes) | Total Split Samples | Disk Footprint |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -64,58 +73,24 @@ Each turbulence level occupies a contiguous, non-overlapping 3,000-sample slice 
 
 ---
 
-## 2. Data Packing Strategy & Memory Architecture
+## 2. 50px Data Pack Audit & Memory Architecture
 
-### The Problem with Shared / Stale Packs
-In `scripts/study_conditioning/_common.sh`, the default packing routine checks:
-```bash
-if [[ -f "${out}/header.json" ]]; then
-    echo "--- ${out} exists, skipping"
-    continue
-fi
-```
-Inspecting the disk reveals:
-- `data/packs/pairs/50` has 13 shards, but `data/packs/pairs/125`, `250`, and `500` still have old 7-shard headers from earlier runs.
-- `data/packs/study_50` through `study_500` only contain 7 shards.
-If a new sweep uses `PACKS=data/packs/pairs`, any change in resolution would silently read stale 7-shard data without raising an error.
+### Double-Check Verification of `data/packs/pairs/50/`
+A comprehensive filesystem and cryptographic audit of `data/packs/` has verified that **the 13 turbulence levels are already fully packed at 50px resolution in `data/packs/pairs/50/`**:
 
-### The Isolated 13-Level Pack Design
-To eliminate cache contamination, all packs for this study must be written to an isolated directory:
-$$\text{PACKS}=\texttt{data/packs/study13}$$
+| Pack Location | Resolution | Split | Shards | Tensor Shape | Dtype | Size | Manifest Checksum Mismatches |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `data/packs/pairs/50/train` | 50 px | train | 13 | `[39000, 50, 50, 1]` | `float16` | 186 MB | **0 (Verified)** |
+| `data/packs/pairs/50/val` | 50 px | val | 13 | `[9750, 50, 50, 1]` | `float16` | 47 MB | **0 (Verified)** |
 
-Directory tree:
-```
-data/packs/study13/
-└── 50/
-    ├── train/
-    │   ├── data.npy        # Shape [39000, 50, 50, 1], float16 (195.0 MB)
-    │   └── header.json     # 13 shards, 39,000 samples, metadata & sha256
-    └── val/
-        ├── data.npy        # Shape [9750, 50, 50, 1], float16 (48.75 MB)
-        └── header.json     # 13 shards, 9,750 samples, metadata & sha256
-```
+Both packs match `data/v2/study/manifest.json` with **0 SHA-256 mismatches**. No re-packing is required.
 
-### Memory & I/O Footprint
-- **Train Pack**: $39{,}000 \times 50 \times 50 \times 1 \times 2\,\text{bytes} = 195{,}000{,}000\,\text{bytes} \approx 195\,\text{MB}$.
-- **Val Pack**: $9{,}750 \times 50 \times 50 \times 1 \times 2\,\text{bytes} = 48{,}750{,}000\,\text{bytes} \approx 48.75\,\text{MB}$.
-- **Total In-Memory Footprint**: $243.75\,\text{MB}$.
+### Memory & I/O Footprint for 50px Study
+- **Train Pack**: $39{,}000 \times 50 \times 50 \times 1 \times 2\,\text{bytes} = 195{,}000{,}000\,\text{bytes} \approx 186\,\text{MB}$.
+- **Val Pack**: $9{,}750 \times 50 \times 50 \times 1 \times 2\,\text{bytes} = 48{,}750{,}000\,\text{bytes} \approx 47\,\text{MB}$.
+- **Total In-Memory Footprint**: $\approx 233\,\text{MB}$.
 
-When 16 concurrent training workers read via `np.memmap`, Linux maps this single file into the kernel page cache. The host pays **244 MB of page cache once**, rather than 16 separate copies of 78 GB raw `.h5` files.
-
-### Packing Invocation & Worker Allocation
-Packing is executed using [`scripts/pack_memmap.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/pack_memmap.py):
-```bash
-# Exactly 13 worker processes -- 1 worker per shard -- eliminates core oversubscription
-for split in train val; do
-    python scripts/pack_memmap.py \
-        --manifest data/v2/study/manifest.json \
-        --dataset "study500/${split}/all_cn2" \
-        --register configs/data/study500.py \
-        --resolution 50 \
-        --workers 13 \
-        --out "data/packs/study13/50/${split}"
-done
-```
+When 16 concurrent training workers read via `np.memmap`, Linux maps this single file into the kernel page cache. The host pays **233 MB of page cache once**, rather than 16 separate copies of 78 GB raw `.h5` files.
 
 ### Upstream Accelerator Safety (Float16 to Float32 Cast)
 As flagged by the JAX Runtime Expert, memmap packs store intensity as `float16`. 
@@ -151,7 +126,7 @@ schedule = CosineSchedule(
    - For batch size 64 over 39,000 training samples, 1 epoch $\approx 609$ steps.
    - 500 steps is $\sim 0.82$ epochs, allowing initial batch norm / layer norm statistics and feature map projections to stabilize before peak gradient updates.
 2. **Non-Zero Initial Fraction ($\eta_{\text{init}} = 10^{-4}$)**:
-   - As emphasized by the Flax/Optax expert: with identity modulation (`init_scale=0.0`), starting with $\eta(0) = 0$ leaves the modulation parameters completely frozen on step 0. Setting $\eta_{\text{init}} = 10^{-4}$ allows parameter tracking to commence immediately.
+   - With identity modulation (`init_scale=0.0`), starting with $\eta(0) = 0$ leaves the modulation parameters completely frozen on step 0. Setting $\eta_{\text{init}} = 10^{-4}$ allows parameter tracking to commence immediately.
 3. **End Fraction ($\alpha = 10^{-4}$)**:
    - Decaying to an end fraction of $10^{-4}$ ($\text{LR} = 10^{-7}$) allows late-stage convergence without premature gradient freeze.
 
@@ -171,7 +146,7 @@ In Flax NNX, `nnx.Optimizer` holds the `optax.OptState`, which stores the step i
 ## 4. Sweep Specification & Architecture Matrix
 
 ### Sweep Configuration File: `configs/sweeps/exhaustive_13cn2.py`
-The new sweep file defines the complete combinatorial grid across backbones, mechanisms, and controls.
+The new sweep file defines the complete combinatorial grid across backbones, mechanisms, and controls, pinned strictly to 50px resolution and isolated run naming.
 
 ### Architectural Backbones (8 Families)
 As defined in [`configs/sweeps/_pairs.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/configs/sweeps/_pairs.py#L35):
@@ -218,27 +193,49 @@ As defined in [`configs/sweeps/_pairs.py`](file:///home/lzepedanunez_google_com/
 
 **Total Configurations**: 59 variants $\times$ 2 seeds (`seed0`, `seed1`) = **118 total experimental runs**.
 
+### Non-Overlapping Run Naming & Tagging
+In `configs/sweeps/exhaustive_13cn2.py`:
+```python
+tag = "coarse50"  # Strictly pinned to 50px
+name = f"exhaustive_13cn2/{tag}/{bb}/{arm_name}/seed{seed}"
+tags = ("exhaustive_13cn2", tag, bb, arm_name, f"seed{seed}")
+```
+This guarantees that:
+- Run paths are `runs/exhaustive_13cn2/exhaustive_13cn2/coarse50/{bb}/{arm_name}/seed{seed}/...`
+- No collisions can ever occur with `runs/exhaustive/exhaustive/coarse50/...`.
+
 ### Static Shape Guarantee at 50px
 At 50px resolution, patch sizes and stride divisors are verified:
 - ViT patch size: $5 \times 5 \implies 10 \times 10 = 100$ tokens. Divides 50 evenly.
 - CNN / ResNet downsampling: $50 \to 25 \to 13 \to 7$. Feature maps remain positive and strictly non-zero across all stages.
-- Batch size: Fixed at 64 during training. No dynamic shape recompilation in XLA.
+- Batch size: Fixed at 64 during training. Zero dynamic shape recompilation in XLA.
 
 ---
 
-## 5. Cluster Infrastructure & Execution Script
+## 5. Non-Overlapping Cluster Infrastructure & Execution Script
 
 ### Cluster Profile (`node turbulence`)
 - **Hardware**: Single workstation / server node with **16x NVIDIA GPUs**.
 - **System Memory**: High-capacity host RAM backing Linux page cache.
 - **Storage**: Fast local NVMe scratch storage.
 
+### Workspace Isolation Specification
+
+| Resource | Previous Study (`runs/exhaustive`) | New Study (`runs/exhaustive_13cn2`) | Overlap Risk |
+| :--- | :--- | :--- | :--- |
+| **Root Workdir** | `runs/exhaustive` | `runs/exhaustive_13cn2` | **Zero (Disjoint directories)** |
+| **Run Name Prefix** | `exhaustive/coarse50/...` | `exhaustive_13cn2/coarse50/...` | **Zero (Unique namespace)** |
+| **State Database** | `runs/exhaustive/sweep.db` | `runs/exhaustive_13cn2/sweep.db` | **Zero (Fresh isolated DB)** |
+| **Sweep Logs** | `runs/exhaustive/sweep_logs` | `runs/exhaustive_13cn2/sweep_logs` | **Zero (Disjoint directories)** |
+| **Eval Logs** | `runs/exhaustive/sweep_eval_logs`| `runs/exhaustive_13cn2/sweep_eval_logs` | **Zero (Disjoint directories)** |
+| **Data Packs** | `data/packs/pairs/50` | `data/packs/pairs/50` | **Shared Read-Only (Audited 13 shards)** |
+
 ### Runner Script: `scripts/study_conditioning/08_exhaustive_13cn2.sh`
 
 ```bash
 #!/usr/bin/env bash
 # ==============================================================================
-# Exhaustive Conditioning Study on 13 Turbulence Levels across 16 GPUs
+# Exhaustive Conditioning Study on 13 Turbulence Levels across 16 GPUs (50px)
 # ==============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -253,7 +250,11 @@ export GPUS="${GPUS:-0-15}"
 export PYTHON="${PYTHON:-/home/lzepedanunez_google_com/anaconda3/envs/jax/bin/python}"
 export JOBS_PER_GPU="${JOBS_PER_GPU:-1}"
 export JOBS_PER_GPU_EVAL="${JOBS_PER_GPU_EVAL:-4}"
-export PACKS="data/packs/study13"
+export PACKS="${PACKS:-data/packs/pairs}"
+
+# Strictly pin resolution to 50px
+export CSC_EXHAUSTIVE_RESOLUTION="50"
+TARGET_RES="50"
 
 source scripts/study_conditioning/_common.sh
 export SWEEP="configs/sweeps/exhaustive_13cn2.py"
@@ -264,18 +265,16 @@ find /dev/shm -user "$(whoami)" -name "psm_*" -delete 2>/dev/null || true
 
 ensure_manifest
 
-TARGET_RES="${CSC_EXHAUSTIVE_RESOLUTION:-50}"
-export CSC_EXHAUSTIVE_RESOLUTION="${TARGET_RES}"
 export CSC_EXHAUSTIVE_DATA="${DATA_CONFIG}"
 export CSC_EXHAUSTIVE_STEPS="${STEPS:-10000}"
 export CSC_EXHAUSTIVE_PACKS="${PACKS}"
 
-# Force isolated packing for 13 turbulence levels
-echo "=== Verifying / building isolated 13-level memmap packs in ${PACKS}/${TARGET_RES}..."
+# Preflight verification of existing 13-level memmap packs at 50px
+echo "=== Verifying 13-level memmap packs in ${PACKS}/${TARGET_RES}..."
 for split in train val; do
     out_dir="${PACKS}/${TARGET_RES}/${split}"
     if [[ ! -f "${out_dir}/header.json" ]]; then
-        echo "Packing ${split} split at ${TARGET_RES}px..."
+        echo "Pack ${out_dir} not found! Packing ${split} split at ${TARGET_RES}px..."
         "${PYTHON}" scripts/pack_memmap.py \
             --manifest "${MANIFEST}" \
             --dataset "study500/${split}/all_cn2" \
@@ -284,7 +283,7 @@ for split in train val; do
             --workers 13 \
             --out "${out_dir}"
     else
-        echo "Pack ${out_dir} exists. Verifying against manifest..."
+        echo "Pack ${out_dir} exists. Verifying SHA-256 against manifest..."
         "${PYTHON}" scripts/pack_memmap.py \
             --manifest "${MANIFEST}" \
             --dataset "study500/${split}/all_cn2" \
@@ -307,7 +306,7 @@ con.close()
 "
 fi
 
-echo "=== Launching 118-run training sweep across GPUs ${GPUS}..."
+echo "=== Launching 118-run training sweep across GPUs ${GPUS} (50px, workdir: ${WORKDIR})..."
 "${PYTHON}" -m csc.launch.sweep \
     --sweep "${SWEEP}" \
     --manifest "${MANIFEST}" \
@@ -331,29 +330,6 @@ echo "==========================================================================
 echo " 13-Level Exhaustive Conditioning Study Completed Successfully!"
 echo " Workdir: ${WORKDIR}"
 echo "================================================================================"
-```
-
-### Resource Allocation & Concurrency Model
-
-```mermaid
-flowchart TD
-    subgraph DataPrep ["Phase 1: Isolated Pack Preparation"]
-        RawData["Raw 39 Shards (data/v2/study)"] --> PackTrain["pack_memmap (13 workers) -> train (195 MB)"]
-        RawData --> PackVal["pack_memmap (13 workers) -> val (48.8 MB)"]
-    end
-
-    subgraph TrainingPhase ["Phase 2: Training Sweep (16 Concurrent Jobs)"]
-        PackTrain --> TrainPool["GPU Pool 0-15: 1 Job / GPU (mem_fraction=0.90)"]
-        PackVal --> TrainPool
-        TrainPool --> JobQueue["118 Runs via sweep.db (WAL mode)"]
-        JobQueue --> Checkpoints["Atomic Checkpoints & Logs (runs/exhaustive_13cn2)"]
-    end
-
-    subgraph EvalPhase ["Phase 3: Parallel Evaluation (64 Concurrent Jobs)"]
-        Checkpoints --> EvalPool["GPU Pool 0-15: 4 Jobs / GPU (mem_fraction=0.15)"]
-        EvalPool --> EvalJobs["13 Per-Cn2 Test Sets + All_Cn2 + Shuffled Controls"]
-        EvalJobs --> H5Out["results.h5 & predictions.h5 per run"]
-    end
 ```
 
 ### Execution Metrics & Timing Estimates
@@ -399,12 +375,12 @@ $$\text{AUC}_{\text{log}} = \frac{1}{\log_{10}(C_{n,\text{max}}^2) - \log_{10}(C
 
 | Step | Action Item | Target Files | Verification Method |
 | :--- | :--- | :--- | :--- |
-| **1** | Verify 39-shard dataset and manifest | `data/v2/study/manifest.json` | Run `check_seed_disjointness` and verify all 13 $C_n^2$ levels present. |
-| **2** | Implement isolated data packer | `data/packs/study13/50/{train,val}` | Execute `scripts/pack_memmap.py --verify` and check shape `[39000, 50, 50, 1]`. |
-| **3** | Create new sweep configuration | `configs/sweeps/exhaustive_13cn2.py` | Run `python -c "from csc.configs.loader import load_sweep; print(len(load_sweep('configs/sweeps/exhaustive_13cn2.py')))"` -> verify 118 jobs. |
-| **4** | Build 16-GPU orchestration script | `scripts/study_conditioning/08_exhaustive_13cn2.sh` | Bash syntax check (`bash -n`), verify WAL pragma, shared memory cleanup trap. |
+| **1** | Verify 39-shard dataset and manifest | `data/v2/study/manifest.json` | Run `check_seed_disjointness` and verify all 13 $C_n^2$ levels present. (Done & Verified) |
+| **2** | Audit existing 13-level 50px memmap packs | `data/packs/pairs/50/{train,val}` | Run SHA-256 cross-check against manifest; verify zero mismatches. (Done & Verified) |
+| **3** | Create new isolated sweep configuration | `configs/sweeps/exhaustive_13cn2.py` | Verify 118 jobs with prefix `exhaustive_13cn2/coarse50/` and cosine schedule. |
+| **4** | Build isolated 16-GPU runner script | `scripts/study_conditioning/08_exhaustive_13cn2.sh` | Bash syntax check (`bash -n`), verify WAL pragma, workdir `runs/exhaustive_13cn2`. |
 | **5** | Dry-run verification | `runs/exhaustive_13cn2` | Launch `csc-sweep --dry-run` and `csc-train --dry-run` for 1 conditional and 1 baseline job. |
-| **6** | Execute training & parallel evaluation | `runs/exhaustive_13cn2` | Full cluster execution across GPUs 0-15; monitor via `sweep.db`. |
+| **6** | Execute training & parallel evaluation | `runs/exhaustive_13cn2` | Full cluster execution across GPUs 0-15; monitor via `runs/exhaustive_13cn2/sweep.db`. |
 | **7** | Generate figures & results index | `docs/paper_figures_plan.md`, `scripts/build_results_index.py` | Build results database, generate 13-point performance curves and pair comparisons. |
 
 ---
@@ -413,8 +389,9 @@ $$\text{AUC}_{\text{log}} = \frac{1}{\log_{10}(C_{n,\text{max}}^2) - \log_{10}(C
 
 | Reviewer Role | Critique / Potential Failure Mode | Implemented Technical Solution |
 | :--- | :--- | :--- |
-| **ML Infrastructure** | Reusing `data/packs/pairs` reuses stale 7-shard packs due to `header.json` check. | Route all packs to dedicated `data/packs/study13/50/`; add automated `--verify`. |
-| **ML Infrastructure** | SQLite lock contention across 16 train / 64 eval workers. | Enable SQLite WAL mode (`PRAGMA journal_mode=WAL;`) and 30-second busy timeout. |
+| **User Constraint** | User requests strictly 50px resolution and zero run overlap. | Pin `resolution=50` (`coarse50`); isolate workdir to `runs/exhaustive_13cn2` with unique run prefixes. |
+| **ML Infrastructure** | Reusing stale packs with old headers. | Double-check verified `data/packs/pairs/50/` holds 13 shards with 0 hash mismatches. |
+| **ML Infrastructure** | SQLite lock contention across 16 train / 64 eval workers. | Enable SQLite WAL mode (`PRAGMA journal_mode=WAL;`) and 30-second busy timeout in isolated DB. |
 | **ML Infrastructure** | Leaked `/dev/shm/psm_*` shared memory objects crash host. | Add automated pre-flight `find /dev/shm -name "psm_*" -delete` trap in runner script. |
 | **JAX Runtime** | ViT/Swin patch divisibility and dynamic shape recompilation at 50px. | Patch size $5\times 5$ divides 50px into 100 tokens; candidate selector guarantees static shapes. |
 | **JAX Runtime** | Remainder batch in eval ($750 \pmod{64} = 46$) thrashes XLA compilation. | Set `eval_batch_size=50` ($750 / 50 = 15$ exact static batches, 0 remainder). |
@@ -424,4 +401,3 @@ $$\text{AUC}_{\text{log}} = \frac{1}{\log_{10}(C_{n,\text{max}}^2) - \log_{10}(C
 | **Adversarial Auditor** | Confounding LR schedule change with 13-level dataset expansion. | Maintain explicit baseline comparisons and log optimizer curves alongside loss curves. |
 | **Adversarial Auditor** | 86 previous eval failures due to unregistered `study500/test/all_cn2`. | Pass explicit `--register configs/data/study500.py` in `sweep_eval` and alias registry names. |
 | **Adversarial Auditor** | Dense high-turbulence sampling artificially crushes mean accuracy. | Report log-trapezoidal $\text{AUC}_{\text{log}}$ and per-$C_n^2$ curves with bootstrap intervals. |
-
