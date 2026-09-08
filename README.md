@@ -438,17 +438,18 @@ The pack *time* barely moves because it is dominated by reading the 78 GB of sha
 output shrinks. So pack every resolution you intend to compare:
 
 ```bash
-for res in 500 250 125 100 50; do
+for res in 500 250 125 50; do
     for split in train val; do
         python scripts/pack_memmap.py \
             --manifest data/v2/study/manifest.json \
             --dataset "lg15/res500_bin1/${split}/all_cn2" \
-            --resolution "${res}" --out "data/packs/study_${res}/${split}"
+            --resolution "${res}" \
+            --out "data/packs/pairs/${res}/${split}"
     done
 done
 ```
 
-All five together are 33 GB, against 117 GB of shards. Not every model needs every size — the
+All four together are ~32 GB, against 117 GB of shards. Not every model needs every size — the
 patch-based backbones need a resolution their patch size divides — but packing is cheap enough
 that deciding later costs nothing.
 
@@ -467,20 +468,20 @@ at pipeline construction, naming both numbers.
 ```bash
 csc-train --config configs/experiments/study_cnn.py \
     --manifest data/v2/study/manifest.json \
-    --cfg.data.array_resolution=100 \
-    --cfg.data.memmap_dir=data/packs/study_100/train \
-    --cfg.data.val_memmap_dir=data/packs/study_100/val
+    --cfg.data.array_resolution=50 \
+    --cfg.data.memmap_dir=data/packs/pairs/50/train \
+    --cfg.data.val_memmap_dir=data/packs/pairs/50/val
 ```
 
 For a resolution sweep, the same three flags vary together:
 
 ```bash
-for res in 500 250 125 100 50; do
+for res in 500 250 125 50; do
     csc-train --config configs/experiments/study_cnn.py \
         --manifest data/v2/study/manifest.json --workdir "runs/res${res}" \
         "--cfg.data.array_resolution=${res}" \
-        "--cfg.data.memmap_dir=data/packs/study_${res}/train" \
-        "--cfg.data.val_memmap_dir=data/packs/study_${res}/val"
+        "--cfg.data.memmap_dir=data/packs/pairs/${res}/train" \
+        "--cfg.data.val_memmap_dir=data/packs/pairs/${res}/val"
 done
 ```
 
@@ -496,9 +497,9 @@ from csc.configs.data import DataConfig
 def get_config() -> DataConfig:
   return dataclasses.replace(
     study500.get_config(),
-    array_resolution=100,
-    memmap_dir="data/packs/study_100/train",
-    val_memmap_dir="data/packs/study_100/val",
+    array_resolution=50,
+    memmap_dir="data/packs/pairs/50/train",
+    val_memmap_dir="data/packs/pairs/50/val",
   )
 ```
 
@@ -531,7 +532,7 @@ plausible, and they describe data that no longer exists. `--verify` re-hashes ev
 
 ```bash
 python scripts/pack_memmap.py --manifest data/v2/study/manifest.json \
-    --dataset lg15/res500_bin1/train/all_cn2 --out data/packs/study_100/train --verify
+    --dataset lg15/res500_bin1/train/all_cn2 --out data/packs/pairs/500/train --verify
 ```
 
 Evaluation reads the **shards**, not the pack: the test datasets are thirteen per-Cn² views a
@@ -577,14 +578,18 @@ own resolution with the phase intact, and a lower-resolution experiment coarsens
 than getting its own dataset. `csc-generate --estimate --preset study --train 200 --val 50 --test
 50` prints the cost before you commit a node to it.
 
-Then pack the observable at the resolution the models will receive — see
+Then pack the observable at each resolution the study cells will receive — see
 [§ Packing](#packing) for why this is not optional at 500²:
 
 ```bash
-for split in train val; do
-    python scripts/pack_memmap.py --manifest data/v2/study/manifest.json \
-        --dataset "lg15/res500_bin1/${split}/all_cn2" \
-        --resolution 100 --out "data/packs/study_100/${split}"
+for res in 500 250 125 50; do
+    for split in train val; do
+        python scripts/pack_memmap.py \
+            --manifest data/v2/study/manifest.json \
+            --dataset "lg15/res500_bin1/${split}/all_cn2" \
+            --resolution "${res}" \
+            --out "data/packs/pairs/${res}/${split}"
+    done
 done
 ```
 

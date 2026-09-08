@@ -43,6 +43,12 @@ def build_parser() -> argparse.ArgumentParser:
     help="store per-sample logits so metrics can be recomputed offline",
   )
   parser.add_argument(
+    "--k",
+    type=int,
+    default=None,
+    help="override the number of reference samples K evaluated for conditional models",
+  )
+  parser.add_argument(
     "--register",
     action="append",
     default=None,
@@ -136,6 +142,19 @@ def main(argv: list[str] | None = None) -> int:
   from csc.models.build import build_model, parameter_count
   from csc.train.checkpoint import CheckpointManager
 
+  if args.k is not None:
+    if not config.model.requires_conditioning:
+      print(f"warning: --k {args.k} passed for unconditional model; ignoring", file=sys.stderr)
+    else:
+      import dataclasses
+      config = dataclasses.replace(
+        config,
+        model=dataclasses.replace(
+          config.model,
+          conditioning=dataclasses.replace(config.model.conditioning, k_eval=args.k),
+        ),
+      )
+
   manifest = DatasetManifest.load(args.manifest)
 
   # The architecture comes from the run's own recorded config, so it cannot disagree with what
@@ -156,8 +175,15 @@ def main(argv: list[str] | None = None) -> int:
   if metadata_path.is_file():
     metadata = json.loads(metadata_path.read_text())
 
-  output_dir = run_root / "eval" / (args.name or args.checkpoint)
+  subname = args.name or (f"{args.checkpoint}_k{args.k}" if args.k is not None else args.checkpoint)
+  output_dir = run_root / "eval" / subname
   output_dir.mkdir(parents=True, exist_ok=True)
+
+  eval_k = (
+    args.k
+    if (config.model.requires_conditioning and args.k is not None)
+    else (config.model.conditioning.k_max if config.model.requires_conditioning else 0)
+  )
 
   result = evaluate_checkpoint(
     config,
@@ -179,6 +205,7 @@ def main(argv: list[str] | None = None) -> int:
       "k_max": config.model.conditioning.k_max
       if config.model.conditioning.needs_reference_images
       else 0,
+      "eval_k": eval_k,
       "seed": config.train.seed,
       # Recorded here rather than recomputed in analysis: a Pareto plot needs the size of
       # the model that produced the numbers, and rebuilding it offline would need JAX.

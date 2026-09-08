@@ -226,8 +226,9 @@ __marimo__/
 /results/*
 !/results/index.md
 !/results/summary.json
-!/results/figures/
 *.png
+*.pdf
+figures/*.pdf
 
 # Data
 *.h5
@@ -238,7 +239,10 @@ __marimo__/
 docs/plan/
 
 # ---- csc pipeline artifacts ----
-runs/
+runs/*
+!runs/exhaustive/
+runs/exhaustive/*
+!runs/exhaustive/*.py
 data/v2/
 data/100x100/
 data/250x250/
@@ -255,4 +259,7 @@ sweep.db
 /data/
 
 # Training runs: checkpoints, logs, copied configs, evaluation results.
-/runs/
+/runs/*
+!/runs/exhaustive/
+/runs/exhaustive/*
+!/runs/exhaustive/*.py

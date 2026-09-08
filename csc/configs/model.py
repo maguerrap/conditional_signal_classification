@@ -183,6 +183,9 @@ class ConditioningConfig:
   #: than needing one trained model per K.
   k_train: Literal["uniform", "fixed"] = "uniform"
 
+  #: Override the number of reference samples evaluated during testing (defaults to k_max).
+  k_eval: int | None = None
+
   #: Weight of an auxiliary log-Cn2 regression head on the conditioning embedding.  A small
   #: positive value regularises the encoder and makes the embedding interpretable; 0 disables it.
   aux_cn2_weight: float = 0.0
@@ -246,6 +249,8 @@ class ConditioningConfig:
       )
     if self.k_max < 1:
       raise ValueError(f"k_max must be >= 1, got {self.k_max}")
+    if self.k_eval is not None and self.k_eval < 1:
+      raise ValueError(f"k_eval must be >= 1, got {self.k_eval}")
     if self.embed_dim < 1:
       raise ValueError(f"embed_dim must be >= 1, got {self.embed_dim}")
     if self.aux_cn2_weight < 0:

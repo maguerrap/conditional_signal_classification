@@ -82,7 +82,12 @@ class SampleConditioning:
 
   def _draw_k(self, rng: np.random.Generator, available: int) -> int:
     """How many references this example gets."""
-    limit = min(self.config.k_max, available)
+    target_k = (
+      self.config.k_eval
+      if (not self.training and self.config.k_eval is not None)
+      else self.config.k_max
+    )
+    limit = min(target_k, available)
     if limit < 1:
       raise ValueError("no reference measurements are available for this sample")
     if self.training and self.config.k_train == "uniform":
