@@ -277,7 +277,7 @@ class ConditioningConfig:
     resolved = tuple(s if s >= 0 else num_stages + s for s in self.stages)
     if any(s < 0 or s >= num_stages for s in resolved):
       raise ValueError(
-        f"stages {self.stages} out of range for a {num_stages}-stage model (resolved: {resolved})"
+        f"conditioning.stages={self.stages} exceeds the {num_stages} stages of this backbone (resolved: {resolved})"
       )
     return resolved
 

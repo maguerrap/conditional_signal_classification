@@ -137,7 +137,7 @@ python scripts/pack_memmap.py --manifest data/v2/study/manifest.json \
 Four cells, sixteen runs each — eight pairs at four resolutions:
 
 ```bash
-export DATA_DIR=data/v2/study DATA_CONFIG=study500 GPUS=0-15 JOBS_PER_GPU=2
+export DATA_DIR=data/v2/study DATA_CONFIG=study500 GPUS=0-15 JOBS_PER_GPU=1
 
 scripts/study_conditioning/01_native.sh          # 500px
 scripts/study_conditioning/02_coarse_half.sh     # 250px

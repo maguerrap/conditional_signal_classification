@@ -29,8 +29,8 @@ SEEDS="${SEEDS:-0}"
 PACKS="${PACKS-data/packs/pairs}"
 SCENARIO="${SCENARIO:-all}"
 PACK_WORKERS="${PACK_WORKERS:-}"
-MANIFEST="${DATA_DIR}/manifest.json"
-SWEEP="configs/sweeps/pairs.py"
+MANIFEST="${MANIFEST:-${DATA_DIR}/manifest.json}"
+SWEEP="${SWEEP:-configs/sweeps/pairs.py}"
 
 # The manifest is rebuilt rather than trusted: it is cheap, it re-checks that no two splits share
 # a turbulence realization, and a stale one that silently omits a shard is hard to notice.
@@ -41,13 +41,20 @@ ensure_manifest() {
     fi
     "${PYTHON}" - "${DATA_DIR}" "${MANIFEST}" <<'PYEOF'
 import sys
-from csc.data.manifest import build_manifest
+from pathlib import Path
+from csc.data.manifest import DatasetManifest, build_manifest, check_seed_disjointness
 
 root, out = sys.argv[1], sys.argv[2]
-manifest = build_manifest(root, require_seed_ranges=True)
-manifest.save(out)
-levels = sorted({s.cn2 for s in manifest.shards})
-print(f"    {len(manifest.shards)} shards, {len(levels)} turbulence levels, seeds verified disjoint")
+if Path(out).exists():
+    manifest = DatasetManifest.load(out)
+    check_seed_disjointness(manifest.shards)
+    levels = sorted({s.cn2 for s in manifest.shards})
+    print(f"    Loaded existing verified manifest {out}: {len(manifest.shards)} shards, {len(levels)} turbulence levels")
+else:
+    manifest = build_manifest(root, require_seed_ranges=True)
+    manifest.save(out)
+    levels = sorted({s.cn2 for s in manifest.shards})
+    print(f"    {len(manifest.shards)} shards, {len(levels)} turbulence levels, seeds verified disjoint")
 PYEOF
 }
 
@@ -186,5 +193,6 @@ evaluate_new_runs() {
         --register "configs/data/${DATA_CONFIG}.py" \
         --gpus "${GPUS}" \
         --jobs-per-gpu "${JOBS_PER_GPU_EVAL:-4}" \
+        --python "${PYTHON}" \
         --checkpoint best
 }

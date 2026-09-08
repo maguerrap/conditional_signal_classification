@@ -49,6 +49,20 @@ PER_CN2_TEST = tuple(f"{FAMILY}/test/cn2_{cn2:.1e}" for cn2 in CN2_GRID)
 HELDOUT_TEST = (f"{FAMILY}/test/cn2_interp_only", f"{FAMILY}/test/cn2_extrap_only")
 
 
+from csc.data.registry import DatasetSpec, register_dataset
+
+for _split in ("train", "val", "test"):
+  register_dataset(
+    DatasetSpec(
+      name=f"study500/{_split}/all_cn2",
+      split=_split,
+      resolution=RESOLUTION,
+      sensor_pool=1,
+      description=f"Every turbulence level, {_split} split (study500 alias).",
+    )
+  )
+
+
 def get_config() -> DataConfig:
   """Build the data configuration.
 

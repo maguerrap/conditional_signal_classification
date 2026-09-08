@@ -221,7 +221,7 @@ def evaluate_checkpoint(
   for name in names:
     try:
       shards = resolve_dataset(name, manifest)
-    except ValueError as exc:
+    except (KeyError, ValueError) as exc:
       if datasets is not None:
         raise
       print(f"warning: skipping evaluation dataset {name!r}: {exc}", file=sys.stderr)
