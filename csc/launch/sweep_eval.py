@@ -33,6 +33,17 @@ def build_parser() -> argparse.ArgumentParser:
   )
   parser.add_argument("--checkpoint", default="best", help="checkpoint to score: 'best', 'final'")
   parser.add_argument(
+    "--k",
+    type=int,
+    default=None,
+    help="override number of reference samples during evaluation (default: model k_max)",
+  )
+  parser.add_argument(
+    "--name",
+    default=None,
+    help="eval directory subname override",
+  )
+  parser.add_argument(
     "--register",
     action="append",
     default=None,
@@ -47,12 +58,18 @@ def build_parser() -> argparse.ArgumentParser:
   return parser
 
 
-def find_completed_runs(workdir: Path, checkpoint: str = "best") -> list[Path]:
+def find_completed_runs(
+  workdir: Path,
+  checkpoint: str = "best",
+  k: int | None = None,
+  name: str | None = None,
+) -> list[Path]:
   """Find run directories that finished training and need evaluation."""
+  subname = name or (f"{checkpoint}_k{k}" if k is not None else checkpoint)
   runs: list[Path] = []
   for status_file in sorted(workdir.glob("**/STATUS")):
     run_dir = status_file.parent
-    results_path = run_dir / "eval" / checkpoint / "results.h5"
+    results_path = run_dir / "eval" / subname / "results.h5"
     if results_path.is_file():
       continue
     if (run_dir / "config.json").is_file():
@@ -65,13 +82,16 @@ def build_eval_jobs(
   *,
   manifest: Path,
   checkpoint: str = "best",
+  k: int | None = None,
+  name: str | None = None,
   register: list[str] | None = None,
   python: str | None = None,
 ) -> list[Job]:
   """Turn a list of run directories into evaluation jobs."""
   jobs: list[Job] = []
+  subname = name or (f"{checkpoint}_k{k}" if k is not None else checkpoint)
   for run_dir in runs:
-    name = f"eval_{run_dir.name}"
+    job_name = f"eval_{run_dir.name}_{subname}"
     command = [
       python or sys.executable,
       "-m",
@@ -84,10 +104,14 @@ def build_eval_jobs(
       checkpoint,
       "--quiet",
     ]
+    if k is not None:
+      command.extend(["--k", str(k)])
+    if name:
+      command.extend(["--name", str(name)])
     if register:
       for r in register:
         command.extend(["--register", str(r)])
-    jobs.append(Job(name=name, command=command, metadata={"run_dir": str(run_dir)}))
+    jobs.append(Job(name=job_name, command=command, metadata={"run_dir": str(run_dir)}))
   return jobs
 
 
@@ -98,7 +122,9 @@ def main(argv: list[str] | None = None) -> int:
   manifest = Path(args.manifest)
   devices = parse_devices(args.gpus)
 
-  unscored_runs = find_completed_runs(workdir, checkpoint=args.checkpoint)
+  unscored_runs = find_completed_runs(
+    workdir, checkpoint=args.checkpoint, k=args.k, name=args.name
+  )
   print(
     f"Found {len(unscored_runs)} completed run(s) requiring evaluation in {workdir}",
     flush=True,
@@ -112,6 +138,8 @@ def main(argv: list[str] | None = None) -> int:
     unscored_runs,
     manifest=manifest,
     checkpoint=args.checkpoint,
+    k=args.k,
+    name=args.name,
     register=args.register,
     python=args.python,
   )
