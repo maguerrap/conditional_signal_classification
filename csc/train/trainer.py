@@ -114,7 +114,7 @@ class Trainer:
       run.checkpoints,
       policy=CheckpointPolicy(
         every_steps=config.train.checkpoint_every_steps,
-        keep_last=config.train.keep_last_n_checkpoints,
+        keep_last=min(config.train.keep_last_n_checkpoints, 1),
         best_metric=config.train.best_metric,
         best_mode=config.train.best_metric_mode,
       ),
@@ -285,4 +285,6 @@ class Trainer:
     )
     self.logger.close()
     self.checkpoints.close()
+    import shutil
+    shutil.rmtree(self.checkpoints.directory / "steps", ignore_errors=True)
     return result

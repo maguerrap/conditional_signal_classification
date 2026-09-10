@@ -501,7 +501,7 @@ def main(argv: list[str] | None = None) -> int:
 
         # Compute AUC_log for baseline and conditioned
         auc_base = compute_auc_log([(c, b_m) for c, b_m, _, _ in cn2_deltas])
-        auc_cond = compute_auc_log([(c, _, c_m, _) for c, _, c_m, _ in cn2_deltas])
+        auc_cond = compute_auc_log([(c, c_m) for c, _, c_m, _ in cn2_deltas])
 
         per_cn2_breakdown[(bb, var)] = {
             "cn2_details": cn2_deltas,

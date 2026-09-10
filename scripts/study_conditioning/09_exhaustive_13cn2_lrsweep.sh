@@ -132,7 +132,8 @@ echo "=== Launching training sweep across GPUs ${GPUS} (workdir: ${WORKDIR})..."
     --jobs-per-gpu "${JOBS_PER_GPU}" \
     --launch-delay "${LAUNCH_DELAY}" \
     --python "${PYTHON}" \
-    --resume
+    --resume \
+    --retry-failed
 
 echo "=== Training sweep completed. Launching parallel evaluation queue across GPUs ${GPUS}..."
 "${PYTHON}" -m csc.launch.sweep_eval \
