@@ -17,9 +17,9 @@ export PYTHON="${PYTHON:-/home/lzepedanunez_google_com/anaconda3/envs/jax/bin/py
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-4}"
 export OPENBLAS_NUM_THREADS="${OPENBLAS_NUM_THREADS:-4}"
 export MKL_NUM_THREADS="${MKL_NUM_THREADS:-4}"
-export XLA_FLAGS="${XLA_FLAGS:---xla_cpu_multi_thread_eigen=false}"
-export JAX_COMPILATION_CACHE_DIR="${JAX_COMPILATION_CACHE_DIR:-/tmp/jax_cache_${USER}}"
-mkdir -p "${JAX_COMPILATION_CACHE_DIR}"
+# Clean /dev/shm initially before starting
+echo "=== Initial shm cleanup ==="
+find /dev/shm -user "$(whoami)" \( -name "psm_*" -o -name "pym-*" \) -delete 2>/dev/null || true
 
 echo "=== Ensuring unconditional and oracle runs are copied for K=1, 2, 3 ==="
 "${PYTHON}" -c '
@@ -60,8 +60,13 @@ for K in 1 2 3; do
         --checkpoint best \
         --k "${K}"
     echo "=== Finished Evaluation for K = ${K} pilot beams ==="
+    find /dev/shm -user "$(whoami)" \( -name "psm_*" -o -name "pym-*" \) -delete 2>/dev/null || true
 done
 
 echo "================================================================================"
 echo " All evaluations for K in {1, 2, 3} completed successfully!"
 echo "================================================================================"
+
+echo "=== Generating pilot beam scaling analysis and figures ==="
+"${PYTHON}" scripts/evaluate_pilot_scaling.py --runs "${WORKDIR}" --out-dir figures --results-dir results
+

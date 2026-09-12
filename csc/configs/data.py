@@ -313,4 +313,5 @@ class DataConfig:
       sampling="all_classes",
       shuffle=False,
       drop_remainder=False,
+      workers=0,
     )
