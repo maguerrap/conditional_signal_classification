@@ -245,3 +245,101 @@ def test_the_pipeline_reduces_references_after_augmenting_them(v2_dataset) -> No
   batch = next(iter(spec.dataset))
   assert batch.x.shape[1:3] == (native, native)
   assert batch.cond.shape[2:4] == (native // 4, native // 4)
+
+
+@pytest.mark.parametrize("pooling", ["mean", "deepsets"])
+def test_pair_permutation_invariance(pooling: str) -> None:
+  """Permuting the pairs (pilot_image, pilot_char) together must leave the code unchanged."""
+  model = CNNSetEncoder(
+    1,
+    channels=(8, 16),
+    embed_dim=12,
+    pooling=pooling,
+    norm_groups=4,
+    pilot_char_type="index",
+    num_modes=4,
+    char_embed_dim=16,
+    rngs=nnx.Rngs(0),
+  )
+  model.eval()
+
+  cond, mask = references()
+  # Different character indices per reference slot: e.g. [0, 1, 2]
+  chars = jnp.broadcast_to(jnp.array([[0, 1, 2]], dtype=jnp.int32), (BATCH, REFERENCES))
+
+  # Original order
+  code_orig = model(cond, mask, cond_chars=chars)
+
+  # Permute the pairs together (e.g. reverse order: slot 2, slot 1, slot 0)
+  perm = jnp.array([2, 0, 1])
+  cond_perm = cond[:, perm]
+  chars_perm = chars[:, perm]
+  mask_perm = mask[:, perm]
+
+  code_perm = model(cond_perm, mask_perm, cond_chars=chars_perm)
+  np.testing.assert_allclose(code_orig, code_perm, rtol=1e-4, atol=1e-5)
+
+
+def test_character_mismatch_changes_code() -> None:
+  """Mismatching the character and observation must change the conditioning code."""
+  model = CNNSetEncoder(
+    1,
+    channels=(8, 16),
+    embed_dim=12,
+    pooling="deepsets",
+    norm_groups=4,
+    pilot_char_type="index",
+    num_modes=4,
+    char_embed_dim=16,
+    rngs=nnx.Rngs(0),
+  )
+  model.eval()
+
+  cond, mask = references()
+  chars = jnp.broadcast_to(jnp.array([[0, 1, 2]], dtype=jnp.int32), (BATCH, REFERENCES))
+
+  code_orig = model(cond, mask, cond_chars=chars)
+
+  # Permute characters WITHOUT permuting images:
+  mismatched_chars = chars[:, jnp.array([1, 2, 0])]
+  code_mismatched = model(cond, mask, cond_chars=mismatched_chars)
+
+  assert not jnp.allclose(code_orig, code_mismatched, atol=1e-3), (
+    "the network must be sensitive to which character is associated with which observation"
+  )
+
+
+def test_dict_conditioning_input_equivalence() -> None:
+  """Passing conditioning as a dictionary must yield identical output to kwargs."""
+  from csc.configs.model import ConditioningConfig
+  from csc.models.backbones.cnn import CNNConfig
+  from csc.models.build import build_model
+
+  config = CNNConfig(
+    channels=(16, 32),
+    mlp_hidden=(),
+    conditioning=ConditioningConfig(
+      mechanism="film",
+      encoder="cnn_mean",
+      scope="same_realization",
+      k_max=REFERENCES,
+      pilot_char_type="index",
+    ),
+  )
+  model = build_model(config, rngs=nnx.Rngs(0))
+  model.eval()
+
+  rng = np.random.default_rng(0)
+  x = jnp.asarray(rng.standard_normal((BATCH, RESOLUTION, RESOLUTION, 1)), jnp.float32)
+  cond, mask = references()
+  chars = jnp.broadcast_to(jnp.array([[0, 1, 2]], dtype=jnp.int32), (BATCH, REFERENCES))
+
+  # Keyword argument call
+  out_kwargs = model(x, cond=cond, cond_chars=chars, cond_mask=mask)
+
+  # Dictionary call
+  cond_dict = {"cond": cond, "cond_chars": chars, "cond_mask": mask}
+  out_dict = model(x, cond=cond_dict)
+
+  np.testing.assert_allclose(out_kwargs.logits, out_dict.logits, rtol=1e-5, atol=1e-6)
+  np.testing.assert_allclose(out_kwargs.cond_embedding, out_dict.cond_embedding, rtol=1e-5, atol=1e-6)

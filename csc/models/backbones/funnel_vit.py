@@ -286,13 +286,35 @@ class FunnelViT(ConditionedBackbone):
     self,
     x: Float[Array, "B H W C"],
     *,
-    cond: Float[Array, "B K H W C"] | None = None,
+    cond: Float[Array, "B K H W C"] | dict | None = None,
+    cond_chars: Int[Array, "B K"] | Float[Array, "B K M"] | None = None,
     cond_mask: Bool[Array, "B K"] | None = None,
     cond_scalar: Float[Array, " B"] | None = None,
     cond_pool: Float[Array, "P H W C"] | None = None,
     cond_index: Int[Array, "B K"] | None = None,
     train: bool = False,
   ) -> ModelOutput:
+    """Forward pass of the Funnel Vision Transformer classifier.
+
+    Args:
+      x: Observed optical intensity image batch of shape ``(B, H, W, C)`` to classify.
+      cond: Reference pilot measurements of shape ``(B, K, H, W, C)``, or a dictionary packaging
+        conditioning fields ``{'cond': ..., 'cond_chars': ..., 'cond_mask': ..., ...}``.
+      cond_chars: Known transmitted character/identity of the pilots (e.g. mode indices
+        ``(B, K)`` or modal coefficient vectors ``(B, K, M)``).
+      cond_mask: Boolean mask of shape ``(B, K)`` indicating valid reference slots (vs padding).
+      cond_scalar: Optional scalar conditioning array of shape ``(B,)`` (e.g. true log10 Cn2).
+      cond_pool: Deduplicated reference pool of shape ``(P, H, W, C)`` shared across the batch.
+      cond_index: Integer indices of shape ``(B, K)`` selecting each slot from ``cond_pool``.
+      train: Whether the forward pass runs in training mode.
+
+    Returns:
+      A :class:`~csc.models.protocol.ModelOutput` container carrying symbol logits,
+      optional mode logits, pooled conditioning embedding, and auxiliary Cn2 prediction.
+    """
+    cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars = self.unpack_conditioning(
+      cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars
+    )
     if self.mechanism == "bn_adapt" and cond is not None:
       axes = tuple(range(1, cond.ndim - 1))
       x = (x - cond.mean(axis=axes, keepdims=True)[:, 0]) / (
@@ -308,7 +330,7 @@ class FunnelViT(ConditionedBackbone):
       else:
         if cond is None:
           raise ValueError(f"{self.mechanism!r} conditioning requires reference images")
-        code = self.encoder(cond, cond_mask, train=train)
+        code = self.encoder(cond, cond_mask, cond_chars=cond_chars, train=train)
 
     grid_tokens = self.patch_embed(x)
     grid = self.grid

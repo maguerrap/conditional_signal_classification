@@ -74,13 +74,40 @@ class ConditionedBackbone(nnx.Module):
     else:
       self.lora = None
 
-  def encode_cond(
-    self,
-    cond: jax.Array | None,
-    cond_mask: jax.Array | None,
-    cond_scalar: jax.Array | None,
+  @staticmethod
+  def unpack_conditioning(
+    cond: jax.Array | dict | None,
+    cond_mask: jax.Array | None = None,
+    cond_scalar: jax.Array | None = None,
     cond_pool: jax.Array | None = None,
     cond_index: jax.Array | None = None,
+    cond_chars: jax.Array | None = None,
+  ) -> tuple[
+    jax.Array | None,
+    jax.Array | None,
+    jax.Array | None,
+    jax.Array | None,
+    jax.Array | None,
+    jax.Array | None,
+  ]:
+    """Unpack conditioning arguments whether passed as separate arrays or packaged in a dict."""
+    if isinstance(cond, dict):
+      cond_mask = cond.get("cond_mask", cond.get("mask", cond_mask))
+      cond_chars = cond.get("cond_chars", cond.get("chars", cond_chars))
+      cond_scalar = cond.get("cond_scalar", cond.get("scalar", cond_scalar))
+      cond_pool = cond.get("cond_pool", cond.get("pool", cond_pool))
+      cond_index = cond.get("cond_index", cond.get("index", cond_index))
+      cond = cond.get("cond", cond.get("images", cond.get("x")))
+    return cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars
+
+  def encode_cond(
+    self,
+    cond: jax.Array | dict | None,
+    cond_mask: jax.Array | None = None,
+    cond_scalar: jax.Array | None = None,
+    cond_pool: jax.Array | None = None,
+    cond_index: jax.Array | None = None,
+    cond_chars: jax.Array | None = None,
     *,
     train: bool,
   ) -> jax.Array | None:
@@ -90,6 +117,9 @@ class ConditionedBackbone(nnx.Module):
     rather than once per slot -- the P8 saving.  The result is identical either way; the gather
     simply happens after the trunk instead of before it.
     """
+    cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars = self.unpack_conditioning(
+      cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars
+    )
     if self.encoder is None:
       return None
     if self.conditioning.mechanism == "oracle_cn2":
@@ -100,15 +130,17 @@ class ConditionedBackbone(nnx.Module):
         )
       return self.encoder(cond_scalar, train=train)
     if cond_pool is not None and cond_index is not None:
-      return self.encoder.encode_pool(cond_pool, cond_index, cond_mask, train=train)
+      return self.encoder.encode_pool(
+        cond_pool, cond_index, cond_mask, cond_chars=cond_chars, train=train
+      )
     if cond is None:
       raise ValueError(
         f"conditioning mechanism {self.conditioning.mechanism!r} requires reference "
         "images, but the batch carried none"
       )
-    return self.encoder(cond, cond_mask, train=train)
+    return self.encoder(cond, cond_mask, cond_chars=cond_chars, train=train)
 
-  def concat_references(self, x: jax.Array, cond: jax.Array | None, cond_mask) -> jax.Array:
+  def concat_references(self, x: jax.Array, cond: jax.Array | dict | None, cond_mask=None) -> jax.Array:
     """``channel_concat``: stack the references onto the input as extra channels.
 
     The crudest conditioning there is -- no encoder, no pooling, no permutation invariance, and
@@ -121,6 +153,9 @@ class ConditionedBackbone(nnx.Module):
     oversight: if it matches a permutation-invariant mechanism, the invariance was not what
     mattered.
     """
+    if isinstance(cond, dict):
+      cond_mask = cond.get("cond_mask", cond.get("mask", cond_mask))
+      cond = cond.get("cond", cond.get("images", cond.get("x")))
     if self.conditioning.mechanism != "channel_concat" or cond is None:
       return x
     # Masked slots are zeroed rather than dropped: the channel count is fixed at k_max so the
@@ -131,13 +166,15 @@ class ConditionedBackbone(nnx.Module):
     flat = cond.transpose(0, 2, 3, 1, 4).reshape(batch, height, width, k * channels)
     return jnp.concatenate([x, flat], axis=-1)
 
-  def adapt_input(self, x: jax.Array, cond: jax.Array | None) -> jax.Array:
+  def adapt_input(self, x: jax.Array, cond: jax.Array | dict | None) -> jax.Array:
     """``bn_adapt``: renormalise the symbol using its own references' statistics.
 
     Zero learnable parameters, which is the point.  If a learned mechanism only matches this,
     the result is a statement about input normalisation rather than about channel estimation --
     and that is the comparison the control exists to make possible.
     """
+    if isinstance(cond, dict):
+      cond = cond.get("cond", cond.get("images", cond.get("x")))
     if self.conditioning.mechanism != "bn_adapt" or cond is None:
       return x
     axes = tuple(range(1, cond.ndim - 1))

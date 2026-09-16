@@ -301,6 +301,7 @@ class ViT(ConditionedBackbone):
     cond_scalar: jax.Array | None,
     cond_pool: jax.Array | None = None,
     cond_index: jax.Array | None = None,
+    cond_chars: jax.Array | None = None,
     *,
     train: bool,
   ) -> jax.Array | None:
@@ -312,7 +313,7 @@ class ViT(ConditionedBackbone):
       return self.encoder(cond_scalar, train=train)
     if cond is None:
       raise ValueError(f"{self.mechanism!r} conditioning requires reference images")
-    return self.encoder(cond, cond_mask, train=train)
+    return self.encoder(cond, cond_mask, cond_chars=cond_chars, train=train)
 
   # -- forward -----------------------------------------------------------
 
@@ -320,18 +321,42 @@ class ViT(ConditionedBackbone):
     self,
     x: Float[Array, "B H W C"],
     *,
-    cond: Float[Array, "B K H W C"] | None = None,
+    cond: Float[Array, "B K H W C"] | dict | None = None,
+    cond_chars: Int[Array, "B K"] | Float[Array, "B K M"] | None = None,
     cond_mask: Bool[Array, "B K"] | None = None,
     cond_scalar: Float[Array, " B"] | None = None,
     cond_pool: Float[Array, "P H W C"] | None = None,
     cond_index: Int[Array, "B K"] | None = None,
     train: bool = False,
   ) -> ModelOutput:
+    """Forward pass of the Vision Transformer (ViT) classifier.
+
+    Args:
+      x: Observed optical intensity image batch of shape ``(B, H, W, C)`` to classify.
+      cond: Reference pilot measurements of shape ``(B, K, H, W, C)``, or a dictionary packaging
+        conditioning fields ``{'cond': ..., 'cond_chars': ..., 'cond_mask': ..., ...}``.
+      cond_chars: Known transmitted character/identity of the pilots (e.g. mode indices
+        ``(B, K)`` or modal coefficient vectors ``(B, K, M)``).
+      cond_mask: Boolean mask of shape ``(B, K)`` indicating valid reference slots (vs padding).
+      cond_scalar: Optional scalar conditioning array of shape ``(B,)`` (e.g. true log10 Cn2).
+      cond_pool: Deduplicated reference pool of shape ``(P, H, W, C)`` shared across the batch.
+      cond_index: Integer indices of shape ``(B, K)`` selecting each slot from ``cond_pool``.
+      train: Whether the forward pass runs in training mode.
+
+    Returns:
+      A :class:`~csc.models.protocol.ModelOutput` container carrying symbol logits,
+      optional mode logits, pooled conditioning embedding, and auxiliary Cn2 prediction.
+    """
+    cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars = self.unpack_conditioning(
+      cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars
+    )
     if self.mechanism in _TOKEN_MECHANISMS and cond is None:
       raise ValueError(f"{self.mechanism!r} conditioning requires reference images")
     x = self.adapt_input(x, cond)
 
-    code = self._pooled_code(cond, cond_mask, cond_scalar, cond_pool, cond_index, train=train)
+    code = self._pooled_code(
+      cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
+    )
 
     tokens = self.patch_embed(x)
     batch = tokens.shape[0]

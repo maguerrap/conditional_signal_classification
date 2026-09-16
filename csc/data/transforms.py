@@ -56,6 +56,8 @@ class Example:
   class_index: int
   #: Reference measurements, ``(K_max, H, W, C)``.  ``None`` for unconditional pipelines.
   cond: np.ndarray | None = None
+  #: Character identities/values of the references, ``(K_max,)`` or ``(K_max, D)``.
+  cond_chars: np.ndarray | None = None
   #: Which reference slots hold a real measurement, ``(K_max,)``.
   cond_mask: np.ndarray | None = None
   #: Realization ids of the references, kept so leakage can be checked after the fact.
@@ -263,6 +265,7 @@ class StackIntoBatch:
 
     has_cond = "cond" in examples[0]
     cond = stack("cond") if has_cond else None
+    cond_chars = stack("cond_chars") if (has_cond and "cond_chars" in examples[0]) else None
     cond_mask = stack("cond_mask") if has_cond else None
     ids = stack("cond_realization_ids") if has_cond else None
 
@@ -283,6 +286,7 @@ class StackIntoBatch:
       y_modes=stack("y_modes"),
       log_cn2=stack("log_cn2"),
       cond=cond,
+      cond_chars=cond_chars,
       cond_mask=cond_mask,
       cond_pool=pool,
       cond_index=index,
@@ -321,6 +325,8 @@ class ToArrays:
           "attached; SampleConditioning must run before ToArrays"
         )
       arrays["cond"] = np.ascontiguousarray(example.cond, dtype=np.float32)
+      if example.cond_chars is not None:
+        arrays["cond_chars"] = np.ascontiguousarray(example.cond_chars)
       arrays["cond_mask"] = example.cond_mask.astype(np.bool_)  # type: ignore[union-attr]
       arrays["cond_realization_ids"] = example.cond_realization_ids.astype(  # type: ignore[union-attr]
         np.int32

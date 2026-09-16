@@ -223,6 +223,16 @@ class ConditioningConfig:
   #: keeps the near-identity start while letting gradient reach the references immediately.
   init_scale: float = 0.0
 
+  #: How pilot character is represented: ``"index"`` (discrete mode index, default),
+  #: ``"coeffs"`` (continuous modal coefficient vector), or ``"none"`` (ignore character).
+  pilot_char_type: Literal["index", "coeffs", "none"] = "index"
+  #: Number of modes in the basis (for embedding table size or coefficient length).
+  num_modes: int = 4
+  #: Dimension of the embedded character vector before fusion with image features.
+  char_embed_dim: int = 32
+  #: When True, the first K pilots are taken deterministically in order 0, 1, ..., K-1.
+  deterministic_pilots: bool = True
+
   def __post_init__(self) -> None:
     if self.mechanism not in CONDITIONING_MECHANISMS:
       raise ValueError(

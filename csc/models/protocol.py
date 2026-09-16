@@ -14,7 +14,7 @@ Both containers are registered pytrees, so they cross ``nnx.jit`` boundaries wit
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 import jax
 import jax.numpy as jnp
@@ -97,6 +97,11 @@ class Batch:
   #: Reference measurements, ``(B, K_max, H, W, C)``.  ``None`` for unconditional pipelines.
   cond: Float[Array, "B K H W C"] | None = None
 
+  #: Character values/identities of the pilots, ``(B, K_max)`` int or ``(B, K_max, M)`` float.
+  #: For example, mode indices `m_k in [0, M)` or modal coefficient vectors.  ``None`` when
+  #: character conditioning is not used or for unconditional pipelines.
+  cond_chars: Int[Array, "B K"] | Float[Array, "B K M"] | None = None
+
   #: Which reference slots are real, ``(B, K_max)``.  Padding is masked, not zeroed, because a
   #: zeroed image is a valid input and would be encoded as one.
   cond_mask: Bool[Array, "B K"] | None = None
@@ -137,6 +142,17 @@ class Batch:
   def image_shape(self) -> tuple[int, int, int]:
     return tuple(self.x.shape[1:])  # type: ignore[return-value]
 
+  def conditioning_dict(self) -> dict[str, Any]:
+    """Package conditioning inputs into a dictionary for clean passing to models."""
+    return {
+      "cond": self.cond,
+      "cond_chars": self.cond_chars,
+      "cond_mask": self.cond_mask,
+      "cond_scalar": self.log_cn2,
+      "cond_pool": self.cond_pool,
+      "cond_index": self.cond_index,
+    }
+
 
 @runtime_checkable
 class Classifier(Protocol):
@@ -149,18 +165,28 @@ class Classifier(Protocol):
     self,
     x: Float[Array, "B H W C"],
     *,
-    cond: Float[Array, "B K H W C"] | None = None,
+    cond: Float[Array, "B K H W C"] | dict[str, Any] | None = None,
+    cond_chars: Int[Array, "B K"] | Float[Array, "B K M"] | None = None,
     cond_mask: Bool[Array, "B K"] | None = None,
     cond_scalar: Float[Array, "B S"] | None = None,
+    cond_pool: Float[Array, "P H W C"] | None = None,
+    cond_index: Int[Array, "B K"] | None = None,
     train: bool = False,
   ) -> ModelOutput:
     """Classify a batch of symbols.
 
     Args:
         x: observed symbols, ``(B, H, W, C)``.
-        cond: reference measurements, ``(B, K_max, H, W, C)``.  Ignored by unconditional models.
-        cond_mask: which reference slots are real, ``(B, K_max)``.
-        cond_scalar: side information such as the true ``log10(Cn2)``, for the oracle ceiling.
+        cond: reference measurements, ``(B, K_max, H, W, C)``, or a dictionary containing
+            ``{'cond': ..., 'cond_chars': ..., 'cond_mask': ..., ...}``.
+        cond_chars: known transmitted character/identity of the pilots (e.g. mode indices
+            ``(B, K_max)`` or modal coefficient vectors ``(B, K_max, M)``).
+        cond_mask: boolean mask ``(B, K_max)`` distinguishing real reference measurements
+            from padding slots, ensuring varying K never triggers XLA recompilation.
+        cond_scalar: scalar side-information such as true ``log10(Cn2)`` ``(B,)``, used by
+            the ``oracle_cn2`` ceiling baseline.
+        cond_pool: deduplicated reference pool ``(P, H, W, C)`` for ``same_cn2`` eval.
+        cond_index: index into ``cond_pool`` per slot ``(B, K_max)``.
         train: whether dropout and other stochastic layers are active.  Modules also honour
             ``nnx`` train/eval mode; this flag exists so a single call site can switch without
             mutating the module.

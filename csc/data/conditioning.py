@@ -46,6 +46,25 @@ __all__ = ["SampleConditioning"]
 _MAX_REJECTIONS = 32
 
 
+class ConditioningResult(tuple):
+  """4-tuple `(record, cond, mask, ids)` with an optional `.chars` attribute for pilot characters."""
+
+  record: SymbolRecord
+  cond: np.ndarray
+  mask: np.ndarray
+  ids: np.ndarray
+  chars: np.ndarray | None
+
+  def __new__(cls, record, cond, mask, ids, chars=None):
+    obj = super().__new__(cls, (record, cond, mask, ids))
+    obj.record = record
+    obj.cond = cond
+    obj.mask = mask
+    obj.ids = ids
+    obj.chars = chars
+    return obj
+
+
 @dataclasses.dataclass
 class SampleConditioning:
   """Attach ``K_max`` reference measurements to a record, with a validity mask.
@@ -96,7 +115,7 @@ class SampleConditioning:
 
   def _pilot_references(
     self, record: SymbolRecord, rng: np.random.Generator
-  ) -> tuple[np.ndarray, np.ndarray]:
+  ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """References from the symbol's own pilots -- the ``same_realization`` scope."""
     pilots = record.pilots
     assert pilots is not None  # guaranteed by __post_init__
@@ -104,12 +123,16 @@ class SampleConditioning:
     k = self._draw_k(rng, available)
     # A static medium means repeating one pilot conveys nothing new, so distinct pilots are
     # drawn without replacement.
-    chosen = rng.choice(available, size=k, replace=False)
-    return pilots[chosen], np.full(k, record.realization_id, dtype=np.int64)
+    if getattr(self.config, "deterministic_pilots", True):
+      chosen = np.arange(k, dtype=np.int64)
+    else:
+      chosen = rng.choice(available, size=k, replace=False)
+    chars = chosen.astype(np.int32)
+    return pilots[chosen], chars, np.full(k, record.realization_id, dtype=np.int64)
 
   def _pool_references(
     self, record: SymbolRecord, rng: np.random.Generator
-  ) -> tuple[np.ndarray, np.ndarray]:
+  ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """References from elsewhere in the dataset -- the ``same_cn2`` and ``global`` scopes."""
     index = self.source.index
     if self.config.scope == "same_cn2":
@@ -146,14 +169,14 @@ class SampleConditioning:
           "could not find a reference from a different realization; the dataset is too "
           "small for this conditioning scope"
         )
-    return np.stack(fields), np.asarray(realizations, dtype=np.int64)
+    return np.stack(fields), np.full(k, -1, dtype=np.int32), np.asarray(realizations, dtype=np.int64)
 
-  def __call__(self, record: SymbolRecord, rng: np.random.Generator):
+  def __call__(self, record: SymbolRecord, rng: np.random.Generator) -> ConditioningResult:
     """Grain ``random_map`` signature: the RNG is derived per record, deterministically."""
     if self.config.scope == "same_realization":
-      fields, realizations = self._pilot_references(record, rng)
+      fields, chars, realizations = self._pilot_references(record, rng)
     else:
-      fields, realizations = self._pool_references(record, rng)
+      fields, chars, realizations = self._pool_references(record, rng)
 
     images = fields if self.observable is None else to_observable(fields, self.observable)
     k_max = self.config.k_max
@@ -166,10 +189,13 @@ class SampleConditioning:
     mask = np.zeros(k_max, dtype=np.bool_)
     mask[:k] = True
 
+    padded_chars = np.full(k_max, -1, dtype=np.int32)
+    padded_chars[:k] = chars
+
     padded_ids = np.full(k_max, -1, dtype=np.int64)
     padded_ids[:k] = realizations
 
-    return record, padded, mask, padded_ids
+    return ConditioningResult(record, padded, mask, padded_ids, chars=padded_chars)
 
 
 def attach_conditioning(sampler: SampleConditioning):
@@ -181,7 +207,9 @@ def attach_conditioning(sampler: SampleConditioning):
   from csc.data.transforms import Example
 
   def transform(record: SymbolRecord, rng: np.random.Generator) -> Example:
-    record, cond, mask, ids = sampler(record, rng)
+    result = sampler(record, rng)
+    record, cond, mask, ids = result[0], result[1], result[2], result[3]
+    chars = getattr(result, "chars", None)
     return Example(
       image=(
         record.field
@@ -194,6 +222,7 @@ def attach_conditioning(sampler: SampleConditioning):
       realization_id=record.realization_id,
       class_index=record.class_index,
       cond=cond,
+      cond_chars=chars,
       cond_mask=mask,
       cond_realization_ids=ids,
     )

@@ -61,6 +61,7 @@ def _forward(model, batch: Batch, *, train: bool) -> ModelOutput:
   return model(
     batch.x,
     cond=batch.cond,
+    cond_chars=batch.cond_chars,
     cond_mask=batch.cond_mask,
     cond_scalar=batch.log_cn2,
     # Present only when the collate step found a shared reference pool.  Passing them lets the

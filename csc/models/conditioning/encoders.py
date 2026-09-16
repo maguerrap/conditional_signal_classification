@@ -55,6 +55,9 @@ class CNNSetEncoder(nnx.Module):
     embed_dim: int = 128,
     pooling: str = "mean",
     norm_groups: int = 4,
+    pilot_char_type: str = "index",
+    num_modes: int = 4,
+    char_embed_dim: int = 32,
     rngs: nnx.Rngs,
   ) -> None:
     if pooling not in ("mean", "deepsets"):
@@ -68,6 +71,21 @@ class CNNSetEncoder(nnx.Module):
       ]
     )
     self.pooling = pooling
+    self.pilot_char_type = pilot_char_type
+    self.num_modes = num_modes
+    self.char_embed_dim = char_embed_dim
+
+    if pilot_char_type == "index":
+      # Slot `num_modes` is reserved for unknown / masked / negative indices
+      self.char_embed = nnx.Embed(num_modes + 1, char_embed_dim, rngs=rngs)
+      self.fuse = MLP(channels[-1] + char_embed_dim, (), channels[-1], rngs=rngs)
+    elif pilot_char_type == "coeffs":
+      self.char_embed = MLP(num_modes, (), char_embed_dim, rngs=rngs)
+      self.fuse = MLP(channels[-1] + char_embed_dim, (), channels[-1], rngs=rngs)
+    else:
+      self.char_embed = None
+      self.fuse = None
+
     # DeepSets pooling concatenates three statistics, so the projection sees 3x the width.
     pooled_width = channels[-1] * (3 if pooling == "deepsets" else 1)
     self.project = MLP(pooled_width, (), embed_dim, rngs=rngs)
@@ -85,6 +103,7 @@ class CNNSetEncoder(nnx.Module):
     pool: jax.Array,
     index: jax.Array,
     cond_mask: jax.Array | None = None,
+    cond_chars: jax.Array | None = None,
     *,
     train: bool = False,
   ) -> jax.Array:
@@ -100,6 +119,7 @@ class CNNSetEncoder(nnx.Module):
         pool: the distinct reference images, ``(P, H, W, C)``.
         index: which pool entry fills each slot, ``(B, K)``.
         cond_mask: which slots are real, ``(B, K)``.
+        cond_chars: known character identities/values of the references, ``(B, K)`` or ``(B, K, M)``.
 
     The result is identical to calling this encoder on the gathered references -- the gather
     simply happens after the trunk instead of before it, which is valid because the trunk is
@@ -113,6 +133,19 @@ class CNNSetEncoder(nnx.Module):
     embeddings = self.encode_one(pool)  # (P, D_trunk) -- P forwards, not B*K
     gathered = embeddings[index]  # (B, K, D_trunk)
 
+    if cond_chars is not None and self.char_embed is not None and self.fuse is not None:
+      if self.pilot_char_type == "index":
+        safe_indices = jnp.where(cond_chars >= 0, cond_chars, self.num_modes)
+        char_features = self.char_embed(safe_indices)
+      elif self.pilot_char_type == "coeffs":
+        char_features = self.char_embed(cond_chars, train=train)
+      else:
+        char_features = None
+
+      if char_features is not None:
+        pair_features = jnp.concatenate([gathered, char_features], axis=-1)
+        gathered = self.fuse(pair_features, train=train)
+
     if self.pooling == "deepsets":
       pooled = masked_moments(gathered, cond_mask, axis=1)
     else:
@@ -123,12 +156,14 @@ class CNNSetEncoder(nnx.Module):
     self,
     cond: jax.Array,
     cond_mask: jax.Array | None = None,
+    cond_chars: jax.Array | None = None,
     *,
     train: bool = False,
   ) -> jax.Array:
     """Args:
     cond: references, ``(B, K, H, W, C)``.
     cond_mask: which slots are real, ``(B, K)``.
+    cond_chars: known character identities/values of the references, ``(B, K)`` or ``(B, K, M)``.
 
     Returns the pooled conditioning code, ``(B, embed_dim)``.
     """
@@ -140,13 +175,22 @@ class CNNSetEncoder(nnx.Module):
     # K separate passes, then unfold and pool over `axis=1` -- the reference axis.  Each example
     # is therefore conditioned on its own K references and on nothing else; the fold is a
     # vectorisation, not a pooling.
-    #
-    # It is sound only because the trunk shares no state across the batch, which is a property of
-    # the normalisation: GroupNorm normalises each sample over channel groups. A BatchNorm trunk
-    # would mix statistics across examples here, and one symbol's code would depend on which
-    # others happened to share its batch.  `tests/test_conditioning_encoders.py` pins both.
     flat = cond.reshape(b * k, *cond.shape[2:])
     embeddings = self.encode_one(flat).reshape(b, k, -1)
+
+    # Local pair binding: fuse observation features with character embedding before set pooling
+    if cond_chars is not None and self.char_embed is not None and self.fuse is not None:
+      if self.pilot_char_type == "index":
+        safe_indices = jnp.where(cond_chars >= 0, cond_chars, self.num_modes)
+        char_features = self.char_embed(safe_indices)
+      elif self.pilot_char_type == "coeffs":
+        char_features = self.char_embed(cond_chars, train=train)
+      else:
+        char_features = None
+
+      if char_features is not None:
+        pair_features = jnp.concatenate([embeddings, char_features], axis=-1)
+        embeddings = self.fuse(pair_features, train=train)
 
     if self.pooling == "deepsets":
       pooled = masked_moments(embeddings, cond_mask, axis=1)
@@ -225,5 +269,8 @@ def build_encoder(
     channels=config.encoder_channels,
     embed_dim=config.embed_dim,
     pooling=pooling,
+    pilot_char_type=getattr(config, "pilot_char_type", "index"),
+    num_modes=getattr(config, "num_modes", 4),
+    char_embed_dim=getattr(config, "char_embed_dim", 32),
     rngs=rngs,
   )
