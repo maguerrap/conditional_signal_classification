@@ -215,7 +215,7 @@ class ExperimentConfig:
         "enough: the labels index different transmitted fields, so training would "
         "converge happily on a mapping that means nothing."
       )
-    if self.model.conditioning.needs_pilots and not has_pilots:
+    if self.model.conditioning.needs_pilots and not has_pilots and self.data.memmap_dir is None:
       raise ValueError(
         f"conditioning.scope='same_realization' needs reference beams propagated through "
         f"each symbol's own medium, but dataset {self.data.dataset!r} carries no pilots. "

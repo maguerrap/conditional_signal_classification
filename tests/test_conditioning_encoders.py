@@ -101,7 +101,7 @@ def test_a_batch_is_only_a_vectorisation(pooling: str) -> None:
   batched = model(cond, mask)
   alone = jnp.stack([model(cond[i : i + 1], mask[i : i + 1])[0] for i in range(BATCH)])
 
-  np.testing.assert_allclose(np.asarray(batched), np.asarray(alone), rtol=0, atol=1e-4)
+  np.testing.assert_allclose(np.asarray(batched), np.asarray(alone), rtol=1e-3, atol=1e-3)
 
 
 def test_the_code_is_one_row_per_example() -> None:

@@ -231,11 +231,13 @@ class Swin(ConditionedBackbone):
     conditioning: ConditioningConfig = config.conditioning
     self.mechanism = conditioning.mechanism
     mode = conditioning.mechanism if conditioning.mechanism in ("adaln", "adaln_zero") else "none"
+    selected = set(conditioning.resolve_stages(len(config.blocks_per_stage)))
 
     stages, merges = [], [None]
     for index, (count, heads) in enumerate(
       zip(config.blocks_per_stage, config.num_heads, strict=True)
     ):
+      stage_mode = mode if index in selected else "none"
       width = config.dim * 2**index
       if index > 0:
         merges.append(PatchMerging(config.dim * 2 ** (index - 1), width, rngs=rngs))
@@ -250,8 +252,8 @@ class Swin(ConditionedBackbone):
               shift=0 if position % 2 == 0 else config.window // 2,
               mlp_ratio=config.mlp_ratio,
               dropout=config.dropout,
-              mode=mode,
-              cond_dim=conditioning.embed_dim if mode != "none" else None,
+              mode=stage_mode,
+              cond_dim=conditioning.embed_dim if stage_mode != "none" else None,
               init_scale=conditioning.init_scale,
               rngs=rngs,
             )
@@ -311,7 +313,7 @@ class Swin(ConditionedBackbone):
     code = self.encode_cond(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
-    x = self.adapt_input(x, cond)
+    x = self.adapt_input(x, cond, cond_mask)
 
     x = self.patch_norm(self.patch(x))
     for index, stage in enumerate(self.stages):

@@ -50,6 +50,7 @@ class SymbolRecord:
   shard_id: int
   realization_id: int  # globally unique across shards
   class_index: int
+  realization: int = -1
   seed: int = -1
   pilots: np.ndarray | None = None  # (P, H, W) complex, same medium as `field`
 
@@ -241,6 +242,7 @@ class HDF5ShardSource:
       shard_id=int(shard_id),
       realization_id=self.index.global_realization(shard_id, realization),
       class_index=int(class_index),
+      realization=int(realization),
       seed=seed,
       pilots=None if pilots is None else np.asarray(pilots),
     )
@@ -373,6 +375,7 @@ class MemmapShardSource:
       shard_id=int(shard_id),
       realization_id=self.index.global_realization(shard_id, realization),
       class_index=int(class_index),
+      realization=int(realization),
       seed=-1,
       pilots=None,
     )

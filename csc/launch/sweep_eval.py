@@ -39,6 +39,17 @@ def build_parser() -> argparse.ArgumentParser:
     help="override number of reference samples during evaluation (default: model k_max)",
   )
   parser.add_argument(
+    "--pilot-char",
+    type=int,
+    default=None,
+    help="override pilot character during evaluation",
+  )
+  parser.add_argument(
+    "--target-fed-oracle",
+    action="store_true",
+    help="oracle evaluation where pilot character and field match target symbol",
+  )
+  parser.add_argument(
     "--name",
     default=None,
     help="eval directory subname override",
@@ -63,9 +74,21 @@ def find_completed_runs(
   checkpoint: str = "best",
   k: int | None = None,
   name: str | None = None,
+  pilot_char: int | None = None,
+  target_fed_oracle: bool = False,
 ) -> list[Path]:
   """Find run directories that finished training and need evaluation."""
-  subname = name or (f"{checkpoint}_k{k}" if k is not None else checkpoint)
+  if name is not None:
+    subname = name
+  elif target_fed_oracle:
+    subname = f"{checkpoint}_target_oracle"
+  elif pilot_char is not None:
+    subname = f"{checkpoint}_char{pilot_char}"
+  elif k is not None:
+    subname = f"{checkpoint}_k{k}"
+  else:
+    subname = checkpoint
+
   runs: list[Path] = []
   for status_file in sorted(workdir.glob("**/STATUS")):
     run_dir = status_file.parent
@@ -73,6 +96,15 @@ def find_completed_runs(
     if results_path.is_file():
       continue
     if (run_dir / "config.json").is_file():
+      if pilot_char is not None:
+        try:
+          import json
+          cfg = json.loads((run_dir / "config.json").read_text())
+          cond_mech = cfg.get("model", {}).get("conditioning", {}).get("mechanism", "none")
+          if cond_mech in ("none", "oracle_cn2", "bn_adapt"):
+            continue
+        except Exception:
+          pass
       runs.append(run_dir)
   return runs
 
@@ -84,14 +116,26 @@ def build_eval_jobs(
   checkpoint: str = "best",
   k: int | None = None,
   name: str | None = None,
+  pilot_char: int | None = None,
+  target_fed_oracle: bool = False,
   register: list[str] | None = None,
   python: str | None = None,
 ) -> list[Job]:
   """Turn a list of run directories into evaluation jobs."""
   jobs: list[Job] = []
-  subname = name or (f"{checkpoint}_k{k}" if k is not None else checkpoint)
+  if name is not None:
+    subname = name
+  elif target_fed_oracle:
+    subname = f"{checkpoint}_target_oracle"
+  elif pilot_char is not None:
+    subname = f"{checkpoint}_char{pilot_char}"
+  elif k is not None:
+    subname = f"{checkpoint}_k{k}"
+  else:
+    subname = checkpoint
+
   for run_dir in runs:
-    job_name = f"eval_{run_dir.name}_{subname}"
+    job_name = f"eval_{run_dir.name}" if subname == "best" else f"eval_{run_dir.name}_{subname}"
     command = [
       python or sys.executable,
       "-m",
@@ -106,6 +150,10 @@ def build_eval_jobs(
     ]
     if k is not None:
       command.extend(["--k", str(k)])
+    if pilot_char is not None:
+      command.extend(["--pilot-char", str(pilot_char)])
+    if target_fed_oracle:
+      command.append("--target-fed-oracle")
     if name:
       command.extend(["--name", str(name)])
     if register:
@@ -123,7 +171,12 @@ def main(argv: list[str] | None = None) -> int:
   devices = parse_devices(args.gpus)
 
   unscored_runs = find_completed_runs(
-    workdir, checkpoint=args.checkpoint, k=args.k, name=args.name
+    workdir,
+    checkpoint=args.checkpoint,
+    k=args.k,
+    name=args.name,
+    pilot_char=args.pilot_char,
+    target_fed_oracle=args.target_fed_oracle,
   )
   print(
     f"Found {len(unscored_runs)} completed run(s) requiring evaluation in {workdir}",
@@ -140,6 +193,8 @@ def main(argv: list[str] | None = None) -> int:
     checkpoint=args.checkpoint,
     k=args.k,
     name=args.name,
+    pilot_char=args.pilot_char,
+    target_fed_oracle=args.target_fed_oracle,
     register=args.register,
     python=args.python,
   )

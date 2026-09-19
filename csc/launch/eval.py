@@ -49,6 +49,17 @@ def build_parser() -> argparse.ArgumentParser:
     help="override the number of reference samples K evaluated for conditional models",
   )
   parser.add_argument(
+    "--pilot-char",
+    type=int,
+    default=None,
+    help="evaluate with a specific fixed pilot character index",
+  )
+  parser.add_argument(
+    "--target-fed-oracle",
+    action="store_true",
+    help="oracle evaluation where pilot character and field match target symbol",
+  )
+  parser.add_argument(
     "--register",
     action="append",
     default=None,
@@ -142,16 +153,27 @@ def main(argv: list[str] | None = None) -> int:
   from csc.models.build import build_model, parameter_count
   from csc.train.checkpoint import CheckpointManager
 
-  if args.k is not None:
+  if args.k is not None or args.pilot_char is not None or args.target_fed_oracle:
     if not config.model.requires_conditioning:
-      print(f"warning: --k {args.k} passed for unconditional model; ignoring", file=sys.stderr)
+      print(f"warning: conditioning override passed for unconditional model; ignoring", file=sys.stderr)
     else:
       import dataclasses
+      cond_kwargs = {}
+      if args.k is not None:
+        cond_kwargs["k_eval"] = args.k
+        cond_kwargs["k_max"] = max(config.model.conditioning.k_max, args.k)
+      if args.pilot_char is not None:
+        cond_kwargs["fixed_pilot_char"] = args.pilot_char
+        cond_kwargs["k_eval"] = 1
+      if args.target_fed_oracle:
+        cond_kwargs["target_fed_oracle"] = True
+        cond_kwargs["include_target_in_pilots"] = True
+        cond_kwargs["k_eval"] = 1
       config = dataclasses.replace(
         config,
         model=dataclasses.replace(
           config.model,
-          conditioning=dataclasses.replace(config.model.conditioning, k_eval=args.k),
+          conditioning=dataclasses.replace(config.model.conditioning, **cond_kwargs),
         ),
       )
 
@@ -175,7 +197,14 @@ def main(argv: list[str] | None = None) -> int:
   if metadata_path.is_file():
     metadata = json.loads(metadata_path.read_text())
 
-  subname = args.name or (f"{args.checkpoint}_k{args.k}" if args.k is not None else args.checkpoint)
+  default_subname = args.checkpoint
+  if args.k is not None:
+    default_subname = f"{args.checkpoint}_k{args.k}"
+  if args.pilot_char is not None:
+    default_subname = f"{args.checkpoint}_char{args.pilot_char}"
+  if args.target_fed_oracle:
+    default_subname = f"{args.checkpoint}_target_oracle"
+  subname = args.name or default_subname
   output_dir = run_root / "eval" / subname
   output_dir.mkdir(parents=True, exist_ok=True)
 

@@ -101,5 +101,7 @@ def masked_moments(
     shape = list(mask.shape) + [1] * (x.ndim - mask.ndim)
     big_negative = jnp.finfo(x.dtype).min
     maximum = jnp.max(jnp.where(mask.reshape(shape), x, big_negative), axis=axis)
+    has_valid = jnp.any(mask.reshape(shape), axis=axis)
+    maximum = jnp.where(has_valid, maximum, 0.0)
 
   return jnp.concatenate([mean, maximum, std], axis=-1)

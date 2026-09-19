@@ -309,7 +309,7 @@ class ShuffleNetV2(ConditionedBackbone):
     code = self.encode_cond(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
-    x = self.adapt_input(x, cond)
+    x = self.adapt_input(x, cond, cond_mask)
 
     x = self.stem(x)
     if self.stem_pool:

@@ -78,10 +78,22 @@ class CNNSetEncoder(nnx.Module):
     if pilot_char_type == "index":
       # Slot `num_modes` is reserved for unknown / masked / negative indices
       self.char_embed = nnx.Embed(num_modes + 1, char_embed_dim, rngs=rngs)
-      self.fuse = MLP(channels[-1] + char_embed_dim, (), channels[-1], rngs=rngs)
+      self.fuse = MLP(
+        channels[-1] + char_embed_dim,
+        (channels[-1],),
+        channels[-1],
+        activation=jax.nn.gelu,
+        rngs=rngs,
+      )
     elif pilot_char_type == "coeffs":
       self.char_embed = MLP(num_modes, (), char_embed_dim, rngs=rngs)
-      self.fuse = MLP(channels[-1] + char_embed_dim, (), channels[-1], rngs=rngs)
+      self.fuse = MLP(
+        channels[-1] + char_embed_dim,
+        (channels[-1],),
+        channels[-1],
+        activation=jax.nn.gelu,
+        rngs=rngs,
+      )
     else:
       self.char_embed = None
       self.fuse = None

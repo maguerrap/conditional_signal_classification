@@ -166,7 +166,12 @@ class ConditionedBackbone(nnx.Module):
     flat = cond.transpose(0, 2, 3, 1, 4).reshape(batch, height, width, k * channels)
     return jnp.concatenate([x, flat], axis=-1)
 
-  def adapt_input(self, x: jax.Array, cond: jax.Array | dict | None) -> jax.Array:
+  def adapt_input(
+    self,
+    x: jax.Array,
+    cond: jax.Array | dict | None,
+    cond_mask: jax.Array | None = None,
+  ) -> jax.Array:
     """``bn_adapt``: renormalise the symbol using its own references' statistics.
 
     Zero learnable parameters, which is the point.  If a learned mechanism only matches this,
@@ -174,12 +179,22 @@ class ConditionedBackbone(nnx.Module):
     and that is the comparison the control exists to make possible.
     """
     if isinstance(cond, dict):
+      cond_mask = cond.get("cond_mask", cond.get("mask", cond_mask))
       cond = cond.get("cond", cond.get("images", cond.get("x")))
     if self.conditioning.mechanism != "bn_adapt" or cond is None:
       return x
-    axes = tuple(range(1, cond.ndim - 1))
-    mean = cond.mean(axis=axes, keepdims=True)[:, 0]
-    std = cond.std(axis=axes, keepdims=True)[:, 0]
+
+    if cond_mask is not None:
+      weights = cond_mask.astype(cond.dtype)[:, :, None, None, None]
+      sum_w = jnp.maximum(jnp.sum(weights, axis=(1, 2, 3), keepdims=True), 1.0)
+      mean = jnp.sum(cond * weights, axis=(1, 2, 3), keepdims=True) / sum_w
+      var = jnp.sum(jnp.square(cond - mean) * weights, axis=(1, 2, 3), keepdims=True) / sum_w
+      std = jnp.sqrt(jnp.maximum(var, 0.0) + 1e-6)[:, 0]
+      mean = mean[:, 0]
+    else:
+      axes = tuple(range(1, cond.ndim - 1))
+      mean = cond.mean(axis=axes, keepdims=True)[:, 0]
+      std = cond.std(axis=axes, keepdims=True)[:, 0]
     return (x - mean) / (std + 1e-6)
 
   def condition_features(self, features: jax.Array, code: jax.Array | None) -> jax.Array:

@@ -229,7 +229,7 @@ class Mixer(ConditionedBackbone):
     code = self.encode_cond(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
-    x = self.adapt_input(x, cond)
+    x = self.adapt_input(x, cond, cond_mask)
 
     tokens = self.patch(x)
     tokens = tokens.reshape(tokens.shape[0], -1, tokens.shape[-1])

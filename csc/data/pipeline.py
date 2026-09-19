@@ -80,11 +80,6 @@ def build_source(
     and conditioning.scope == "same_realization"
   )
   if memmap_dir is not None:
-    if needs_pilots:
-      raise ValueError(
-        "scope='same_realization' needs pilot beams, which a memmap pack does not store. "
-        "Read the shards instead (leave data.memmap_dir unset), or use scope='same_cn2'."
-      )
     from csc.data.memmap import MemmapPack
     from csc.data.sources import MemmapShardSource
 

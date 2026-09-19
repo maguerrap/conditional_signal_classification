@@ -301,6 +301,17 @@ class DataConfig:
       from csc.data.memmap import pack_directory
 
       memmap_dir = str(pack_directory(self.memmap_root, self.array_resolution, dataset))
+    elif self.array_resolution is not None:
+      from pathlib import Path
+      from csc.data.memmap import pack_directory
+
+      for ref_dir in (self.val_memmap_dir, self.memmap_dir):
+        if ref_dir:
+          candidate_root = Path(ref_dir).parent.parent
+          cand_dir = pack_directory(candidate_root, self.array_resolution, dataset)
+          if cand_dir.is_dir():
+            memmap_dir = str(cand_dir)
+            break
 
     return dataclasses.replace(
       self,

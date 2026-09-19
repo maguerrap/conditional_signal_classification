@@ -240,6 +240,7 @@ class ViT(ConditionedBackbone):
 
     block_mode = _ADALN_MECHANISMS.get(self.mechanism, "none")
     use_xattn = self.mechanism == "xattn"
+    selected = set(conditioning.resolve_stages(config.depth))
     self.blocks = nnx.List(
       [
         TransformerBlock(
@@ -247,8 +248,8 @@ class ViT(ConditionedBackbone):
           config.num_heads,
           mlp_ratio=config.mlp_ratio,
           dropout=config.dropout,
-          mode=block_mode,
-          cond_dim=conditioning.embed_dim if block_mode != "none" else None,
+          mode=block_mode if index in selected else "none",
+          cond_dim=conditioning.embed_dim if (block_mode != "none" and index in selected) else None,
           init_scale=conditioning.init_scale,
           cross_attention=use_xattn and (index % config.xattn_every == 0),
           rngs=rngs,
@@ -352,9 +353,9 @@ class ViT(ConditionedBackbone):
     )
     if self.mechanism in _TOKEN_MECHANISMS and cond is None:
       raise ValueError(f"{self.mechanism!r} conditioning requires reference images")
-    x = self.adapt_input(x, cond)
+    x = self.adapt_input(x, cond, cond_mask)
 
-    code = self._pooled_code(
+    code = self.encode_cond(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
 

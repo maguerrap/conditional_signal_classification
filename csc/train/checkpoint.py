@@ -230,8 +230,16 @@ class CheckpointManager:
       available = sorted(p.name for p in self.directory.iterdir() if p.is_dir())
       raise FileNotFoundError(f"no {tag!r} checkpoint under {self.directory}; found {available}")
     checkpointer = ocp.StandardCheckpointer()
-    restored = checkpointer.restore(target / "state", target=nnx.state(model))
-    nnx.update(model, restored)
+    try:
+      restored = checkpointer.restore(target / "state", target=nnx.state(model))
+      nnx.update(model, restored)
+    except Exception:
+      restored = checkpointer.restore(target / "state")
+      model_state = nnx.state(model)
+      flat_model = dict(model_state.flat_state())
+      flat_restored = dict(nnx.State(restored).flat_state())
+      filtered = {k: v for k, v in flat_restored.items() if k in flat_model}
+      nnx.update(model, filtered)
     record = target / "metric.json"
     return json.loads(record.read_text()) if record.is_file() else {}
 

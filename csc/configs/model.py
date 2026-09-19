@@ -226,12 +226,18 @@ class ConditioningConfig:
   #: How pilot character is represented: ``"index"`` (discrete mode index, default),
   #: ``"coeffs"`` (continuous modal coefficient vector), or ``"none"`` (ignore character).
   pilot_char_type: Literal["index", "coeffs", "none"] = "index"
-  #: Number of modes in the basis (for embedding table size or coefficient length).
-  num_modes: int = 4
+  #: Number of modes or alphabet characters (embedding table size or coefficient length).
+  num_modes: int = 15
   #: Dimension of the embedded character vector before fusion with image features.
   char_embed_dim: int = 32
-  #: When True, the first K pilots are taken deterministically in order 0, 1, ..., K-1.
-  deterministic_pilots: bool = True
+  #: When True, the first K pilots are taken deterministically; False randomizes subset and slots.
+  deterministic_pilots: bool = False
+  #: Whether candidate pilot pool can include the target class itself.
+  include_target_in_pilots: bool = False
+  #: Conditioning fidelity diagnostic: feed the target answer as the pilot.
+  target_fed_oracle: bool = False
+  #: If set during evaluation, forces the pilot to be this specific character index.
+  fixed_pilot_char: int | None = None
 
   def __post_init__(self) -> None:
     if self.mechanism not in CONDITIONING_MECHANISMS:
@@ -279,8 +285,8 @@ class ConditioningConfig:
         "oracle_cn2 already receives the true log Cn2; an auxiliary head predicting it "
         "would be trivially solved and would not regularise anything"
       )
-    if self.stages is not None and (not self.stages or min(self.stages) < 0):
-      raise ValueError(f"stages must be non-empty non-negative indices, got {self.stages}")
+    if self.stages is not None and not self.stages:
+      raise ValueError(f"stages must be non-empty indices, got {self.stages}")
 
   def resolve_stages(self, num_stages: int) -> tuple[int, ...]:
     """Resolve stage indices against the actual number of stages in a backbone.

@@ -46,23 +46,24 @@ __all__ = ["SampleConditioning"]
 _MAX_REJECTIONS = 32
 
 
-class ConditioningResult(tuple):
-  """4-tuple `(record, cond, mask, ids)` with an optional `.chars` attribute for pilot characters."""
+@dataclasses.dataclass(frozen=True)
+class ConditioningResult:
+  """Container for conditioning output: `(record, cond, mask, ids)` with a `.chars` attribute."""
 
   record: SymbolRecord
   cond: np.ndarray
   mask: np.ndarray
   ids: np.ndarray
-  chars: np.ndarray | None
+  chars: np.ndarray | None = None
 
-  def __new__(cls, record, cond, mask, ids, chars=None):
-    obj = super().__new__(cls, (record, cond, mask, ids))
-    obj.record = record
-    obj.cond = cond
-    obj.mask = mask
-    obj.ids = ids
-    obj.chars = chars
-    return obj
+  def __iter__(self):
+    return iter((self.record, self.cond, self.mask, self.ids))
+
+  def __getitem__(self, index: int):
+    return (self.record, self.cond, self.mask, self.ids)[index]
+
+  def __len__(self) -> int:
+    return 4
 
 
 @dataclasses.dataclass
@@ -94,7 +95,7 @@ class SampleConditioning:
         "scope='shuffled' is applied by permuting an already-built batch at evaluation "
         "time, not by sampling; it is a null test, not a source of references"
       )
-    if self.config.scope == "same_realization" and not self.source.load_pilots:
+    if self.config.scope == "same_realization" and isinstance(self.source, HDF5ShardSource) and not self.source.load_pilots:
       raise ValueError(
         "scope='same_realization' needs pilot beams, but the source was not built to load them"
       )
@@ -116,19 +117,48 @@ class SampleConditioning:
   def _pilot_references(
     self, record: SymbolRecord, rng: np.random.Generator
   ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """References from the symbol's own pilots -- the ``same_realization`` scope."""
-    pilots = record.pilots
-    assert pilots is not None  # guaranteed by __post_init__
-    available = pilots.shape[0]
-    k = self._draw_k(rng, available)
-    # A static medium means repeating one pilot conveys nothing new, so distinct pilots are
-    # drawn without replacement.
-    if getattr(self.config, "deterministic_pilots", True):
-      chosen = np.arange(k, dtype=np.int64)
+    """References from the symbol's own medium -- the ``same_realization`` scope."""
+    # 1. Dedicated pilot modes if loaded in the record
+    if record.pilots is not None:
+      pilots = record.pilots
+      available = pilots.shape[0]
+      k = self._draw_k(rng, available)
+      if getattr(self.config, "deterministic_pilots", False):
+        chosen = np.arange(k, dtype=np.int64)
+      else:
+        chosen = rng.choice(available, size=k, replace=False)
+      chars = chosen.astype(np.int32)
+      return pilots[chosen], chars, np.full(k, record.realization_id, dtype=np.int64)
+
+    # 2. Characters from the same realization
+    shard_spec = self.source.index.shards[record.shard_id]
+    num_classes = shard_spec.num_classes
+    target_class = record.class_index
+    include_target = getattr(self.config, "include_target_in_pilots", False)
+
+    if include_target and getattr(self.config, "target_fed_oracle", False):
+      # Oracle sanity check: feed the target answer as the pilot
+      k = 1
+      chosen = [target_class]
     else:
-      chosen = rng.choice(available, size=k, replace=False)
-    chars = chosen.astype(np.int32)
-    return pilots[chosen], chars, np.full(k, record.realization_id, dtype=np.int64)
+      candidates = (
+        list(range(num_classes))
+        if include_target
+        else [c for c in range(num_classes) if c != target_class]
+      )
+      k = self._draw_k(rng, len(candidates))
+      fixed_char = getattr(self.config, "fixed_pilot_char", None)
+      if not self.training and fixed_char is not None:
+        chosen = [int(fixed_char)]
+        k = 1
+      elif getattr(self.config, "deterministic_pilots", False):
+        chosen = list(candidates[:k])
+      else:
+        chosen = list(rng.choice(candidates, size=k, replace=False))
+
+    fields = [self.source.read_field(record.shard_id, record.realization, c) for c in chosen]
+    chars = np.asarray(chosen, dtype=np.int32)
+    return np.stack(fields), chars, np.full(k, record.realization_id, dtype=np.int64)
 
   def _pool_references(
     self, record: SymbolRecord, rng: np.random.Generator
@@ -179,8 +209,8 @@ class SampleConditioning:
       fields, chars, realizations = self._pool_references(record, rng)
 
     images = fields if self.observable is None else to_observable(fields, self.observable)
-    k_max = self.config.k_max
     k = images.shape[0]
+    k_max = max(self.config.k_max, k)
 
     # Pad to K_max with zeros and mark them invalid.  The zeros are never read -- the encoder
     # masks them -- but leaving the slot uninitialised would make batches non-deterministic.
