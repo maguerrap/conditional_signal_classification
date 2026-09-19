@@ -46,6 +46,7 @@ CONDITIONING_MECHANISMS = (
   "adaln",
   "adaln_zero",
   "xattn",
+  "xattn_rope",
   "token_concat",
   "token_concat_resampled",
   "channel_concat",
@@ -58,6 +59,7 @@ CONDITIONING_MECHANISMS = (
 REFERENCE_ENCODERS = (
   "cnn_mean",
   "cnn_deepsets",
+  "lct",
   "set_transformer",
   "shared_backbone",
   "perceiver_resampler",
@@ -85,6 +87,7 @@ CONDITIONING_SCOPES = ("same_realization", "same_cn2", "global", "shuffled")
 REFERENCE_ALIGNED_MECHANISMS = (
   "channel_concat",
   "xattn",
+  "xattn_rope",
   "token_concat",
   "token_concat_resampled",
 )

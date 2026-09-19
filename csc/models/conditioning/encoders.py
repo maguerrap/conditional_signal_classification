@@ -30,10 +30,17 @@ import jax.numpy as jnp
 from flax import nnx
 
 from csc.configs.model import ConditioningConfig
+from csc.models.conditioning.lct import LightweightConditioningTransformer
 from csc.models.layers.conv import ConvBlock, global_average_pool, max_pool
 from csc.models.layers.mlp import MLP, masked_mean, masked_moments
 
-__all__ = ["CNNSetEncoder", "OracleCn2Encoder", "build_encoder", "fourier_features"]
+__all__ = [
+  "CNNSetEncoder",
+  "LightweightConditioningTransformer",
+  "OracleCn2Encoder",
+  "build_encoder",
+  "fourier_features",
+]
 
 
 class CNNSetEncoder(nnx.Module):
@@ -266,6 +273,18 @@ def build_encoder(
     # the encoder.  Building a separate one would add parameters nothing reads.
     return None
 
+  if config.encoder == "lct":
+    res = config.reference_resolution if config.reference_resolution is not None else 50
+    return LightweightConditioningTransformer(
+      in_channels,
+      embed_dim=config.embed_dim,
+      pooling="deepsets",
+      pilot_char_type=getattr(config, "pilot_char_type", "index"),
+      num_modes=getattr(config, "num_modes", 15),
+      resolution=res,
+      rngs=rngs,
+    )
+
   if config.encoder in ("cnn_mean", "shared_backbone"):
     pooling = "mean"
   elif config.encoder == "cnn_deepsets":
@@ -273,7 +292,7 @@ def build_encoder(
   else:
     raise NotImplementedError(
       f"reference encoder {config.encoder!r} is declared but not yet implemented; "
-      "available now: cnn_mean, cnn_deepsets"
+      "available now: cnn_mean, cnn_deepsets, lct"
     )
 
   return CNNSetEncoder(

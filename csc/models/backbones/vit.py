@@ -40,6 +40,7 @@ from csc.models.conditioning.resampler import PerceiverResampler
 from csc.models.heads import build_head
 from csc.models.layers.attention import TransformerBlock, key_padding_mask
 from csc.models.layers.patch import POSITIONAL_ENCODINGS, PatchEmbed
+from csc.models.layers.rope2d import precompute_2d_rope_freqs
 from csc.models.protocol import ModelOutput
 from csc.registry import MODELS
 
@@ -54,6 +55,7 @@ _VIT_MECHANISMS = frozenset(
     "adaln",
     "adaln_zero",
     "xattn",
+    "xattn_rope",
     "token_concat",
     "oracle_cn2",
     "bn_adapt",
@@ -63,7 +65,7 @@ _VIT_MECHANISMS = frozenset(
 )
 
 #: Mechanisms that need reference *tokens* rather than a pooled code.
-_TOKEN_MECHANISMS = frozenset({"xattn", "token_concat", "token_concat_resampled"})
+_TOKEN_MECHANISMS = frozenset({"xattn", "xattn_rope", "token_concat", "token_concat_resampled"})
 
 #: Mechanisms that drive AdaLN from a pooled code.
 _ADALN_MECHANISMS = {"adaln": "adaln", "adaln_zero": "adaln_zero", "oracle_cn2": "adaln_zero"}
@@ -192,6 +194,7 @@ class ViT(ConditionedBackbone):
     self.num_modes = config.num_modes
     conditioning: ConditioningConfig = config.conditioning
     self.conditioning = conditioning
+    self.char_num_modes = getattr(conditioning, "num_modes", config.num_modes)
     self.mechanism = conditioning.mechanism
 
     self.patch_embed = PatchEmbed(
@@ -239,7 +242,8 @@ class ViT(ConditionedBackbone):
     )
 
     block_mode = _ADALN_MECHANISMS.get(self.mechanism, "none")
-    use_xattn = self.mechanism == "xattn"
+    use_xattn = self.mechanism in ("xattn", "xattn_rope")
+    use_rope = self.mechanism == "xattn_rope"
     selected = set(conditioning.resolve_stages(config.depth))
     self.blocks = nnx.List(
       [
@@ -252,11 +256,40 @@ class ViT(ConditionedBackbone):
           cond_dim=conditioning.embed_dim if (block_mode != "none" and index in selected) else None,
           init_scale=conditioning.init_scale,
           cross_attention=use_xattn and (index % config.xattn_every == 0),
+          rope_2d=use_rope and (index % config.xattn_every == 0),
           rngs=rngs,
         )
         for index in range(config.depth)
       ]
     )
+
+    if self.mechanism in _TOKEN_MECHANISMS:
+      if conditioning.pilot_char_type == "index":
+        self.char_embed = nnx.Embed(self.char_num_modes + 1, config.dim, rngs=rngs)
+      elif conditioning.pilot_char_type == "coeffs":
+        self.char_embed = nnx.Linear(self.char_num_modes, config.dim, rngs=rngs)
+      else:
+        self.char_embed = None
+    else:
+      self.char_embed = None
+
+    if self.mechanism == "xattn_rope":
+      grid_h = config.resolution // config.patch_size
+      grid_w = config.resolution // config.patch_size
+      head_dim = config.dim // config.num_heads
+      cos_patch, sin_patch = precompute_2d_rope_freqs(grid_h, grid_w, head_dim)
+      if config.register_tokens > 0:
+        cos_reg = jnp.ones((config.register_tokens, head_dim), dtype=jnp.float32)
+        sin_reg = jnp.zeros((config.register_tokens, head_dim), dtype=jnp.float32)
+        self.cos_q = jnp.concatenate([cos_reg, cos_patch], axis=0)
+        self.sin_q = jnp.concatenate([sin_reg, sin_patch], axis=0)
+      else:
+        self.cos_q = cos_patch
+        self.sin_q = sin_patch
+      self.cos_k = jnp.tile(cos_patch, (conditioning.k_max, 1))
+      self.sin_k = jnp.tile(sin_patch, (conditioning.k_max, 1))
+    else:
+      self.cos_q = self.sin_q = self.cos_k = self.sin_k = None
 
     self.norm = nnx.LayerNorm(config.dim, rngs=rngs)
     self.head = build_head(
@@ -281,13 +314,30 @@ class ViT(ConditionedBackbone):
   # -- conditioning ------------------------------------------------------
 
   def _reference_tokens(
-    self, cond: jax.Array, cond_mask: jax.Array | None
+    self,
+    cond: jax.Array,
+    cond_mask: jax.Array | None,
+    cond_chars: jax.Array | None = None,
   ) -> tuple[jax.Array, jax.Array | None]:
     """Patchify ``(B, K, H, W, C)`` references into ``(B, K*N, D)`` plus a validity vector."""
     b, k = cond.shape[:2]
     flat = cond.reshape(b * k, *cond.shape[2:])
-    tokens = self.patch_embed(flat).reshape(b, k * self.num_patches, -1)
-    tokens = tokens + self.modality[...][None, None, :]  # type: ignore[union-attr]
+    tokens = self.patch_embed(flat).reshape(b, k, self.num_patches, -1)
+    tokens = tokens + self.modality[...][None, None, None, :]  # type: ignore[union-attr]
+
+    if cond_chars is not None and self.char_embed is not None:
+      if self.conditioning.pilot_char_type == "index":
+        safe_indices = jnp.where(cond_chars >= 0, cond_chars, self.char_num_modes)
+        char_tokens = self.char_embed(safe_indices)  # (B, K, D)
+      elif self.conditioning.pilot_char_type == "coeffs":
+        char_tokens = self.char_embed(cond_chars)  # (B, K, D)
+      else:
+        char_tokens = None
+
+      if char_tokens is not None:
+        tokens = tokens + char_tokens[:, :, None, :]
+
+    tokens = tokens.reshape(b, k * self.num_patches, -1)
 
     valid = None
     if cond_mask is not None:
@@ -373,20 +423,26 @@ class ViT(ConditionedBackbone):
     context = context_valid = None
     self_valid = None
     if self.mechanism == "token_concat":
-      reference, reference_valid = self._reference_tokens(cond, cond_mask)  # type: ignore[arg-type]
+      reference, reference_valid = self._reference_tokens(
+        cond, cond_mask, cond_chars=cond_chars
+      )  # type: ignore[arg-type]
       tokens = jnp.concatenate([tokens, reference], axis=1)
       if reference_valid is not None:
         self_valid = jnp.concatenate(
           [jnp.ones((batch, num_image_tokens), bool), reference_valid], axis=1
         )
     elif self.mechanism == "token_concat_resampled":
-      reference, reference_valid = self._reference_tokens(cond, cond_mask)  # type: ignore[arg-type]
+      reference, reference_valid = self._reference_tokens(
+        cond, cond_mask, cond_chars=cond_chars
+      )  # type: ignore[arg-type]
       latents = self.resampler(reference, reference_valid, train=train)
       tokens = jnp.concatenate([tokens, latents], axis=1)
       # Every latent is real whatever K was -- that is the point of resampling -- so the
       # padding mask stops at the image tokens and the latents need none.
-    elif self.mechanism == "xattn":
-      context, context_valid = self._reference_tokens(cond, cond_mask)  # type: ignore[arg-type]
+    elif self.mechanism in ("xattn", "xattn_rope"):
+      context, context_valid = self._reference_tokens(
+        cond, cond_mask, cond_chars=cond_chars
+      )  # type: ignore[arg-type]
 
     self_mask = key_padding_mask(tokens.shape[1], self_valid)
     cross_mask = key_padding_mask(tokens.shape[1], context_valid)
@@ -398,6 +454,10 @@ class ViT(ConditionedBackbone):
         self_mask=self_mask,
         context=context,
         context_mask=cross_mask,
+        cos_q=self.cos_q,
+        sin_q=self.sin_q,
+        cos_k=self.cos_k,
+        sin_k=self.sin_k,
         train=train,
       )
 
