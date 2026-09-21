@@ -91,6 +91,7 @@ def load_all_sweeps() -> tuple[dict[str, dict[str, list[dict[str, Any]]]], dict[
     cond_data[bb][lr][tag] -> list of run dicts (each containing acc, cn2_acc, is_lct, seed)
   """
   roots = [
+      Path("runs/exhaustive_13cn2_lct_k_scaling/exhaustive_13cn2_lct_k_sweep/coarse50"),
       Path("runs/exhaustive_13cn2_lct_rope/exhaustive_13cn2_lct_rope_sweep/coarse50"),
       Path("runs/pilot_scaling_sweep/pilot_scaling_sweep/coarse50"),
       Path("runs/exhaustive_13cn2_lrsweep/coarse50"),
