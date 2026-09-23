@@ -56,7 +56,12 @@ export SWEEP="configs/sweeps/master_unified_conditioning_sweep.py"
 echo "=== Purging orphaned POSIX shared memory objects..."
 find /dev/shm -user "$(whoami)" -name "psm_*" -delete 2>/dev/null || true
 
-ensure_manifest
+export MANIFEST="${MANIFEST:-configs/data/study500_manifest.json}"
+if [[ -f "${MANIFEST}" ]]; then
+    echo "Using existing verified manifest: ${MANIFEST}"
+else
+    ensure_manifest
+fi
 
 export CSC_MASTER_RESOLUTION="${TARGET_RES}"
 export CSC_MASTER_DATA="${DATA_CONFIG}"
