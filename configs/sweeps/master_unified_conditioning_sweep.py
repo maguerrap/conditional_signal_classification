@@ -180,7 +180,7 @@ def build_master_unified_sweep(
   data_name: str = "study500",
   resolution: int = 50,
   learning_rates: tuple[float, ...] = (3e-4, 1e-3, 3e-3),
-  seeds: tuple[int, ...] = (0, 1),
+  seeds: tuple[int, ...] = (0, 1, 2, 3, 4),
   steps: int = 10000,
   backbones: tuple[str, ...] = ORDER,
   pack_root: str | None = "data/packs/pairs",
@@ -405,7 +405,7 @@ def from_environment() -> list[ExperimentConfig]:
   raw_lrs = os.environ.get("CSC_MASTER_LRS", "3e-4,1e-3,3e-3")
   learning_rates = tuple(float(s.strip()) for s in raw_lrs.split(","))
 
-  raw_seeds = os.environ.get("CSC_MASTER_SEEDS", "0,1")
+  raw_seeds = os.environ.get("CSC_MASTER_SEEDS", "0,1,2,3,4")
   seeds = tuple(int(s.strip()) for s in raw_seeds.split(","))
 
   raw_steps = int(os.environ.get("CSC_MASTER_STEPS", "10000"))

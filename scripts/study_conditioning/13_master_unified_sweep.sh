@@ -25,7 +25,7 @@ cd "$(dirname "$0")/../.."
 export SWEEP="configs/sweeps/master_unified_conditioning_sweep.py"
 export WORKDIR="${WORKDIR:-runs/master_unified_conditioning}"
 export LRS="${LRS:-3e-4,1e-3,3e-3}"
-export SEEDS="${SEEDS:-0,1}"
+export SEEDS="${SEEDS:-0,1,2,3,4}"
 export CSC_MASTER_LRS="${LRS}"
 export CSC_MASTER_SEEDS="${SEEDS}"
 export DATA_CONFIG="${DATA_CONFIG:-study500}"
@@ -56,7 +56,7 @@ export SWEEP="configs/sweeps/master_unified_conditioning_sweep.py"
 echo "=== Purging orphaned POSIX shared memory objects..."
 find /dev/shm -user "$(whoami)" -name "psm_*" -delete 2>/dev/null || true
 
-export MANIFEST="${MANIFEST:-configs/data/study500_manifest.json}"
+export MANIFEST="configs/data/study500_manifest.json"
 if [[ -f "${MANIFEST}" ]]; then
     echo "Using existing verified manifest: ${MANIFEST}"
 else
@@ -121,16 +121,34 @@ con.close()
 fi
 
 echo "=== Launching training sweep across GPUs ${GPUS} (workdir: ${WORKDIR})..."
-"${PYTHON}" -m csc.launch.sweep \
-    --sweep "${SWEEP}" \
-    --manifest "${MANIFEST}" \
-    --workdir "${WORKDIR}" \
-    --gpus "${GPUS}" \
-    --jobs-per-gpu "${JOBS_PER_GPU}" \
-    --launch-delay "${LAUNCH_DELAY}" \
-    --python "${PYTHON}" \
-    --resume \
-    --retry-failed
+while true; do
+    "${PYTHON}" -m csc.launch.sweep \
+        --sweep "${SWEEP}" \
+        --manifest "${MANIFEST}" \
+        --workdir "${WORKDIR}" \
+        --gpus "${GPUS}" \
+        --jobs-per-gpu "${JOBS_PER_GPU}" \
+        --launch-delay "${LAUNCH_DELAY}" \
+        --python "${PYTHON}" \
+        --resume \
+        --retry-failed
+
+    remaining=$("${PYTHON}" -c "
+import sqlite3
+con = sqlite3.connect('${WORKDIR}/sweep.db')
+cur = con.cursor()
+cur.execute('SELECT COUNT(*) FROM jobs WHERE status = \"pending\"')
+n = cur.fetchone()[0]
+con.close()
+print(n)
+")
+    if [[ "${remaining}" -eq 0 ]]; then
+        echo "All training jobs complete!"
+        break
+    fi
+    echo "[$(date '+%H:%M:%S')] Remaining pending jobs in database: ${remaining}. Resuming sweep..."
+    sleep 3
+done
 
 echo "=== Training sweep completed. Launching parallel evaluation queue across GPUs ${GPUS}..."
 "${PYTHON}" -m csc.launch.sweep_eval \
