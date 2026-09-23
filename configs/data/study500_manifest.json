@@ -1,0 +1,1450 @@
+{
+  "root": ".",
+  "schema_version": 2,
+  "shards": [
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 1.4e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-1.400000e-08_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 54000,
+      "seed_start": 53250,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 1.4e-09,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-1.400000e-09_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 51000,
+      "seed_start": 50250,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 2.5e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-2.500000e-08_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 54750,
+      "seed_start": 54000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 2.5e-09,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-2.500000e-09_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 51750,
+      "seed_start": 51000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 4.4e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-4.400000e-08_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 55500,
+      "seed_start": 54750,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 4.4e-09,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-4.400000e-09_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 52500,
+      "seed_start": 51750,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 4.4e-10,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-4.400000e-10_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 49500,
+      "seed_start": 48750,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 6e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-6.000000e-08_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 56250,
+      "seed_start": 55500,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 7e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-7.000000e-08_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 57000,
+      "seed_start": 56250,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 7.5e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-7.500000e-08_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 57750,
+      "seed_start": 57000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 8e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-8.000000e-08_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 58500,
+      "seed_start": 57750,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 8e-09,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-8.000000e-09_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 53250,
+      "seed_start": 52500,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 8e-10,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "test/csc-v2_cn2-8.000000e-10_test.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 50250,
+      "seed_start": 49500,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "test"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 1.4e-08,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-1.400000e-08_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 21000,
+      "seed_start": 18000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 1.4e-09,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-1.400000e-09_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 9000,
+      "seed_start": 6000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 2.5e-08,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-2.500000e-08_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 24000,
+      "seed_start": 21000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 2.5e-09,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-2.500000e-09_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 12000,
+      "seed_start": 9000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 4.4e-08,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-4.400000e-08_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 27000,
+      "seed_start": 24000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 4.4e-09,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-4.400000e-09_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 15000,
+      "seed_start": 12000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 4.4e-10,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-4.400000e-10_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 3000,
+      "seed_start": 0,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 6e-08,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-6.000000e-08_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 30000,
+      "seed_start": 27000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 7e-08,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-7.000000e-08_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 33000,
+      "seed_start": 30000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 7.5e-08,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-7.500000e-08_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 36000,
+      "seed_start": 33000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 8e-08,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-8.000000e-08_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 39000,
+      "seed_start": 36000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 8e-09,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-8.000000e-09_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 18000,
+      "seed_start": 15000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 8e-10,
+      "n_pilots": 0,
+      "n_realizations": 200,
+      "num_classes": 15,
+      "path": "train/csc-v2_cn2-8.000000e-10_train.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 6000,
+      "seed_start": 3000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "train"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 1.4e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-1.400000e-08_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 44250,
+      "seed_start": 43500,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 1.4e-09,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-1.400000e-09_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 41250,
+      "seed_start": 40500,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 2.5e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-2.500000e-08_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 45000,
+      "seed_start": 44250,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 2.5e-09,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-2.500000e-09_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 42000,
+      "seed_start": 41250,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 4.4e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-4.400000e-08_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 45750,
+      "seed_start": 45000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 4.4e-09,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-4.400000e-09_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 42750,
+      "seed_start": 42000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 4.4e-10,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-4.400000e-10_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 39750,
+      "seed_start": 39000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 6e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-6.000000e-08_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 46500,
+      "seed_start": 45750,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 7e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-7.000000e-08_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 47250,
+      "seed_start": 46500,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 7.5e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-7.500000e-08_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 48000,
+      "seed_start": 47250,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 8e-08,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-8.000000e-08_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 48750,
+      "seed_start": 48000,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 8e-09,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-8.000000e-09_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 43500,
+      "seed_start": 42750,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    },
+    {
+      "alphabet": {
+        "entries": null,
+        "kind": "subsets",
+        "modes": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            0,
+            -6
+          ],
+          [
+            1,
+            9
+          ]
+        ],
+        "names": null
+      },
+      "cn2": 8e-10,
+      "n_pilots": 0,
+      "n_realizations": 50,
+      "num_classes": 15,
+      "path": "val/csc-v2_cn2-8.000000e-10_val.h5",
+      "resolution": 500,
+      "schema_version": 2,
+      "seed_end": 40500,
+      "seed_start": 39750,
+      "sensor_pool": 1,
+      "sha256": null,
+      "split": "val"
+    }
+  ],
+  "stats": {}
+}
