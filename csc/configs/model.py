@@ -60,6 +60,7 @@ REFERENCE_ENCODERS = (
   "cnn_mean",
   "cnn_deepsets",
   "lct",
+  "fct",
   "set_transformer",
   "shared_backbone",
   "perceiver_resampler",

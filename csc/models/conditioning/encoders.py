@@ -30,12 +30,14 @@ import jax.numpy as jnp
 from flax import nnx
 
 from csc.configs.model import ConditioningConfig
+from csc.models.conditioning.fct import FunnelConditioningTransformer
 from csc.models.conditioning.lct import LightweightConditioningTransformer
 from csc.models.layers.conv import ConvBlock, global_average_pool, max_pool
 from csc.models.layers.mlp import MLP, masked_mean, masked_moments
 
 __all__ = [
   "CNNSetEncoder",
+  "FunnelConditioningTransformer",
   "LightweightConditioningTransformer",
   "OracleCn2Encoder",
   "build_encoder",
@@ -276,6 +278,18 @@ def build_encoder(
   if config.encoder == "lct":
     res = config.reference_resolution if config.reference_resolution is not None else 50
     return LightweightConditioningTransformer(
+      in_channels,
+      embed_dim=config.embed_dim,
+      pooling="deepsets",
+      pilot_char_type=getattr(config, "pilot_char_type", "index"),
+      num_modes=getattr(config, "num_modes", 15),
+      resolution=res,
+      rngs=rngs,
+    )
+
+  if config.encoder == "fct":
+    res = config.reference_resolution if config.reference_resolution is not None else 50
+    return FunnelConditioningTransformer(
       in_channels,
       embed_dim=config.embed_dim,
       pooling="deepsets",
