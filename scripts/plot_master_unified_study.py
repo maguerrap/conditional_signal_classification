@@ -42,12 +42,37 @@ MODELS = [
     ("Modal Projection", "modal_projection", "#17becf"),
 ]
 
+MODELS_MAP = {
+    "resnet": "resnet",
+    "shufflenet": "shufflenet",
+    "cnn": "cnn",
+    "mixer": "mixer",
+    "mlp_mixer": "mixer",
+    "vit": "vit",
+    "swin": "swin",
+    "convnext": "convnext",
+    "modal_projection": "modal_projection",
+    "modal_proj": "modal_projection",
+}
+
 LEARNING_RATES = ["lr_3e-4", "lr_1e-3", "lr_3e-3"]
 LR_LABELS = {
     "lr_3e-4": r"$\eta = 3 \times 10^{-4}$",
     "lr_1e-3": r"$\eta = 1 \times 10^{-3}$",
     "lr_3e-3": r"$\eta = 3 \times 10^{-3}$",
 }
+
+ARMS = (
+    "plain_base", "plain_medium", "plain_large", "oracle_cn2", "global_ctrl",
+    "film_lct_k1", "film_lct_k2", "film_lct_k3", "film_lct_k4", "film_lct_uniform",
+    "film_cnn_k1", "film_cnn_k4", "film_cnn_uniform", "film_late_lct_k4",
+    "adaln_lct_k1", "adaln_lct_k2", "adaln_lct_k3", "adaln_lct_k4", "adaln_lct_uniform",
+    "adaln_cnn_k1", "adaln_cnn_k4", "adaln_cnn_uniform",
+    "channel_concat_k1", "channel_concat_k2", "channel_concat_k4", "channel_concat_uniform",
+    "token_concat_k1", "token_concat_k2", "token_concat_k4", "token_concat_resampled_k4",
+    "xattn_1d_k1", "xattn_1d_k2", "xattn_1d_k4", "xattn_rope_k1", "xattn_rope_k2", "xattn_rope_k4",
+    "hypernet_lora_r4", "hypernet_lora_r8", "hypernet_lora_r16", "bn_adapt",
+)
 
 DEFAULT_ARTIFACT_DIR = Path("/home/lzepedanunez_google_com/.gemini/antigravity/brain/dee0f751-3379-4d64-be3b-6172b8763589")
 
@@ -65,98 +90,81 @@ def load_run_results(h5_path: Path) -> dict[str, Any] | None:
   """Load evaluation results from results.h5."""
   try:
     with h5py.File(h5_path, "r") as f:
-      ds_names = list(f.keys())
       all_cn2_acc = None
       cn2_acc = {}
+      if "scalars" in f:
+        scalars = f["scalars"]
+        for exp in scalars.keys():
+          for res in scalars[exp].keys():
+            if "test" in scalars[exp][res]:
+              t_grp = scalars[exp][res]["test"]
+              for k in t_grp.keys():
+                if k.startswith("cn2_"):
+                  try:
+                    val = float(k.replace("cn2_", ""))
+                    if "accuracy" in t_grp[k]:
+                      cn2_acc[val] = float(t_grp[k]["accuracy"][()])
+                  except Exception:
+                    pass
+        if "study500" in scalars and "test" in scalars["study500"] and "all_cn2" in scalars["study500"]["test"]:
+          all_cn2_acc = float(scalars["study500"]["test"]["all_cn2"]["accuracy"][()])
 
-      for d in ds_names:
-        grp = f[d]
-        if "accuracy" in grp.attrs:
-          acc = float(grp.attrs["accuracy"])
-        elif "accuracy" in grp:
-          acc = float(np.mean(grp["accuracy"][()]))
-        else:
-          continue
-
-        if "all_cn2" in d:
-          all_cn2_acc = acc
-        elif "cn2-" in d:
-          # Extract scientific cn2 float
-          part = d.split("cn2-")[1].split("_")[0]
-          try:
-            val = float(part)
-            cn2_acc[val] = acc
-          except ValueError:
-            pass
+      if all_cn2_acc is None and "aggregate" in f:
+        if "mean_accuracy" in f["aggregate"]:
+          all_cn2_acc = float(f["aggregate"]["mean_accuracy"][()])
 
       if all_cn2_acc is None and cn2_acc:
-        all_cn2_acc = float(np.mean(list(cn2_acc.values())))
+        all_cn2_acc = float(sum(cn2_acc.values()) / len(cn2_acc))
 
-      if all_cn2_acc is None:
+      if all_cn2_acc is None or not cn2_acc:
         return None
 
+      worst = (
+          float(f["aggregate"]["worst_accuracy"][()])
+          if ("aggregate" in f and "worst_accuracy" in f["aggregate"])
+          else min(cn2_acc.values())
+      )
       return {
           "acc": all_cn2_acc,
           "cn2_acc": cn2_acc,
+          "worst_acc": worst,
       }
-  except Exception as e:
+  except Exception:
     return None
 
 
 def collect_data(workdirs: list[Path]) -> dict[str, Any]:
   """Scan workdirs and extract runs grouped by backbone, learning rate, mechanism, and capacity."""
   data = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+  total_found = 0
+  total_loaded = 0
 
   for wd in workdirs:
     if not wd.exists():
       continue
     runs = list(wd.glob("**/eval/best/results.h5"))
+    total_found += len(runs)
     for r in runs:
-      cfg_file = r.parent.parent.parent / "config.json"
-      if not cfg_file.exists():
-        continue
-      try:
-        with open(cfg_file) as f:
-          cfg = json.load(f)
-      except Exception:
-        continue
-
       parts = r.parts
-      # Find backbone and lr in parts
       bb = None
-      for _, b, _ in MODELS:
-        if b in parts:
-          bb = b
+      for p in parts:
+        if p in MODELS_MAP:
+          bb = MODELS_MAP[p]
           break
       if bb is None:
         continue
 
       lr = None
-      for l in LEARNING_RATES:
-        if l in parts or f"lr_{l}" in parts or any(p == l for p in parts):
-          lr = l
+      for l in ["3e-4", "1e-3", "3e-3"]:
+        if f"lr_{l}" in parts or l in parts:
+          lr = f"lr_{l}"
           break
-      if lr is None:
-        for p in parts:
-          if "lr_" in p:
-            for l in LEARNING_RATES:
-              if l in p:
-                lr = l
-                break
       if lr is None:
         continue
 
       arm = None
       for p in parts:
-        if p in ("plain_base", "plain_medium", "plain_large", "oracle_cn2", "global_ctrl",
-                 "film_lct_k1", "film_lct_k2", "film_lct_k3", "film_lct_k4", "film_lct_uniform",
-                 "film_cnn_k1", "film_cnn_k4", "film_cnn_uniform", "film_late_lct_k4",
-                 "adaln_lct_k1", "adaln_lct_k2", "adaln_lct_k3", "adaln_lct_k4", "adaln_lct_uniform",
-                 "adaln_cnn_k1", "adaln_cnn_k4", "adaln_cnn_uniform",
-                 "channel_concat_k1", "channel_concat_k2", "channel_concat_k4", "channel_concat_uniform",
-                 "token_concat_k1", "token_concat_k2", "token_concat_k4", "token_concat_resampled_k4",
-                 "xattn_1d_k1", "xattn_1d_k2", "xattn_1d_k4", "xattn_rope_k1", "xattn_rope_k2", "xattn_rope_k4",
-                 "hypernet_lora_r4", "hypernet_lora_r8", "hypernet_lora_r16", "bn_adapt"):
+        if p in ARMS:
           arm = p
           break
       if arm is None:
@@ -165,13 +173,15 @@ def collect_data(workdirs: list[Path]) -> dict[str, Any]:
       res = load_run_results(r)
       if res is not None:
         data[bb][lr][arm].append(res)
+        total_loaded += 1
 
+  print(f"Loaded {total_loaded} / {total_found} evaluation results from {len(workdirs)} workdirs.")
   return data
 
 
 def plot_master_grid(data: dict[str, Any], out_path_8x3: Path, out_path_16x9: Path):
   """Plot Master Figure 1: 8x3 and 16:9 Conditioning vs Baseline Capacity Grids."""
-  print(f"Generating Master Conditioning vs. Baseline Capacity Grid...")
+  print("Generating Master Conditioning vs. Baseline Capacity Grid...")
   for aspect, out_path, (fig_w, fig_h) in [
       ("8x3", out_path_8x3, (16.0, 22.0)),
       ("16x9", out_path_16x9, (24.0, 13.5)),
@@ -201,37 +211,41 @@ def plot_master_grid(data: dict[str, Any], out_path_8x3: Path, out_path_16x9: Pa
         winning_arm = "adaln_lct_k4" if bb in ("vit", "swin") else "film_lct_k4"
         runs_cond = lr_data.get(winning_arm, [])
         if not runs_cond:
-          # Fallback to K=2 or uniform
           fallback_arm = "adaln_lct_k2" if bb in ("vit", "swin") else "film_lct_k2"
           runs_cond = lr_data.get(fallback_arm, lr_data.get(winning_arm.replace("k4", "uniform"), []))
 
         # Extract oracle if available
         runs_oracle = lr_data.get("oracle_cn2", [])
 
-        # Plot curves across 13 Cn2
-        def get_mean_curve(runs_list):
+        # Plot curves across 13 Cn2 with 5-seed confidence interval
+        def get_mean_std_curve(runs_list):
           if not runs_list:
-            return None, None
+            return None, None, None
           cn2_keys = sorted(runs_list[0]["cn2_acc"].keys())
           if not cn2_keys:
-            return None, None
-          y_vals = []
+            return None, None, None
+          y_means = []
+          y_stds = []
           for k in cn2_keys:
             vals = [r["cn2_acc"].get(k, np.nan) for r in runs_list]
-            y_vals.append(np.nanmean(vals))
-          return np.array(cn2_keys), np.array(y_vals)
+            y_means.append(np.nanmean(vals))
+            y_stds.append(np.nanstd(vals) if len(vals) > 1 else 0.0)
+          return np.array(cn2_keys), np.array(y_means), np.array(y_stds)
 
-        x_cn2, y_plain_base = get_mean_curve(runs_plain_base)
-        _, y_plain_med = get_mean_curve(runs_plain_med)
-        _, y_plain_lrg = get_mean_curve(runs_plain_lrg)
-        _, y_cond = get_mean_curve(runs_cond)
-        _, y_oracle = get_mean_curve(runs_oracle)
+        x_cn2, y_plain_base, std_base = get_mean_std_curve(runs_plain_base)
+        _, y_plain_med, std_med = get_mean_std_curve(runs_plain_med)
+        _, y_plain_lrg, std_lrg = get_mean_std_curve(runs_plain_lrg)
+        _, y_cond, std_cond = get_mean_std_curve(runs_cond)
+        _, y_oracle, _ = get_mean_std_curve(runs_oracle)
 
         if x_cn2 is not None and len(x_cn2) > 0:
           # Plot Plain Base
           if y_plain_base is not None:
             ax.plot(x_cn2, y_plain_base, color="#222222", linestyle="-", marker="o", markersize=3.5,
                     linewidth=1.2, label="Plain (Base, 1.0x)", alpha=0.9)
+            if std_base is not None and np.any(std_base > 0):
+              ax.fill_between(x_cn2, y_plain_base - std_base, y_plain_base + std_base,
+                              color="#222222", alpha=0.15)
           # Plot Plain Medium
           if y_plain_med is not None:
             ax.plot(x_cn2, y_plain_med, color="#555555", linestyle="--", marker="s", markersize=3.0,
@@ -240,6 +254,9 @@ def plot_master_grid(data: dict[str, Any], out_path_8x3: Path, out_path_16x9: Pa
           if y_plain_lrg is not None:
             ax.plot(x_cn2, y_plain_lrg, color="#888888", linestyle="-.", marker="^", markersize=3.0,
                     linewidth=1.1, label="Plain (Large, ~5x)", alpha=0.8)
+            if std_lrg is not None and np.any(std_lrg > 0):
+              ax.fill_between(x_cn2, y_plain_lrg - std_lrg, y_plain_lrg + std_lrg,
+                              color="#888888", alpha=0.12)
           # Plot Oracle
           if y_oracle is not None:
             ax.plot(x_cn2, y_oracle, color="#d95f02", linestyle=":", linewidth=1.2,
@@ -249,6 +266,9 @@ def plot_master_grid(data: dict[str, Any], out_path_8x3: Path, out_path_16x9: Pa
             cond_lbl = "AdaLN-LCT (K=4)" if bb in ("vit", "swin") else "FiLM-LCT (K=4)"
             ax.plot(x_cn2, y_cond, color=color, linestyle="-", marker="D", markersize=4.0,
                     linewidth=2.2, label=cond_lbl, zorder=5)
+            if std_cond is not None and np.any(std_cond > 0):
+              ax.fill_between(x_cn2, y_cond - std_cond, y_cond + std_cond,
+                              color=color, alpha=0.20, zorder=4)
 
           # Badge Calculation
           acc_base = np.nanmean([r["acc"] for r in runs_plain_base]) if runs_plain_base else None
@@ -295,7 +315,12 @@ def plot_master_grid(data: dict[str, Any], out_path_8x3: Path, out_path_16x9: Pa
         if row_idx == 7:
           ax.set_xlabel(r"Turbulence $C_n^2$ ($\mathrm{m}^{-2/3}$)", fontsize=10)
 
+        # Legends on Conv and ViT rows
         if row_idx == 0 and col_idx == 2:
+          handles, labels = ax.get_legend_handles_labels()
+          if handles:
+            ax.legend(handles, labels, loc="upper right", fontsize=7.0, framealpha=0.9)
+        elif row_idx == 4 and col_idx == 2:
           handles, labels = ax.get_legend_handles_labels()
           if handles:
             ax.legend(handles, labels, loc="upper right", fontsize=7.0, framealpha=0.9)
@@ -310,9 +335,9 @@ def plot_master_grid(data: dict[str, Any], out_path_8x3: Path, out_path_16x9: Pa
 
 def plot_mechanism_faceoff(data: dict[str, Any], out_path: Path):
   """Plot Master Figure 2: Head-to-Head Mechanism Face-Off."""
-  print(f"Generating Mechanism Face-Off Figure...")
-  fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 7), sharey=True)
-  plt.subplots_adjust(wspace=0.15, top=0.88, bottom=0.22, left=0.08, right=0.96)
+  print("Generating Mechanism Face-Off Figure...")
+  fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 7), sharey=False)
+  plt.subplots_adjust(wspace=0.32, top=0.88, bottom=0.15, left=0.16, right=0.96)
 
   fig.suptitle(
       "Master Mechanism Face-Off: Feature Modulation vs. Alternative Injection Paradigms\n"
@@ -334,7 +359,7 @@ def plot_mechanism_faceoff(data: dict[str, Any], out_path: Path):
       ("AdaLN-LCT (K=4)", "adaln_lct_k4", "#9467bd"),
   ]
 
-  labels_vit, vals_vit, colors_vit = [], [], []
+  labels_vit, vals_vit, stds_vit, colors_vit = [], [], [], []
   for lbl, arm, c in vit_mechs:
     accs = []
     for lr in LEARNING_RATES:
@@ -343,21 +368,23 @@ def plot_mechanism_faceoff(data: dict[str, Any], out_path: Path):
         accs.append(r["acc"] * 100.0)
     labels_vit.append(lbl)
     vals_vit.append(np.mean(accs) if accs else 0.0)
+    stds_vit.append(np.std(accs) if accs else 0.0)
     colors_vit.append(c)
 
   y_pos1 = np.arange(len(labels_vit))
-  bars1 = ax1.barh(y_pos1, vals_vit, color=colors_vit, edgecolor="#333333", height=0.65)
+  bars1 = ax1.barh(y_pos1, vals_vit, xerr=stds_vit, capsize=4, color=colors_vit, edgecolor="#333333", height=0.65)
   ax1.set_yticks(y_pos1)
   ax1.set_yticklabels(labels_vit, fontsize=10, fontweight="medium")
   ax1.set_xlabel("Mean Test Accuracy (%) Across All Turbulences", fontsize=11, fontweight="bold")
   ax1.set_title("Vision Transformer (ViT-Tiny)", fontsize=12, fontweight="bold")
   ax1.grid(True, axis="x", linestyle=":", alpha=0.5)
-  ax1.set_xlim(80.0, 97.0)
+  ax1.set_xlim(80.0, 99.5)
 
-  for bar in bars1:
+  for bar, std in zip(bars1, stds_vit):
     width = bar.get_width()
     if width > 0:
-      ax1.text(width + 0.3, bar.get_y() + bar.get_height() / 2, f"{width:.2f}%",
+      x_text = max(width + std + 0.35, width + 0.4)
+      ax1.text(x_text, bar.get_y() + bar.get_height() / 2, f"{width:.2f}%",
                va="center", ha="left", fontsize=9, fontweight="bold")
 
   # Subplot 2: CNN & ResNet Mechanisms
@@ -373,7 +400,7 @@ def plot_mechanism_faceoff(data: dict[str, Any], out_path: Path):
       ("ResNet FiLM-LCT (K=4)", "film_lct_k4", "resnet", "#2ca02c"),
   ]
 
-  labels_cnn, vals_cnn, colors_cnn = [], [], []
+  labels_cnn, vals_cnn, stds_cnn, colors_cnn = [], [], [], []
   for lbl, arm, bb, c in cnn_mechs:
     accs = []
     for lr in LEARNING_RATES:
@@ -382,21 +409,27 @@ def plot_mechanism_faceoff(data: dict[str, Any], out_path: Path):
         accs.append(r["acc"] * 100.0)
     labels_cnn.append(lbl)
     vals_cnn.append(np.mean(accs) if accs else 0.0)
+    stds_cnn.append(np.std(accs) if accs else 0.0)
     colors_cnn.append(c)
 
   y_pos2 = np.arange(len(labels_cnn))
-  bars2 = ax2.barh(y_pos2, vals_cnn, color=colors_cnn, edgecolor="#333333", height=0.65)
+  bars2 = ax2.barh(y_pos2, vals_cnn, xerr=stds_cnn, capsize=4, color=colors_cnn, edgecolor="#333333", height=0.65)
   ax2.set_yticks(y_pos2)
   ax2.set_yticklabels(labels_cnn, fontsize=10, fontweight="medium")
   ax2.set_xlabel("Mean Test Accuracy (%) Across All Turbulences", fontsize=11, fontweight="bold")
   ax2.set_title("Convolutional Backbones (CNN-6 & ResNet-18)", fontsize=12, fontweight="bold")
   ax2.grid(True, axis="x", linestyle=":", alpha=0.5)
+  ax2.set_xlim(85.0, 99.8)
 
-  for bar in bars2:
+  for bar, std in zip(bars2, stds_cnn):
     width = bar.get_width()
-    if width > 0:
-      ax2.text(width + 0.3, bar.get_y() + bar.get_height() / 2, f"{width:.2f}%",
+    if width >= 85.0:
+      x_text = max(width + std + 0.3, width + 0.4)
+      ax2.text(x_text, bar.get_y() + bar.get_height() / 2, f"{width:.2f}%",
                va="center", ha="left", fontsize=9, fontweight="bold")
+    elif width > 0:
+      ax2.text(85.3, bar.get_y() + bar.get_height() / 2, f"← Collapsed ({width:.2f}%)",
+               va="center", ha="left", fontsize=8.5, fontweight="bold", color="#d62728")
 
   out_path.parent.mkdir(parents=True, exist_ok=True)
   plt.savefig(out_path, dpi=300, bbox_inches="tight")
@@ -408,7 +441,7 @@ def plot_mechanism_faceoff(data: dict[str, Any], out_path: Path):
 
 def plot_pilot_scaling(data: dict[str, Any], out_path: Path):
   """Plot Master Figure 3: Pilot Scaling & Rapid Saturation Analysis."""
-  print(f"Generating Pilot Scaling & Rapid Saturation Figure...")
+  print("Generating Pilot Scaling & Rapid Saturation Figure...")
   fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 6.5))
   plt.subplots_adjust(wspace=0.22, top=0.88, bottom=0.15, left=0.08, right=0.96)
 
@@ -431,6 +464,7 @@ def plot_pilot_scaling(data: dict[str, Any], out_path: Path):
 
   for lbl, bb, c, prefix in selected_models:
     mean_accs = []
+    std_accs = []
     for k in k_values:
       arm = f"{prefix}_k{k}"
       accs = []
@@ -439,9 +473,11 @@ def plot_pilot_scaling(data: dict[str, Any], out_path: Path):
         for r in runs:
           accs.append(r["acc"] * 100.0)
       mean_accs.append(np.mean(accs) if accs else np.nan)
+      std_accs.append(np.std(accs) if accs else 0.0)
 
-    # Plot K curve
-    ax1.plot(k_values, mean_accs, marker="o", linewidth=2.2, markersize=6, color=c, label=lbl)
+    # Plot K curve with error bars
+    ax1.errorbar(k_values, mean_accs, yerr=std_accs, capsize=4, fmt="o-", linewidth=2.2,
+                 markersize=6, color=c, label=lbl)
 
     # Check adaptive uniform K
     unif_arm = f"{prefix}_uniform"
@@ -455,7 +491,7 @@ def plot_pilot_scaling(data: dict[str, Any], out_path: Path):
 
   ax1.set_xlabel("Number of Pilot Reference Wavefronts (K)", fontsize=11, fontweight="bold")
   ax1.set_ylabel("Mean Test Accuracy (%)", fontsize=11, fontweight="bold")
-  ax1.set_title("Accuracy vs. Pilot Budget K Across Trunks", fontsize=12, fontweight="bold")
+  ax1.set_title("Accuracy vs. Pilot Budget K Across Trunks (Dotted = Adaptive Uniform)", fontsize=12, fontweight="bold")
   ax1.set_xticks(k_values)
   ax1.grid(True, linestyle=":", alpha=0.5)
   ax1.legend(loc="lower right", fontsize=9.5)
@@ -489,7 +525,7 @@ def plot_pilot_scaling(data: dict[str, Any], out_path: Path):
 
   for bar in bars:
     height = bar.get_height()
-    ax2.text(bar.get_x() + bar.get_width() / 2.0, height + 0.05, f"+{height:.2f}%",
+    ax2.text(bar.get_x() + bar.get_width() / 2.0, height + 0.03, f"+{height:.2f}%",
              ha="center", va="bottom", fontsize=10, fontweight="bold")
 
   out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -504,9 +540,6 @@ def main():
   args = parse_args()
   workdirs = [
       args.workdir,
-      Path("runs/exhaustive_13cn2_lct_k_scaling/exhaustive_13cn2_lct_k_sweep/coarse50"),
-      Path("runs/exhaustive_13cn2_lct_rope/exhaustive_13cn2_lct_rope_sweep/coarse50"),
-      Path("runs/exhaustive_13cn2_lrsweep/coarse50"),
   ]
 
   data = collect_data(workdirs)
