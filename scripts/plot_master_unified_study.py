@@ -55,6 +55,18 @@ MODELS_MAP = {
     "modal_proj": "modal_projection",
 }
 
+# Row-adjusted accuracy scales tailored to each backbone's dynamic range
+ROW_YLIMS = {
+    "resnet": (0.86, 1.05),
+    "shufflenet": (0.83, 1.05),
+    "cnn": (0.82, 1.05),
+    "mixer": (0.72, 1.05),
+    "vit": (0.55, 1.06),
+    "swin": (0.20, 1.15),
+    "convnext": (0.15, 1.12),
+    "modal_projection": (0.45, 1.05),
+}
+
 LEARNING_RATES = ["lr_3e-4", "lr_1e-3", "lr_3e-3"]
 LR_LABELS = {
     "lr_3e-4": r"$\eta = 3 \times 10^{-4}$",
@@ -302,11 +314,9 @@ def plot_master_grid(data: dict[str, Any], out_path_8x3: Path, out_path_16x9: Pa
         ax.set_xlim(3.5e-10, 1.0e-7)
         ax.grid(True, which="both", linestyle=":", alpha=0.4)
 
-        # Swin Headroom adjustment
-        if bb == "swin":
-          ax.set_ylim(0.38, 1.15)
-        else:
-          ax.set_ylim(0.45, 1.02)
+        # Row-adjusted accuracy scale
+        ymin, ymax = ROW_YLIMS.get(bb, (0.45, 1.05))
+        ax.set_ylim(ymin, ymax)
 
         if row_idx == 0:
           ax.set_title(LR_LABELS[lr], fontsize=12, fontweight="bold")
@@ -315,15 +325,19 @@ def plot_master_grid(data: dict[str, Any], out_path_8x3: Path, out_path_16x9: Pa
         if row_idx == 7:
           ax.set_xlabel(r"Turbulence $C_n^2$ ($\mathrm{m}^{-2/3}$)", fontsize=10)
 
-        # Legends on Conv and ViT rows
-        if row_idx == 0 and col_idx == 2:
-          handles, labels = ax.get_legend_handles_labels()
-          if handles:
-            ax.legend(handles, labels, loc="upper right", fontsize=7.0, framealpha=0.9)
-        elif row_idx == 4 and col_idx == 2:
-          handles, labels = ax.get_legend_handles_labels()
-          if handles:
-            ax.legend(handles, labels, loc="upper right", fontsize=7.0, framealpha=0.9)
+        # Legend on every single subplot
+        handles, labels = ax.get_legend_handles_labels()
+        if handles:
+          ax.legend(
+              handles,
+              labels,
+              loc="upper right",
+              fontsize=5.8 if aspect == "8x3" else 6.2,
+              framealpha=0.88,
+              edgecolor="#cccccc",
+              borderpad=0.25,
+              labelspacing=0.2,
+          )
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(out_path, dpi=300, bbox_inches="tight")
@@ -378,7 +392,7 @@ def plot_mechanism_faceoff(data: dict[str, Any], out_path: Path):
   ax1.set_xlabel("Mean Test Accuracy (%) Across All Turbulences", fontsize=11, fontweight="bold")
   ax1.set_title("Vision Transformer (ViT-Tiny)", fontsize=12, fontweight="bold")
   ax1.grid(True, axis="x", linestyle=":", alpha=0.5)
-  ax1.set_xlim(80.0, 99.5)
+  ax1.set_xlim(88.0, 97.0)
 
   for bar, std in zip(bars1, stds_vit):
     width = bar.get_width()
@@ -419,16 +433,16 @@ def plot_mechanism_faceoff(data: dict[str, Any], out_path: Path):
   ax2.set_xlabel("Mean Test Accuracy (%) Across All Turbulences", fontsize=11, fontweight="bold")
   ax2.set_title("Convolutional Backbones (CNN-6 & ResNet-18)", fontsize=12, fontweight="bold")
   ax2.grid(True, axis="x", linestyle=":", alpha=0.5)
-  ax2.set_xlim(85.0, 99.8)
+  ax2.set_xlim(91.0, 98.2)
 
   for bar, std in zip(bars2, stds_cnn):
     width = bar.get_width()
-    if width >= 85.0:
+    if width >= 91.0:
       x_text = max(width + std + 0.3, width + 0.4)
       ax2.text(x_text, bar.get_y() + bar.get_height() / 2, f"{width:.2f}%",
                va="center", ha="left", fontsize=9, fontweight="bold")
     elif width > 0:
-      ax2.text(85.3, bar.get_y() + bar.get_height() / 2, f"← Collapsed ({width:.2f}%)",
+      ax2.text(91.2, bar.get_y() + bar.get_height() / 2, f"← Collapsed ({width:.2f}%)",
                va="center", ha="left", fontsize=8.5, fontweight="bold", color="#d62728")
 
   out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -493,6 +507,7 @@ def plot_pilot_scaling(data: dict[str, Any], out_path: Path):
   ax1.set_ylabel("Mean Test Accuracy (%)", fontsize=11, fontweight="bold")
   ax1.set_title("Accuracy vs. Pilot Budget K Across Trunks (Dotted = Adaptive Uniform)", fontsize=12, fontweight="bold")
   ax1.set_xticks(k_values)
+  ax1.set_ylim(92.0, 97.5)
   ax1.grid(True, linestyle=":", alpha=0.5)
   ax1.legend(loc="lower right", fontsize=9.5)
 
