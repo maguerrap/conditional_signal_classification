@@ -86,6 +86,44 @@ ARMS = (
     "hypernet_lora_r4", "hypernet_lora_r8", "hypernet_lora_r16", "bn_adapt",
 )
 
+COND_DISPLAY_LABELS = {
+    "film_lct_k1": "FiLM-LCT (K=1)",
+    "film_lct_k2": "FiLM-LCT (K=2)",
+    "film_lct_k3": "FiLM-LCT (K=3)",
+    "film_lct_k4": "FiLM-LCT (K=4)",
+    "film_lct_uniform": "FiLM-LCT (Unif)",
+    "film_late_lct_k4": "Late-FiLM (K=4)",
+    "film_cnn_k1": "FiLM-CNN (K=1)",
+    "film_cnn_k4": "FiLM-CNN (K=4)",
+    "film_cnn_uniform": "FiLM-CNN (Unif)",
+    "adaln_lct_k1": "AdaLN-LCT (K=1)",
+    "adaln_lct_k2": "AdaLN-LCT (K=2)",
+    "adaln_lct_k3": "AdaLN-LCT (K=3)",
+    "adaln_lct_k4": "AdaLN-LCT (K=4)",
+    "adaln_lct_uniform": "AdaLN-LCT (Unif)",
+    "adaln_cnn_k1": "AdaLN-CNN (K=1)",
+    "adaln_cnn_k4": "AdaLN-CNN (K=4)",
+    "adaln_cnn_uniform": "AdaLN-CNN (Unif)",
+    "channel_concat_k1": "Chan-Concat (K=1)",
+    "channel_concat_k2": "Chan-Concat (K=2)",
+    "channel_concat_k4": "Chan-Concat (K=4)",
+    "channel_concat_uniform": "Chan-Concat (Unif)",
+    "token_concat_k1": "Token-Concat (K=1)",
+    "token_concat_k2": "Token-Concat (K=2)",
+    "token_concat_k4": "Token-Concat (K=4)",
+    "token_concat_resampled_k4": "Token-Resamp (K=4)",
+    "xattn_1d_k1": "1D X-Attn (K=1)",
+    "xattn_1d_k2": "1D X-Attn (K=2)",
+    "xattn_1d_k4": "1D X-Attn (K=4)",
+    "xattn_rope_k1": "RoPE X-Attn (K=1)",
+    "xattn_rope_k2": "RoPE X-Attn (K=2)",
+    "xattn_rope_k4": "RoPE X-Attn (K=4)",
+    "hypernet_lora_r4": "LoRA (r=4)",
+    "hypernet_lora_r8": "LoRA (r=8)",
+    "hypernet_lora_r16": "LoRA (r=16)",
+    "bn_adapt": "BN-Adapt (K=4)",
+}
+
 DEFAULT_ARTIFACT_DIR = Path("/home/lzepedanunez_google_com/.gemini/antigravity/brain/dee0f751-3379-4d64-be3b-6172b8763589")
 
 
@@ -203,7 +241,7 @@ def plot_master_grid(data: dict[str, Any], out_path_8x3: Path, out_path_16x9: Pa
 
     fig.suptitle(
         "Master Benchmark: Optical Turbulence Signal Classification Across 13 Physical Turbulences\n"
-        "Conditioned Feature Modulation vs. Baseline Capacity Augmentation (Base, Medium, Large)",
+        "Best Performing Conditioned Variant vs. Baseline Capacity Augmentation (Base, Medium, Large)",
         fontsize=16,
         fontweight="bold",
         y=0.98,
@@ -219,12 +257,21 @@ def plot_master_grid(data: dict[str, Any], out_path_8x3: Path, out_path_16x9: Pa
         runs_plain_med = lr_data.get("plain_medium", [])
         runs_plain_lrg = lr_data.get("plain_large", [])
 
-        # Extract best conditioned runs (LCT K=4 or K=2)
-        winning_arm = "adaln_lct_k4" if bb in ("vit", "swin") else "film_lct_k4"
-        runs_cond = lr_data.get(winning_arm, [])
-        if not runs_cond:
-          fallback_arm = "adaln_lct_k2" if bb in ("vit", "swin") else "film_lct_k2"
-          runs_cond = lr_data.get(fallback_arm, lr_data.get(winning_arm.replace("k4", "uniform"), []))
+        # Dynamically identify the best conditioned variant across candidate conditioning arms
+        best_cond_arm = None
+        best_mean_acc = -1.0
+        for arm_candidate, arm_runs in lr_data.items():
+          if arm_candidate in ("plain_base", "plain_medium", "plain_large", "oracle_cn2", "global_ctrl"):
+            continue
+          if not arm_runs:
+            continue
+          accs = [r["acc"] for r in arm_runs]
+          m_acc = np.nanmean(accs)
+          if m_acc > best_mean_acc:
+            best_mean_acc = m_acc
+            best_cond_arm = arm_candidate
+
+        runs_cond = lr_data.get(best_cond_arm, [])
 
         # Extract oracle if available
         runs_oracle = lr_data.get("oracle_cn2", [])
@@ -274,8 +321,9 @@ def plot_master_grid(data: dict[str, Any], out_path_8x3: Path, out_path_16x9: Pa
             ax.plot(x_cn2, y_oracle, color="#d95f02", linestyle=":", linewidth=1.2,
                     label=r"Oracle $C_n^2$", alpha=0.8)
           # Plot Conditioned Winning Model
-          if y_cond is not None:
-            cond_lbl = "AdaLN-LCT (K=4)" if bb in ("vit", "swin") else "FiLM-LCT (K=4)"
+          if y_cond is not None and best_cond_arm is not None:
+            cond_short = COND_DISPLAY_LABELS.get(best_cond_arm, best_cond_arm)
+            cond_lbl = f"Best: {cond_short}"
             ax.plot(x_cn2, y_cond, color=color, linestyle="-", marker="D", markersize=4.0,
                     linewidth=2.2, label=cond_lbl, zorder=5)
             if std_cond is not None and np.any(std_cond > 0):
@@ -288,26 +336,29 @@ def plot_master_grid(data: dict[str, Any], out_path_8x3: Path, out_path_16x9: Pa
           acc_cond = np.nanmean([r["acc"] for r in runs_cond]) if runs_cond else None
 
           badge_lines = []
+          if best_cond_arm is not None:
+            cond_short = COND_DISPLAY_LABELS.get(best_cond_arm, best_cond_arm)
+            badge_lines.append(f"Best: {cond_short}")
           if acc_cond is not None and acc_base is not None:
             gain_base = (acc_cond - acc_base) * 100.0
-            badge_lines.append(f"Δ(Cond - Base): +{gain_base:.2f}%")
+            badge_lines.append(f"Δ(Best - Base): {gain_base:+.2f}%")
           if acc_cond is not None and acc_lrg is not None:
             gain_lrg = (acc_cond - acc_lrg) * 100.0
-            badge_lines.append(f"Δ(Cond - Large): +{gain_lrg:.2f}%")
+            badge_lines.append(f"Δ(Best - Large): {gain_lrg:+.2f}%")
           if y_cond is not None and y_plain_base is not None and len(y_cond) > 0:
             ext_gain = (y_cond[-1] - y_plain_base[-1]) * 100.0
-            badge_lines.append(f"Extreme Gain: +{ext_gain:.1f}%")
+            badge_lines.append(f"Extreme Gain: {ext_gain:+.1f}%")
 
           if badge_lines:
             badge_text = "\n".join(badge_lines)
             ax.text(
                 0.03, 0.05, badge_text,
                 transform=ax.transAxes,
-                fontsize=7.5,
+                fontsize=6.5 if aspect == "8x3" else 7.0,
                 family="monospace",
                 fontweight="bold",
                 verticalalignment="bottom",
-                bbox=dict(boxstyle="round,pad=0.3", facecolor="#ffffff", edgecolor="#cccccc", alpha=0.85)
+                bbox=dict(boxstyle="round,pad=0.25", facecolor="#ffffff", edgecolor="#cccccc", alpha=0.88)
             )
 
         ax.set_xscale("log")
