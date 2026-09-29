@@ -31,7 +31,25 @@ if TYPE_CHECKING:  # pragma: no cover
 
   from csc.models.protocol import Classifier
 
-__all__ = ["available_models", "build_model", "config_class", "parameter_count"]
+__all__ = ["available_models", "build_model", "config_class", "is_modulation_param", "parameter_count"]
+
+
+def is_modulation_param(path: tuple[Any, ...], value: Any) -> bool:
+  """Predicate that returns True for modulation and conditioning parameters, False for backbone."""
+  path_str = "/".join(str(p).lower() for p in path)
+  keywords = (
+      "conditioning_encoder",
+      "cond_encoder",
+      "film",
+      "adaln",
+      "modulation",
+      "generator",
+      "resampler",
+      "lora",
+      "xattn",
+      "cross_attention",
+  )
+  return any(kw in path_str for kw in keywords)
 
 
 def available_models() -> list[str]:

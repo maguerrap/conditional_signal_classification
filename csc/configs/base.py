@@ -302,6 +302,13 @@ class TrainConfig:
   compute_dtype: Literal["float32", "bfloat16"] = "float32"
   param_dtype: Literal["float32"] = "float32"
 
+  #: Optional directory containing a pre-trained checkpoint to initialize weights from.
+  pretrained_checkpoint: str | None = None
+
+  #: If True, freeze all backbone parameters and train only the modulation generator
+  #: and conditioning reference encoder.
+  freeze_backbone: bool = False
+
   #: Warn when the input pipeline occupies more than this fraction of wall time.
   data_wait_warn_fraction: float = 0.05
 

@@ -28,7 +28,7 @@ from csc.configs.experiment import ExperimentConfig
 from csc.data.manifest import DatasetManifest
 from csc.data.pipeline import PipelineSpec, build_pipeline
 from csc.data.registry import resolve_dataset
-from csc.models.build import build_model, parameter_count
+from csc.models.build import build_model, is_modulation_param, parameter_count
 from csc.train.checkpoint import CheckpointManager, CheckpointPolicy
 from csc.train.logging import RunLogger
 from csc.train.steps import TrainState, eval_step, train_step
@@ -49,6 +49,7 @@ class TrainResult:
   final_metrics: dict[str, float]
   parameters: int
   wall_time_s: float
+  trainable_parameters: int | None = None
 
   def to_dict(self) -> dict[str, Any]:
     return dataclasses.asdict(self)
@@ -104,11 +105,32 @@ class Trainer:
 
     self.total_steps = config.train.total_steps(self.train_data.steps_per_epoch)
     model = build_model(config.model, rngs=nnx.Rngs(config.train.seed))
-    optimizer = nnx.Optimizer(model, build_optimizer(config.optim, self.total_steps), wrt=nnx.Param)
+
+    if config.train.pretrained_checkpoint:
+      ckpt_path = Path(config.train.pretrained_checkpoint).resolve()
+      if (ckpt_path / "state").exists():
+        mgr = CheckpointManager(ckpt_path.parent)
+        mgr.restore_named(model, tag=ckpt_path.name)
+      else:
+        mgr = CheckpointManager(ckpt_path)
+        mgr.restore_named(model, tag="best")
+
+    flat = nnx.state(model, nnx.Param).flat_state()
+    self.parameters = sum(x.size for _, x in flat)
+
+    if config.train.freeze_backbone:
+      self.trainable_parameters = sum(x.size for path, x in flat if is_modulation_param(path, x))
+      wrt_filter = is_modulation_param
+    else:
+      self.trainable_parameters = self.parameters
+      wrt_filter = nnx.Param
+
+    optimizer = nnx.Optimizer(
+      model, build_optimizer(config.optim, self.total_steps), wrt=wrt_filter
+    )
     self.state = TrainState(
       model, optimizer, head=config.model.head, conditioning=config.model.conditioning
     )
-    self.parameters = parameter_count(model)
 
     self.checkpoints = CheckpointManager(
       run.checkpoints,
@@ -129,6 +151,8 @@ class Trainer:
         "model": config.model.name,
         "conditioning": config.model.conditioning.mechanism,
         "parameters": self.parameters,
+        "trainable_parameters": self.trainable_parameters,
+        "freeze_backbone": config.train.freeze_backbone,
         "total_steps": self.total_steps,
       },
       stdout=stdout,
@@ -160,6 +184,8 @@ class Trainer:
       f"head            {self.config.model.head.kind}",
       f"conditioning    {self.config.model.conditioning.mechanism}",
       f"parameters      {self.parameters:,}",
+      f"trainable params {self.trainable_parameters:,}",
+      f"freeze backbone  {self.config.train.freeze_backbone}",
       f"resolution      {self.train_data.resolution}",
       # Whether the run read shards or a pack, and at what geometry.  Otherwise a slow run and a
       # fast one are indistinguishable afterwards from anything in the run directory.
@@ -281,6 +307,7 @@ class Trainer:
       best_step=self.checkpoints.best_step,
       final_metrics=final_metrics,
       parameters=self.parameters,
+      trainable_parameters=self.trainable_parameters,
       wall_time_s=round(time.perf_counter() - started, 2),
     )
     self.logger.close()
