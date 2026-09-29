@@ -247,7 +247,12 @@ class CheckpointManager:
         )
         plain_template = build_model(plain_cfg, rngs=nnx.Rngs(0))
         restored = checkpointer.restore(target / "state", target=nnx.state(plain_template))
-        nnx.update(model, restored)
+
+        flat_model = dict(nnx.state(model).flat_state())
+        flat_restored = dict(nnx.State(restored).flat_state())
+        filtered = {k: v for k, v in flat_restored.items() if k in flat_model}
+        nested_state = nnx.State.from_flat_path(filtered)
+        nnx.update(model, nested_state)
       else:
         raise
     record = target / "metric.json"
