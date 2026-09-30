@@ -16,9 +16,70 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 
+from collections import defaultdict
 import sys
 sys.path.insert(0, ".")
-from scripts.plot_master_unified_study import collect_data, MODELS, COND_DISPLAY_LABELS
+from scripts.plot_master_unified_study import (
+    load_run_results,
+    MODELS,
+    MODELS_MAP,
+    ARMS,
+    COND_DISPLAY_LABELS,
+)
+
+PEFT_ARMS = {
+    "peft_frozen_lct_k4",
+    "peft_frozen_lct_uniform",
+    "peft_full_ft_lct_k4",
+}
+ALL_ARMS = set(ARMS) | PEFT_ARMS
+
+HERO_DISPLAY_LABELS = dict(COND_DISPLAY_LABELS)
+HERO_DISPLAY_LABELS.update({
+    "peft_frozen_lct_k4": "PEFT-Frozen (K=4)",
+    "peft_frozen_lct_uniform": "PEFT-Frozen (Unif)",
+    "peft_full_ft_lct_k4": "Fine-Tuned (K=4)",
+})
+
+def collect_hero_data(workdirs: list[Path]) -> dict[str, Any]:
+    """Scan workdirs and extract runs for both scratch and fine-tuned models."""
+    data = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    total_found = 0
+    total_loaded = 0
+    for wd in workdirs:
+        if not wd.exists():
+            continue
+        runs = list(wd.glob("**/eval/best/results.h5"))
+        total_found += len(runs)
+        for r in runs:
+            parts = r.parts
+            bb = None
+            for p in parts:
+                if p in MODELS_MAP:
+                    bb = MODELS_MAP[p]
+                    break
+            if bb is None:
+                continue
+            lr = None
+            for l in ["3e-4", "1e-3", "3e-3"]:
+                if f"lr_{l}" in parts or l in parts:
+                    lr = f"lr_{l}"
+                    break
+            if lr is None:
+                continue
+            arm = None
+            for p in parts:
+                if p in ALL_ARMS:
+                    arm = p
+                    break
+            if arm is None:
+                continue
+            res = load_run_results(r)
+            if res is not None:
+                data[bb][lr][arm].append(res)
+                total_loaded += 1
+    print(f"Loaded {total_loaded} / {total_found} evaluation results from {len(workdirs)} workdirs.")
+    return data
 
 # Custom tailored y-limits for each backbone to maximize visual contrast of the gap
 CUSTOM_YLIMS = {
@@ -170,8 +231,8 @@ def render_hero_grid(best_models: dict, layout: str, out_png: Path, out_pdf: Pat
             ax.plot(x_cn2, y_o, color="#d95f02", linestyle="-.", linewidth=1.2,
                     label=r"Oracle $C_n^2$ Bound", alpha=0.75, zorder=2)
 
-        # 4. Best Conditioned Winning Model
-        cond_label_short = COND_DISPLAY_LABELS.get(c_arm, c_arm)
+        # 4. Best Conditioned Winning Model (Scratch or Fine-Tuned)
+        cond_label_short = HERO_DISPLAY_LABELS.get(c_arm, c_arm)
         if y_c is not None:
             ax.plot(x_cn2, y_c, color=color, linestyle="-", marker="D", markersize=4.5,
                     linewidth=2.4, label=f"Best Conditioned ({cond_label_short})", zorder=5)
@@ -268,19 +329,24 @@ def render_hero_grid(best_models: dict, layout: str, out_png: Path, out_pdf: Pat
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--workdir", default="runs/master_unified_conditioning")
+    parser.add_argument(
+        "--workdirs",
+        nargs="+",
+        default=["runs/master_unified_conditioning", "runs/modulation_peft_study"],
+        help="Directories containing evaluation runs.",
+    )
     parser.add_argument("--artifact-dir", default="/home/lzepedanunez_google_com/.gemini/antigravity/brain/dee0f751-3379-4d64-be3b-6172b8763589")
     parser.add_argument("--fig-dir", default="figures/master_unified")
     args = parser.parse_args()
 
-    workdir = Path(args.workdir)
+    workdirs = [Path(wd) for wd in args.workdirs]
     art_dir = Path(args.artifact_dir)
     fig_dir = Path(args.fig_dir)
     art_dir.mkdir(parents=True, exist_ok=True)
     fig_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"Loading data from {workdir}...")
-    data = collect_data([workdir])
+    print(f"Loading data from {workdirs}...")
+    data = collect_hero_data(workdirs)
 
     print("Extracting best models per backbone...")
     best_models = extract_best_models(data)
