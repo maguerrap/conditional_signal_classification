@@ -229,6 +229,7 @@ __marimo__/
 *.png
 *.pdf
 figures/*.pdf
+*.zip
 
 # Data
 *.h5
