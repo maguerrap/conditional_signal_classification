@@ -142,12 +142,12 @@ To expand beyond spatial convolutional and standard attention backbones, two spe
 ### 6.1 Fourier Neural Operators (FNO-2D)
 - **Physical Rationale:** Optical wave propagation in turbulent media obeys the paraxial Helmholtz wave equation. The 2D Fourier Neural Operator parameterizes integral operators directly in Fourier space with truncated spectral modes ($M_x = M_y = 12$, feature width $d = 64$), providing continuous resolution invariance and non-local receptive fields across the beam wavefront.
 - **Conditioning Integration:** Modulated via zero-initialized FiLM affine scaling on spectral feature channels.
-- **Empirical Status:** Rapid convergence on the 13-$C_n^2$ study dataset (validation accuracy >96.5% within 4,000 steps).
+- **Empirical Status:** Rapid convergence on the 13-$C_n^2$ study dataset (validation accuracy: 96.99%, test accuracy on 9,750 unseen samples: **96.52%**).
 
 ### 6.2 Vision Mamba (VMamba / S6 Selective State Space Model)
 - **Computational Rationale:** Attention mechanisms scale quadratically ($O(N^2)$) with token count. Vision Mamba utilizes continuous-time state-space models ($d_{\text{state}}=16$, $d=64$) discretized with data-dependent selectivity and computed concurrently across sequence lengths via `jax.lax.associative_scan`.
 - **2D Cross-Scan Module:** Scans optical wavefront patches across 4 orthogonal trajectories (horizontal forward/reverse, vertical forward/reverse) to achieve isotropic 2D receptive fields with strictly linear $O(N)$ complexity.
-- **Empirical Status:** Rapid convergence on the 13-$C_n^2$ study dataset, achieving >93% validation accuracy at only 221k parameters.
+- **Empirical Status:** Rapid convergence on the 13-$C_n^2$ study dataset, achieving >95% validation accuracy at only 221k parameters.
 
 ---
 
