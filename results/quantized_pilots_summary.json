@@ -46,9 +46,9 @@
         "bitrate_kbits": 40.0
       },
       "10": {
-        "accuracy": 0.9666666666666667,
+        "accuracy": 0.9665641025641025,
         "weak_accuracy": 0.9948888888888889,
-        "severe_accuracy": 0.9424761904761905,
+        "severe_accuracy": 0.9422857142857143,
         "bitrate_kbits": 6.4
       },
       "5": {
@@ -191,8 +191,8 @@
         "bitrate_kbits": 160.0
       },
       "8": {
-        "accuracy": 0.9422564102564103,
-        "weak_accuracy": 0.974,
+        "accuracy": 0.9423589743589743,
+        "weak_accuracy": 0.9742222222222222,
         "severe_accuracy": 0.915047619047619,
         "bitrate_kbits": 80.0
       },
@@ -235,9 +235,9 @@
         "bitrate_kbits": 6.4
       },
       "5": {
-        "accuracy": 0.6431794871794871,
+        "accuracy": 0.6433846153846153,
         "weak_accuracy": 0.4368888888888889,
-        "severe_accuracy": 0.82,
+        "severe_accuracy": 0.8203809523809524,
         "bitrate_kbits": 1.6
       }
     },
@@ -345,9 +345,9 @@
         "bitrate_kbits": 160.0
       },
       "25": {
-        "accuracy": 0.8072820512820513,
+        "accuracy": 0.8073846153846154,
         "weak_accuracy": 0.8733333333333333,
-        "severe_accuracy": 0.7506666666666667,
+        "severe_accuracy": 0.7508571428571429,
         "bitrate_kbits": 40.0
       },
       "10": {
@@ -357,9 +357,9 @@
         "bitrate_kbits": 6.4
       },
       "5": {
-        "accuracy": 0.7606153846153846,
+        "accuracy": 0.7607179487179487,
         "weak_accuracy": 0.8271111111111111,
-        "severe_accuracy": 0.7036190476190476,
+        "severe_accuracy": 0.7038095238095238,
         "bitrate_kbits": 1.6
       }
     },

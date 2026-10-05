@@ -185,14 +185,16 @@ def run_ood_scintillation_benchmark():
   for i in range(len(MODELS)):
     ax.vlines(x[i], ret_plain[i], ret_cond[i], colors="#7f7f7f", linestyles="dotted", alpha=0.7)
     delta_ret = ret_cond[i] - ret_plain[i]
+    sign = "+" if delta_ret > 0 else ""
+    ann_color = "#2ca02c" if delta_ret >= 0 else "#d62728"
     ax.annotate(
-      f"+{delta_ret:.1f}%",
+      f"{sign}{delta_ret:.1f}%",
       xy=(x[i], (ret_plain[i] + ret_cond[i]) / 2.0),
       xytext=(8, -3),
       textcoords="offset points",
       fontsize=8.5,
       fontweight="bold",
-      color="#2ca02c",
+      color=ann_color,
     )
 
   ax.set_xticks(x)

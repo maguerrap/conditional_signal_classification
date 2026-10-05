@@ -138,7 +138,7 @@ def main():
   ax.set_title(r"(a) Fourier Neural Operator vs Convolutional Baselines", fontweight="bold")
   ax.grid(True, which="both", ls=":", alpha=0.5)
   ax.legend(loc="lower left", framealpha=0.92)
-  ax.set_ylim(85, 101)
+  ax.set_ylim(78, 101)
 
   # Panel B: Vision Mamba (Linear SSM) vs Attention & Patch Transformers
   ax = axes[1]
@@ -159,6 +159,17 @@ def main():
   vm_c = [vmamba_adaln_acc[c] for c in cn2_list]
   ax.plot(cn2_list, [y * 100 for y in vm_p], "--o", color="#1f77b4", lw=2.2, ms=5, label="VMamba Plain (0.22M, 50x smaller!)")
   ax.plot(cn2_list, [y * 100 for y in vm_c], "-s", color="#08519c", lw=2.5, ms=5, label="VMamba AdaLN (0.32M, K=4)")
+
+  # Swin collapse annotation
+  ax.annotate(
+    "Swin Plain drops to 65.0%",
+    xy=(6.0e-8, 78.2),
+    xytext=(1.2e-8, 80.0),
+    arrowprops=dict(arrowstyle="->", color="#e377c2", lw=1.2),
+    fontsize=8.5,
+    color="#e377c2",
+    fontweight="bold",
+  )
 
   ax.set_xscale("log")
   ax.set_xlabel(r"Refractive Index Structure Constant $C_n^2$ ($\mathrm{m}^{-2/3}$)")

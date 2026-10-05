@@ -309,7 +309,7 @@ def evaluate_quantization_and_downsampling():
     bits = [1, 2, 4, 8, 16]
     accs = [q_data[str(b)]["accuracy"] * 100 for b in bits]
     ax1.plot(
-      bits,
+      range(len(bits)),
       accs,
       marker="o",
       linewidth=2.2,
@@ -321,7 +321,7 @@ def evaluate_quantization_and_downsampling():
   ax1.set_xlabel("ADC Bit-Depth per Pixel", fontsize=11, fontweight="bold")
   ax1.set_ylabel("Classification Accuracy (%)", fontsize=11, fontweight="bold")
   ax1.set_title("(a) Resilience to Pilot ADC Quantization", fontsize=12, fontweight="bold")
-  ax1.set_xticks([1, 2, 4, 8, 16])
+  ax1.set_xticks(range(len(bits)))
   ax1.set_xticklabels(["1-bit\n(Sign)", "2-bit", "4-bit", "8-bit", "16-bit\n(Full)"])
   ax1.grid(True, linestyle="--", alpha=0.5)
   ax1.legend(frameon=True, fontsize=9)
@@ -335,7 +335,7 @@ def evaluate_quantization_and_downsampling():
     res_list = [5, 10, 25, 50]
     accs = [d_data[str(r)]["accuracy"] * 100 for r in res_list]
     ax2.plot(
-      res_list,
+      range(len(res_list)),
       accs,
       marker="s",
       linewidth=2.2,
@@ -347,8 +347,8 @@ def evaluate_quantization_and_downsampling():
   ax2.set_xlabel("Pilot Spatial Resolution (pixels)", fontsize=11, fontweight="bold")
   ax2.set_ylabel("Classification Accuracy (%)", fontsize=11, fontweight="bold")
   ax2.set_title("(b) Resilience to Pilot Spatial Decimation", fontsize=12, fontweight="bold")
-  ax2.set_xticks([5, 10, 25, 50])
-  ax2.set_xticklabels(["5x5\n(100x comp)", "10x10\n(25x comp)", "25x25\n(4x comp)", "50x50\n(Full)"])
+  ax2.set_xticks(range(len(res_list)))
+  ax2.set_xticklabels(["5×5\n(100× comp)", "10×10\n(25× comp)", "25×25\n(4× comp)", "50×50\n(Full)"])
   ax2.grid(True, linestyle="--", alpha=0.5)
   ax2.legend(frameon=True, fontsize=9)
 
