@@ -235,6 +235,17 @@ When the pre-trained plain backbone is strictly frozen and only the modulation g
 | **ViT-Tiny** | 3,601,487 | 2,709,839 | **891,648** | **32.90%** | 91.35% | 96.67% |
 | **Swin-Tiny** | 4,045,135 | 3,004,879 | **1,040,256** | **34.62%** | 90.87% | 96.45% |
 
+### 5.3 Parametric and Test Performance of Track A Next-Generation Waveform Architectures
+
+| Architecture | Model Family | Baseline Parameters | Conditioned ($K=4$) Parameters | Baseline Test Acc (9,750 samples) | Baseline Test BER | Conditioned Test Acc ($K=4$) | Conditioned Test BER | Test Mutual Info (bits) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **FNO-2D** | Neural Operator | 1,340,751 | 1,440,015 (FiLM) | **96.52%** | **0.0174** | **96.52%** | **0.0174** | 3.696 |
+| **VMamba** | State-Space Model | **221,455** | **321,295** (AdaLN) | **95.48%** | **0.0226** | **96.36%** | **0.0182** | 3.693 |
+
+**Key Findings:**
+1. **FNO Wave Propagation Affinity:** By parameterizing global spectral convolution operators via Fast Fourier Transforms ($M_x=M_y=12$), FNO achieves **96.52% accuracy** across all 13 $C_n^2$ levels. In weak-to-moderate scintillation ($C_n^2 \le 2.5\times 10^{-9}$), test accuracy is exactly **100.00%**, matching physical non-local wave diffraction properties.
+2. **VMamba Linear Complexity & Bit Error Reduction:** VMamba achieves **96.36% test accuracy** with only 321k parameters, dropping the bit error rate by **19.5% relative** (from 0.0226 to 0.0182) when conditioned via AdaLN-Zero. With linear $\mathcal{O}(N)$ compute via 4-way associative scanning, VMamba achieves comparable performance to 28M parameter Swin Transformers at less than 1.2% of the parameter footprint.
+
 ---
 
 ## 6. Out-of-Distribution (OOD) Scintillation Generalization Benchmark

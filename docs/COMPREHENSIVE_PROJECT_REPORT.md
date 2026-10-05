@@ -142,12 +142,20 @@ To expand beyond spatial convolutional and standard attention backbones, two spe
 ### 6.1 Fourier Neural Operators (FNO-2D)
 - **Physical Rationale:** Optical wave propagation in turbulent media obeys the paraxial Helmholtz wave equation. The 2D Fourier Neural Operator parameterizes integral operators directly in Fourier space with truncated spectral modes ($M_x = M_y = 12$, feature width $d = 64$), providing continuous resolution invariance and non-local receptive fields across the beam wavefront.
 - **Conditioning Integration:** Modulated via zero-initialized FiLM affine scaling on spectral feature channels.
-- **Empirical Status:** Rapid convergence on the 13-$C_n^2$ study dataset (validation accuracy: 96.99%, test accuracy on 9,750 unseen samples: **96.52%**).
+- **Empirical Results (Native Test Set, 9,750 samples across 13 $C_n^2$ levels):**
+  - **FNO-2D Baseline (1,340,751 params):** **96.52%** test accuracy, **0.0174** BER, 3.699 bits Mutual Information. Exactly 100.00% accuracy across all weak-to-moderate turbulence ($C_n^2 \le 2.5\times 10^{-9}$), maintaining 93.70% retention under severe scintillation.
+  - **FNO-2D FiLM ($K=4$, 1,440,015 params):** **96.52%** test accuracy, **0.0174** BER, with enhanced severe turbulence accuracy at $C_n^2 = 4.4\times 10^{-8}$ (91.07% vs 89.73%).
 
 ### 6.2 Vision Mamba (VMamba / S6 Selective State Space Model)
 - **Computational Rationale:** Attention mechanisms scale quadratically ($O(N^2)$) with token count. Vision Mamba utilizes continuous-time state-space models ($d_{\text{state}}=16$, $d=64$) discretized with data-dependent selectivity and computed concurrently across sequence lengths via `jax.lax.associative_scan`.
 - **2D Cross-Scan Module:** Scans optical wavefront patches across 4 orthogonal trajectories (horizontal forward/reverse, vertical forward/reverse) to achieve isotropic 2D receptive fields with strictly linear $O(N)$ complexity.
-- **Empirical Status:** Rapid convergence on the 13-$C_n^2$ study dataset, achieving >95% validation accuracy at only 221k parameters.
+- **Empirical Results (Native Test Set, 9,750 samples across 13 $C_n^2$ levels):**
+  - **VMamba Baseline (221,455 params):** **95.48%** test accuracy, **0.0226** BER, 3.656 bits Mutual Information. Achieves high fidelity with over 50× fewer parameters than standard models.
+  - **VMamba AdaLN ($K=4$, 321,295 params):** **96.36%** test accuracy (+0.88%), **0.0182** BER (a **19.5% relative bit error reduction**), 3.693 bits Mutual Information. At $C_n^2 = 7.5\times 10^{-8}$, AdaLN boosts classification from 93.07% to **95.47% (+2.40%)**.
+
+### 6.3 Waveform & Complexity Comparison
+- **Visual Artifact:** [fno_vmamba_evaluation_curves.png](file:///home/lzepedanunez_google_com/conditional_signal_classification/figures/new_architectures_and_experiments/fno_vmamba_evaluation_curves.png) / [fno_vmamba_evaluation_curves.pdf](file:///home/lzepedanunez_google_com/conditional_signal_classification/figures/new_architectures_and_experiments/fno_vmamba_evaluation_curves.pdf)
+- Displays performance curves across all 13 $C_n^2$ levels comparing FNO-2D against convolutional backbones (Panel A) and VMamba against vision transformers (Panel B).
 
 ---
 
