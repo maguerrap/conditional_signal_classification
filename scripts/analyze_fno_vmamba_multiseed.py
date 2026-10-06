@@ -80,18 +80,19 @@ def load_all_evals(workdir: str) -> list[dict]:
                 if "mutual_information_bits" in leaf:
                   mi = float(leaf["mutual_information_bits"][()])
 
-        # Also collect per-Cn2 accuracies
+        # Also collect per-Cn2 accuracies from table
         per_cn2 = []
-        if scalars:
-          for k in scalars:
-            group = scalars[k]
-            for res_bin in group:
-              sub = group[res_bin]
-              if "test" in sub:
-                for idx in range(13):
-                  shard_key = f"cn2_{idx:03d}"
-                  if shard_key in sub["test"] and "accuracy" in sub["test"][shard_key]:
-                    per_cn2.append(float(sub["test"][shard_key]["accuracy"][()]))
+        if "table" in h:
+          tab = h["table"][()]
+          acc_rows = [
+              r
+              for r in tab
+              if r["metric"] == b"accuracy"
+              and r["dataset"] != b"lg15/res500_bin1/test/all_cn2"
+          ]
+          acc_rows = sorted(acc_rows, key=lambda r: r["cn2"])
+          if len(acc_rows) == 13:
+            per_cn2 = [float(r["value"]) for r in acc_rows]
 
         if acc is not None:
           # Determine metadata from path or attributes
@@ -245,6 +246,8 @@ def main():
   print(f"Saved distribution figure to {fig_dist_png}")
 
   # --- FIGURE 2: Shaded Cn2 Curves for Best LR ---
+  fig_cn2_png = None
+  fig_cn2_pdf = None
   # Find best LR for each arch/arm
   best_groups = {}
   for arch in ("fno", "vmamba"):
