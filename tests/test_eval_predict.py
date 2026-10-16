@@ -38,6 +38,7 @@ class StubClassifier(nnx.Module):
     x,
     *,
     cond=None,
+    cond_chars=None,
     cond_mask=None,
     cond_scalar=None,
     cond_pool=None,

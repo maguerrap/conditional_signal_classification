@@ -124,7 +124,7 @@ def generate_shard(
           config.coeff_phase_sigma,
           rng,
         )
-        symbol, pilots = propagator.run(coefficients, cn2, seed)
+        symbol, pilots = propagator.run_binned(coefficients, cn2, seed)
         writer.set(
           row,
           class_index,

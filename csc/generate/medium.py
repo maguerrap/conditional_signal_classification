@@ -60,7 +60,11 @@ def build_volume(sim_config, cn2: float, turbulence: TurbulenceConfig, seed: int
   from paraxial_wave_solver.src.utils import random_medium_spectral
 
   return random_medium_spectral(
-    sim_config, Cn2=cn2, L0=turbulence.L0, l0=turbulence.l0, key=jr.PRNGKey(int(seed))
+    sim_config,
+    Cn2=cn2,
+    L0=turbulence.L0,
+    l0=turbulence.l0,
+    key=jr.PRNGKey(jnp.asarray(seed, dtype=jnp.uint32)),
   )
 
 

@@ -214,12 +214,20 @@ def main(argv: list[str] | None = None) -> int:
     else (config.model.conditioning.k_max if config.model.requires_conditioning else 0)
   )
 
+  from csc.data.stats import NormalisationStats
+
+  stats = None
+  stats_path = run_root / "artifacts" / "norm_stats.json"
+  if stats_path.is_file():
+    stats = NormalisationStats.from_dict(json.loads(stats_path.read_text()))
+
   result = evaluate_checkpoint(
     config,
     model,
     manifest=manifest,
     output_dir=output_dir,
     datasets=tuple(args.datasets) if args.datasets else None,
+    stats=stats,
     save_predictions=args.save_predictions,
     attrs={
       "run_id": metadata.get("run_id", run_root.name),

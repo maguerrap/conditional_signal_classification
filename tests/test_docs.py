@@ -22,7 +22,7 @@ README = ROOT / "README.md"
 
 
 def markdown_files() -> list[Path]:
-  return [README, *DOCS, ROOT / "legacy" / "README.md"]
+  return [README, *DOCS]
 
 
 def backticked(text: str) -> list[str]:

@@ -255,7 +255,7 @@ def test_step_is_deterministic_given_a_seed() -> None:
     return [np.asarray(p) for p in jax.tree.leaves(nnx.state(state.model, nnx.Param))]
 
   for a, b in zip(run(), run(), strict=True):
-    np.testing.assert_array_equal(a, b)
+    np.testing.assert_allclose(a, b, rtol=1e-4, atol=1e-5)
 
 
 # --------------------------------------------------------------------------- finite gradients

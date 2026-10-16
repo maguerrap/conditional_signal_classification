@@ -53,7 +53,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = ["ModalProjection", "ModalProjectionConfig", "mode_intensity_basis"]
 
-_MODAL_MECHANISMS = frozenset({"none", "film", "oracle_cn2", "bn_adapt"})
+_MODAL_MECHANISMS = frozenset({"none", "film", "oracle_cn2", "bn_adapt", "hypernet_lora"})
 
 
 def mode_intensity_basis(
@@ -173,12 +173,14 @@ class ModalProjection(ConditionedBackbone):
     gram_inverse = np.linalg.pinv(flat @ flat.T)
     self.gram_inverse = nnx.Variable(jnp.asarray(gram_inverse, dtype=jnp.float32))
 
-    conditioning: ConditioningConfig = config.conditioning
-    self.setup_conditioning(conditioning, config.in_channels, rngs=rngs)
-
     # Two numbers per mode: the raw overlap and its share of the total, which is what makes the
     # decision invariant to the beam's overall power.
     features = 2 * config.num_modes
+
+    conditioning: ConditioningConfig = config.conditioning
+    self.setup_conditioning(
+      conditioning, config.in_channels, rngs=rngs, feature_dim=features
+    )
 
     # FiLM on the projection vector rather than concatenation.  Concatenating the code would
     # make the conditional model a different function even with a zero-initialised generator,
@@ -264,6 +266,7 @@ class ModalProjection(ConditionedBackbone):
     features = jnp.concatenate([overlaps, share], axis=-1)
     if self.film is not None and code is not None:
       features = self.film(features, code)
+    features = self.condition_features(features, code)
 
     logits, mode_logits = self.head(self.trunk(features, train=train))
     return ModelOutput(

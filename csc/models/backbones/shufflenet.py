@@ -36,7 +36,9 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = ["ShuffleNetV2", "ShuffleNetV2Block", "ShuffleNetV2Config"]
 
-_SHUFFLENET_MECHANISMS = frozenset({"none", "film", "oracle_cn2", "bn_adapt", "hypernet_lora"})
+_SHUFFLENET_MECHANISMS = frozenset(
+  {"none", "film", "oracle_cn2", "bn_adapt", "hypernet_lora", "channel_concat"}
+)
 
 
 class ShuffleNetV2Block(nnx.Module):
@@ -199,8 +201,12 @@ class ShuffleNetV2(ConditionedBackbone):
     self.num_modes = config.num_modes
     self.stem_pool = config.stem_pool
 
+    stem_channels = config.in_channels
+    if config.conditioning.mechanism == "channel_concat":
+      stem_channels += config.conditioning.k_max * config.in_channels
+
     self.stem = ConvBlock(
-      config.in_channels,
+      stem_channels,
       config.stem_features,
       stride=config.stem_stride,
       norm_groups=config.norm_groups,
@@ -310,6 +316,7 @@ class ShuffleNetV2(ConditionedBackbone):
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
     x = self.adapt_input(x, cond, cond_mask)
+    x = self.concat_references(x, cond, cond_mask)
 
     x = self.stem(x)
     if self.stem_pool:

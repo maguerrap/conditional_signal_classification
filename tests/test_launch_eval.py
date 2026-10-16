@@ -143,3 +143,56 @@ def test_the_run_copy_is_used_when_the_original_is_gone(tmp_path: Path) -> None:
 
   _replay_config_side_effects(run, metadata_path=run / "metadata.json")
   assert marker.read_text() == "copy"
+
+
+def test_eval_loads_norm_stats_from_artifacts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+  """csc-eval must pass the training split's recorded norm_stats.json to evaluate_checkpoint."""
+  import csc.eval.evaluator as evaluator_mod
+  import csc.models.build as build_mod
+  import csc.train.checkpoint as ckpt_mod
+  from csc.data.stats import NormalisationStats
+  from csc.eval.evaluator import EvaluationResult
+
+  run = write_run(tmp_path / "run")
+  (run / "artifacts").mkdir(parents=True, exist_ok=True)
+  expected_stats = NormalisationStats(
+    mean=1.7079, std=7.7154, n_samples=1000, observable="intensity", resolution=32
+  )
+  (run / "artifacts" / "norm_stats.json").write_text(json.dumps(expected_stats.to_dict()))
+
+  manifest_path = tmp_path / "manifest.json"
+  manifest_path.write_text(json.dumps({"root": str(tmp_path), "shards": [], "stats": {}}))
+
+  class DummyModel:
+    def eval(self) -> None:
+      pass
+
+  class DummyManager:
+    def __init__(self, path: Path) -> None:
+      pass
+
+    def restore_named(self, model, name: str) -> dict:
+      return {"step": 100}
+
+  captured_stats = []
+
+  def fake_evaluate_checkpoint(config, model, *, manifest, output_dir, stats=None, **kwargs):
+    captured_stats.append(stats)
+    return EvaluationResult(
+      results_path=Path(output_dir) / "results.h5",
+      predictions_path=None,
+      per_dataset={},
+      aggregate={},
+    )
+
+  monkeypatch.setattr(build_mod, "build_model", lambda cfg, rngs: DummyModel())
+  monkeypatch.setattr(build_mod, "parameter_count", lambda m: 42)
+  monkeypatch.setattr(ckpt_mod, "CheckpointManager", DummyManager)
+  monkeypatch.setattr(evaluator_mod, "evaluate_checkpoint", fake_evaluate_checkpoint)
+
+  main(["--run", str(run), "--manifest", str(manifest_path), "--quiet"])
+  assert len(captured_stats) == 1
+  assert captured_stats[0] == expected_stats
+
+
+

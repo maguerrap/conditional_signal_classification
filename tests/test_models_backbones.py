@@ -59,6 +59,10 @@ SMALL: dict[str, dict] = {
     num_heads=2,
     register_tokens=1,
   ),
+  "fno": dict(modes_x=4, modes_y=4, width=16, depth=2, norm_groups=4, mlp_hidden=(16,)),
+  "vmamba": dict(
+    resolution=RESOLUTION, patch_size=16, dim=16, d_state=4, depth=2, mlp_hidden=(16,)
+  ),
 }
 
 #: A resolution every registered model accepts at its shipping defaults: divisible by the

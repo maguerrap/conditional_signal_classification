@@ -123,10 +123,14 @@ class SampleConditioning:
       pilots = record.pilots
       available = pilots.shape[0]
       k = self._draw_k(rng, available)
-      if getattr(self.config, "deterministic_pilots", False):
+      if (
+        getattr(self.config, "deterministic_pilots", False)
+        or self.config.mechanism == "channel_concat"
+        or k == available
+      ):
         chosen = np.arange(k, dtype=np.int64)
       else:
-        chosen = rng.choice(available, size=k, replace=False)
+        chosen = np.sort(rng.choice(available, size=k, replace=False))
       chars = chosen.astype(np.int32)
       return pilots[chosen], chars, np.full(k, record.realization_id, dtype=np.int64)
 
@@ -151,8 +155,6 @@ class SampleConditioning:
       if not self.training and fixed_char is not None:
         chosen = [int(fixed_char)]
         k = 1
-      elif getattr(self.config, "deterministic_pilots", False):
-        chosen = list(candidates[:k])
       else:
         chosen = list(rng.choice(candidates, size=k, replace=False))
 
@@ -174,10 +176,29 @@ class SampleConditioning:
     k = self._draw_k(rng, max(total - 1, 1))
 
     fields: list[np.ndarray] = []
+    chars: list[int] = []
     realizations: list[int] = []
     seen: set[tuple[int, int]] = set()
 
+    use_pilots = hasattr(self.source, "read_pilot") and all(
+      index.shards[s].has_pilots for s in candidate_shards
+    )
+    if use_pilots:
+      n_pilots = index.shards[candidate_shards[0]].n_pilots
+      if k <= n_pilots:
+        if (
+          getattr(self.config, "deterministic_pilots", False)
+          or self.config.mechanism == "channel_concat"
+          or k == n_pilots
+        ):
+          pilot_Order = np.arange(k, dtype=np.int32)
+        else:
+          pilot_Order = np.sort(rng.choice(n_pilots, size=k, replace=False)).astype(np.int32)
+      else:
+        pilot_Order = rng.integers(0, n_pilots, size=k, dtype=np.int32)
+
     while len(fields) < k:
+      slot = len(fields)
       for _ in range(_MAX_REJECTIONS):
         shard_id = int(rng.choice(candidate_shards))
         shard = index.shards[shard_id]
@@ -191,7 +212,13 @@ class SampleConditioning:
           continue
         seen.add((shard_id, realization))
         class_index = int(rng.integers(shard.num_classes))
-        fields.append(self.source.read_field(shard_id, realization, class_index))
+        if use_pilots:
+          p_idx = int(pilot_Order[slot])
+          fields.append(self.source.read_pilot(shard_id, realization, class_index, p_idx))
+          chars.append(p_idx)
+        else:
+          fields.append(self.source.read_field(shard_id, realization, class_index))
+          chars.append(class_index)
         realizations.append(global_id)
         break
       else:  # pragma: no cover - only on a degenerate single-realization dataset
@@ -199,7 +226,7 @@ class SampleConditioning:
           "could not find a reference from a different realization; the dataset is too "
           "small for this conditioning scope"
         )
-    return np.stack(fields), np.full(k, -1, dtype=np.int32), np.asarray(realizations, dtype=np.int64)
+    return np.stack(fields), np.asarray(chars, dtype=np.int32), np.asarray(realizations, dtype=np.int64)
 
   def __call__(self, record: SymbolRecord, rng: np.random.Generator) -> ConditioningResult:
     """Grain ``random_map`` signature: the RNG is derived per record, deterministically."""

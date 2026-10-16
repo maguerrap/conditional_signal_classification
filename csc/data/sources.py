@@ -159,6 +159,7 @@ class HDF5ShardSource:
 
     # Opened lazily, per process.  See the module docstring.
     self._handles: dict[str, h5py.File] = {}
+    self._mmap_cache: dict[int, dict[str, Any]] = {}
     self._owner_pid: int | None = None
     self._lock = threading.Lock()
 
@@ -168,18 +169,21 @@ class HDF5ShardSource:
     """Drop open handles before pickling to a worker process."""
     state = self.__dict__.copy()
     state["_handles"] = {}
+    state["_mmap_cache"] = {}
     state["_owner_pid"] = None
     state["_lock"] = None
     return state
 
   def __setstate__(self, state: dict[str, Any]) -> None:
     self.__dict__.update(state)
+    self._mmap_cache = {}
     self._lock = threading.Lock()
 
   def close(self) -> None:
     for handle in self._handles.values():
       handle.close()
     self._handles = {}
+    self._mmap_cache = {}
     self._owner_pid = None
 
   def _file(self, shard_id: int) -> h5py.File:
@@ -189,6 +193,7 @@ class HDF5ShardSource:
       # A fork happened.  The inherited handles belong to the parent and are unsafe to use,
       # so abandon them without closing -- closing would corrupt the parent's own state.
       self._handles = {}
+      self._mmap_cache = {}
       self._owner_pid = pid
 
     spec = self.index.shards[shard_id]
@@ -201,6 +206,41 @@ class HDF5ShardSource:
           handle = h5py.File(path, "r", rdcc_nbytes=self.rdcc_nbytes)
           self._handles[path] = handle
     return handle
+
+  def _arrays(self, shard_id: int) -> dict[str, Any]:
+    """Return fast zero-copy memmap views (or h5py datasets if chunked) for ``shard_id``."""
+    pid = os.getpid()
+    if self._owner_pid != pid:
+      self._handles = {}
+      self._mmap_cache = {}
+      self._owner_pid = pid
+    cached = self._mmap_cache.get(shard_id)
+    if cached is not None:
+      return cached
+
+    handle = self._file(shard_id)
+    spec = self.index.shards[shard_id]
+    path = spec.path if Path(spec.path).is_absolute() else str(Path(self.root) / spec.path)
+
+    def _as_fast_view(ds: h5py.Dataset) -> Any:
+      if ds.chunks is None and ds.compression is None:
+        offset = ds.id.get_offset()
+        if offset is not None and offset > 0:
+          return np.memmap(path, dtype=ds.dtype, mode="r", offset=offset, shape=ds.shape)
+      return ds
+
+    with self._lock:
+      cached = self._mmap_cache.get(shard_id)
+      if cached is None:
+        sym_name = SYMBOL_DATASET if SYMBOL_DATASET in handle else LEGACY_DATASET
+        entry: dict[str, Any] = {
+          "symbol": _as_fast_view(handle[sym_name]),
+          "pilot": _as_fast_view(handle[PILOT_DATASET]) if PILOT_DATASET in handle else None,
+          "seeds": np.asarray(handle["seeds"][:]) if "seeds" in handle else None,
+        }
+        self._mmap_cache[shard_id] = entry
+        cached = entry
+    return cached
 
   # -- source protocol ---------------------------------------------------
 
@@ -223,17 +263,16 @@ class HDF5ShardSource:
 
   def _read(self, shard_id: int, realization: int, class_index: int) -> SymbolRecord:
     spec = self.index.shards[shard_id]
-    handle = self._file(shard_id)
-    dataset_name = SYMBOL_DATASET if SYMBOL_DATASET in handle else LEGACY_DATASET
-    field = handle[dataset_name][realization, class_index]
+    views = self._arrays(shard_id)
+    field = views["symbol"][realization, class_index]
 
     pilots = None
-    if self.load_pilots:
-      pilots = handle[PILOT_DATASET][realization, class_index]
+    if self.load_pilots and views["pilot"] is not None:
+      pilots = views["pilot"][realization, class_index]
 
     seed = -1
-    if "seeds" in handle:
-      seed = int(handle["seeds"][realization, class_index])
+    if views["seeds"] is not None:
+      seed = int(views["seeds"][realization, class_index])
 
     return SymbolRecord(
       field=np.asarray(field),
@@ -253,9 +292,13 @@ class HDF5ShardSource:
     Used by the conditioning sampler for the ``same_cn2`` and ``global`` scopes, which need an
     arbitrary symbol rather than a whole labelled record.
     """
-    handle = self._file(shard_id)
-    dataset_name = SYMBOL_DATASET if SYMBOL_DATASET in handle else LEGACY_DATASET
-    return np.asarray(handle[dataset_name][realization, class_index])
+    return np.asarray(self._arrays(shard_id)["symbol"][realization, class_index])
+
+  def read_pilot(
+    self, shard_id: int, realization: int, class_index: int, pilot_index: int
+  ) -> np.ndarray:
+    """Read one pilot beam from ``psi_pilot`` without building a full record."""
+    return np.asarray(self._arrays(shard_id)["pilot"][realization, class_index, pilot_index])
 
   def shard_of(self, index: int) -> ShardSpec:
     return self.index.shards[self.index.locate(int(index))[0]]

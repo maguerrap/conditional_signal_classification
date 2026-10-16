@@ -91,12 +91,19 @@ def find_completed_runs(
 
   runs: list[Path] = []
   for status_file in sorted(workdir.glob("**/STATUS")):
+    try:
+      import json
+
+      if json.loads(status_file.read_text()).get("status") != "DONE":
+        continue
+    except Exception:
+      continue
     run_dir = status_file.parent
     results_path = run_dir / "eval" / subname / "results.h5"
     if results_path.is_file():
       continue
     if (run_dir / "config.json").is_file():
-      if pilot_char is not None:
+      if k is not None or pilot_char is not None or target_fed_oracle:
         try:
           import json
           cfg = json.loads((run_dir / "config.json").read_text())

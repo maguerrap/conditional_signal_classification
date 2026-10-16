@@ -658,7 +658,6 @@ scripts/         generate_dataset.sh · pack_memmap.py · train_model.sh · run_
                  bench_pipeline.py · compare_pairs.py · build_results_index.py
                  study_conditioning/  the paired study, one script per cell
 tests/           CPU-only, no real data required
-legacy/          the superseded implementation, kept as a document (see legacy/README.md)
 ```
 
 ### Further reading
@@ -671,7 +670,6 @@ legacy/          the superseded implementation, kept as a document (see legacy/R
 | [docs/data_format.md](docs/data_format.md) | The v2 shard layout, seed allocation, and the linearity invariant that checks it |
 | [docs/results_format.md](docs/results_format.md) | `results.h5`, `predictions.h5`, and every metric the evaluator writes |
 | [docs/adding_a_model.md](docs/adding_a_model.md) | Adding a backbone or a conditioning mechanism, and the five rules the tests enforce |
-| [legacy/README.md](legacy/README.md) | What the superseded code is still for, and which bug each file documents |
 
 Importing `csc` has **no side effects**: it does not import JAX, does not touch
 `CUDA_VISIBLE_DEVICES`, and does not enumerate devices. Only `csc.launch` and `csc.parallel`

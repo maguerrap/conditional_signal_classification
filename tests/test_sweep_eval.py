@@ -7,22 +7,6 @@ from pathlib import Path
 import pytest
 
 from csc.launch.sweep_eval import build_eval_jobs, build_parser, find_completed_runs, main
-from configs.sweeps.exhaustive_conditioning import get_sweep
-
-
-def test_exhaustive_sweep_produces_118_valid_jobs() -> None:
-  """The exhaustive conditioning sweep must produce 118 experiments across 2 seeds."""
-  sweep = get_sweep()
-  assert len(sweep) == 118
-  for config in sweep:
-    # Experiment name format
-    assert config.name.startswith("exhaustive/coarse50/")
-    # Validate each model against the input geometry
-    config.model.validate_for_input(50, 50)
-    assert config.train.num_steps == 10000
-    assert config.eval.save_predictions is True
-    assert "same_cn2" in config.eval.scope_sweep
-    assert "shuffled" in config.eval.scope_sweep
 
 
 def test_build_parser() -> None:

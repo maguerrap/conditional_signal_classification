@@ -40,7 +40,7 @@ if TYPE_CHECKING:  # pragma: no cover
 __all__ = ["VMamba", "VMambaConfig", "SelectiveScan2d", "VMambaBlock"]
 
 _VMAMBA_MECHANISMS = frozenset(
-  {"none", "adaln_zero", "film", "oracle_cn2", "bn_adapt", "channel_concat"}
+  {"none", "adaln_zero", "film", "oracle_cn2", "bn_adapt", "hypernet_lora", "channel_concat"}
 )
 
 

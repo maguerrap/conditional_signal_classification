@@ -217,15 +217,51 @@ def evaluate_checkpoint(
   scored: dict[str, dict] = {}
   cn2_by_dataset: dict[str, float] = {}
   sample_counts: dict[str, int] = {}
+  shard_counts: dict[str, int] = {}
 
+  resolved_shards: dict[str, tuple] = {}
   for name in names:
     try:
-      shards = resolve_dataset(name, manifest)
+      resolved_shards[name] = tuple(resolve_dataset(name, manifest))
     except (KeyError, ValueError) as exc:
       if datasets is not None:
         raise
       print(f"warning: skipping evaluation dataset {name!r}: {exc}", file=sys.stderr)
       continue
+
+  if stats is None and config.data.normalise.needs_dataset_statistics and resolved_shards:
+    from csc.data.pipeline import build_source
+    from csc.data.stats import compute_stats
+
+    target_res = config.data.array_resolution
+    try:
+      train_shards = tuple(resolve_dataset(config.data.dataset, manifest))
+      stat_source = build_source(
+        manifest,
+        train_shards,
+        memmap_dir=config.data.memmap_dir,
+        dataset=config.data.dataset,
+      )
+    except (KeyError, ValueError, FileNotFoundError):
+      seen_paths: set[str] = set()
+      pooled_shards = []
+      for shard_list in resolved_shards.values():
+        for s in shard_list:
+          if s.path not in seen_paths:
+            seen_paths.add(s.path)
+            pooled_shards.append(s)
+      stat_source = build_source(manifest, tuple(pooled_shards))
+
+    eff_res = target_res or stat_source.resolution
+    stats = compute_stats(
+      stat_source,
+      observable=config.data.observable,
+      resolution=eff_res,
+      max_samples=config.data.normalise.stats_samples,
+      seed=config.eval.seed,
+    )
+
+  for name, shards in resolved_shards.items():
     pipeline = build_pipeline(
       config.data.for_eval(name),
       manifest=manifest,
@@ -261,6 +297,7 @@ def evaluate_checkpoint(
     )
     cn2_by_dataset[name] = float(np.exp(np.average(np.log(levels), weights=weights)))
     sample_counts[name] = len(predictions)
+    shard_counts[name] = len(shards)
 
   if not scored:
     raise ValueError(
@@ -268,6 +305,7 @@ def evaluate_checkpoint(
     )
 
   evaluated_names = list(scored.keys())
+  aggregate = _aggregate(scored, cn2_by_dataset, shard_counts)
   results_path = output_dir / "results.h5"
   with ResultsWriter(results_path, attrs=attrs or {}) as writer:
     writer.write_meta(
@@ -287,7 +325,7 @@ def evaluate_checkpoint(
       writer.write_curve("risk_coverage", name, entry["risk_coverage"])
       writer.write_curve("error_hamming", name, entry["error_hamming"])
 
-    writer.write_aggregate(_aggregate(scored, cn2_by_dataset))
+    writer.write_aggregate(aggregate)
 
   predictions_path = None
   if save:
@@ -309,11 +347,15 @@ def evaluate_checkpoint(
     results_path=results_path,
     predictions_path=predictions_path,
     per_dataset=flat,
-    aggregate=_aggregate(scored, cn2_by_dataset),
+    aggregate=aggregate,
   )
 
 
-def _aggregate(scored: dict[str, dict], cn2: dict[str, float]) -> dict[str, float]:
+def _aggregate(
+  scored: dict[str, dict],
+  cn2: dict[str, float],
+  shard_counts: dict[str, int] | None = None,
+) -> dict[str, float]:
   """Metrics computed across turbulence levels rather than within one.
 
   ``auac`` -- the area under the accuracy-versus-log-Cn2 curve -- summarises the whole robustness
@@ -321,6 +363,11 @@ def _aggregate(scored: dict[str, dict], cn2: dict[str, float]) -> dict[str, floa
   ``cn2_at_ser_1e-2`` turns it into a physical claim: the turbulence strength a receiver
   tolerates at a 1% symbol error rate.
   """
+  if shard_counts is not None:
+    single_level = [n for n in scored if shard_counts.get(n, 1) == 1]
+    if len(single_level) >= 2:
+      scored = {n: scored[n] for n in single_level}
+
   if len(scored) < 2:
     return {}
 

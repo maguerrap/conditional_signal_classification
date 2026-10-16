@@ -61,6 +61,7 @@ _VIT_MECHANISMS = frozenset(
     "bn_adapt",
     "hypernet_lora",
     "token_concat_resampled",
+    "channel_concat",
   }
 )
 
@@ -197,10 +198,14 @@ class ViT(ConditionedBackbone):
     self.char_num_modes = getattr(conditioning, "num_modes", config.num_modes)
     self.mechanism = conditioning.mechanism
 
+    stem_channels = config.in_channels
+    if conditioning.mechanism == "channel_concat":
+      stem_channels += conditioning.k_max * config.in_channels
+
     self.patch_embed = PatchEmbed(
       resolution=config.resolution,
       patch_size=config.patch_size,
-      in_channels=config.in_channels,
+      in_channels=stem_channels,
       dim=config.dim,
       mode=config.patch_mode,
       positional=config.positional,
@@ -404,6 +409,7 @@ class ViT(ConditionedBackbone):
     if self.mechanism in _TOKEN_MECHANISMS and cond is None:
       raise ValueError(f"{self.mechanism!r} conditioning requires reference images")
     x = self.adapt_input(x, cond, cond_mask)
+    x = self.concat_references(x, cond, cond_mask)
 
     code = self.encode_cond(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train

@@ -37,7 +37,9 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = ["Mixer", "MixerBlock", "MixerConfig"]
 
-_MIXER_MECHANISMS = frozenset({"none", "film", "oracle_cn2", "bn_adapt"})
+_MIXER_MECHANISMS = frozenset(
+  {"none", "film", "oracle_cn2", "bn_adapt", "hypernet_lora", "channel_concat"}
+)
 
 
 class MixerBlock(nnx.Module):
@@ -138,8 +140,12 @@ class Mixer(ConditionedBackbone):
     self.num_classes = config.num_classes
     self.num_modes = config.num_modes
 
+    stem_channels = config.in_channels
+    if config.conditioning.mechanism == "channel_concat":
+      stem_channels += config.conditioning.k_max * config.in_channels
+
     self.patch = nnx.Conv(
-      config.in_channels,
+      stem_channels,
       config.dim,
       (config.patch_size, config.patch_size),
       strides=(config.patch_size, config.patch_size),
@@ -162,7 +168,9 @@ class Mixer(ConditionedBackbone):
     )
 
     conditioning: ConditioningConfig = config.conditioning
-    self.setup_conditioning(conditioning, config.in_channels, rngs=rngs)
+    self.setup_conditioning(
+      conditioning, config.in_channels, rngs=rngs, feature_dim=config.dim
+    )
 
     if conditioning.mechanism in ("film", "oracle_cn2"):
       selected = set(conditioning.resolve_stages(config.depth))
@@ -230,6 +238,7 @@ class Mixer(ConditionedBackbone):
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
     x = self.adapt_input(x, cond, cond_mask)
+    x = self.concat_references(x, cond, cond_mask)
 
     tokens = self.patch(x)
     tokens = tokens.reshape(tokens.shape[0], -1, tokens.shape[-1])
@@ -241,7 +250,7 @@ class Mixer(ConditionedBackbone):
         modulate = lambda h, f=film: f(h, code)  # noqa: E731
       tokens = block(tokens, modulate=modulate, train=train)
 
-    features = self.norm(jnp.mean(tokens, axis=1))
+    features = self.condition_features(self.norm(jnp.mean(tokens, axis=1)), code)
     if self.dropout is not None:
       features = self.dropout(features, deterministic=not train)
     logits, mode_logits = self.head(features)

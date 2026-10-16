@@ -122,6 +122,45 @@ class Propagator:
     # One compiled propagation, mapped over the stack of initial fields that share a medium.
     self._propagate = jax.jit(jax.vmap(propagate_one, in_axes=(0, None)))
 
+    n_pilots = config.n_pilots
+    num_modes = config.num_modes
+    pool = config.sensor_pool
+    turbulence = config.turbulence
+    sim_config = self.sim_config
+    basis = self.basis
+
+    def _bin_gpu(field: jnp.ndarray) -> jnp.ndarray:
+      if pool == 1:
+        return field.astype(jnp.complex64)
+      *lead, h, w = field.shape
+      inten = (jnp.abs(field) ** 2).reshape(*lead, h // pool, pool, w // pool, pool)
+      return jnp.sqrt(inten.mean(axis=(-3, -1))).astype(jnp.complex64)
+
+    @jax.jit
+    def _run_jitted(coefficients: jnp.ndarray, cn2: float, seed: jnp.ndarray):
+      volume = build_volume(sim_config, cn2, turbulence, seed)
+      symbol_0 = superpose(basis, coefficients)
+      initial = jnp.concatenate([symbol_0[None], basis[:n_pilots]], axis=0)
+      propagated = self._propagate(initial, volume)
+      return propagated[0], propagated[1:]
+
+    @jax.jit
+    def _run_binned_jitted(coefficients: jnp.ndarray, cn2: float, seed: jnp.ndarray):
+      volume = build_volume(sim_config, cn2, turbulence, seed)
+      if n_pilots == num_modes:
+        # All basis modes are propagated as pilots; the symbol is their linear superposition.
+        pilots = self._propagate(basis, volume)
+        symbol = superpose(pilots, coefficients)
+      else:
+        symbol_0 = superpose(basis, coefficients)
+        initial = jnp.concatenate([symbol_0[None], basis[:n_pilots]], axis=0)
+        propagated = self._propagate(initial, volume)
+        symbol, pilots = propagated[0], propagated[1:]
+      return _bin_gpu(symbol), _bin_gpu(pilots)
+
+    self._run_jitted = _run_jitted
+    self._run_binned_jitted = _run_binned_jitted
+
   def run(self, coefficients: np.ndarray, cn2: float, seed: int) -> tuple[np.ndarray, np.ndarray]:
     """Propagate one symbol and its pilots through a freshly drawn medium.
 
@@ -135,11 +174,20 @@ class Propagator:
       when ``n_pilots`` is zero.  Both travelled the same medium, so the symbol is their
       superposition.
     """
-    volume = build_volume(self.sim_config, cn2, self.config.turbulence, seed)
+    symbol, pilots = self._run_jitted(
+      jnp.asarray(coefficients, dtype=jnp.complex64),
+      float(cn2),
+      jnp.asarray(seed, dtype=jnp.uint32),
+    )
+    return np.asarray(symbol), np.asarray(pilots)
 
-    symbol_0 = superpose(self.basis, jnp.asarray(coefficients))
-    n_pilots = self.config.n_pilots
-    initial = jnp.concatenate([symbol_0[None], self.basis[:n_pilots]], axis=0)
-
-    propagated = np.asarray(self._propagate(initial, volume))
-    return propagated[0], propagated[1:]
+  def run_binned(
+    self, coefficients: np.ndarray, cn2: float, seed: int
+  ) -> tuple[np.ndarray, np.ndarray]:
+    """Propagate and apply detector binning on device."""
+    symbol, pilots = self._run_binned_jitted(
+      jnp.asarray(coefficients, dtype=jnp.complex64),
+      float(cn2),
+      jnp.asarray(seed, dtype=jnp.uint32),
+    )
+    return np.asarray(symbol), np.asarray(pilots)

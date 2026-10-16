@@ -40,7 +40,7 @@ if TYPE_CHECKING:  # pragma: no cover
 __all__ = ["FunnelViT", "FunnelViTConfig"]
 
 _FUNNEL_MECHANISMS = frozenset(
-  {"none", "adaln", "adaln_zero", "oracle_cn2", "bn_adapt", "hypernet_lora"}
+  {"none", "adaln", "adaln_zero", "oracle_cn2", "bn_adapt", "hypernet_lora", "channel_concat"}
 )
 _ADALN_MECHANISMS = {"adaln": "adaln", "adaln_zero": "adaln_zero", "oracle_cn2": "adaln_zero"}
 
@@ -221,10 +221,14 @@ class FunnelViT(ConditionedBackbone):
     self.pool_factor = config.pool_factor
     self.num_registers = config.register_tokens
 
+    stem_channels = config.in_channels
+    if conditioning.mechanism == "channel_concat":
+      stem_channels += conditioning.k_max * config.in_channels
+
     self.patch_embed = PatchEmbed(
       resolution=config.resolution,
       patch_size=config.patch_size,
-      in_channels=config.in_channels,
+      in_channels=stem_channels,
       dim=config.dim,
       mode=config.patch_mode,
       positional=config.positional,
@@ -243,31 +247,46 @@ class FunnelViT(ConditionedBackbone):
     )
 
     block_mode = _ADALN_MECHANISMS.get(self.mechanism, "none")
-    cond_dim = conditioning.embed_dim if block_mode != "none" else None
-    common = dict(
-      mlp_ratio=config.mlp_ratio,
-      dropout=config.dropout,
-      mode=block_mode,
-      cond_dim=cond_dim,
-      init_scale=conditioning.init_scale,
-    )
+    selected = set(conditioning.resolve_stages(len(config.blocks_per_stage)))
 
     # Stage 0 runs at full length; every later stage opens with a pooled-query block.
     self.transitions = nnx.List(
       [
-        PooledQueryBlock(config.dim, config.num_heads, rngs=rngs, **common)
-        for _ in range(len(config.blocks_per_stage) - 1)
+        PooledQueryBlock(
+          config.dim,
+          config.num_heads,
+          mlp_ratio=config.mlp_ratio,
+          dropout=config.dropout,
+          mode=block_mode if (stage_idx + 1) in selected else "none",
+          cond_dim=conditioning.embed_dim
+          if (block_mode != "none" and (stage_idx + 1) in selected)
+          else None,
+          init_scale=conditioning.init_scale,
+          rngs=rngs,
+        )
+        for stage_idx in range(len(config.blocks_per_stage) - 1)
       ]
     )
     self.stages = nnx.List(
       [
         nnx.List(
           [
-            TransformerBlock(config.dim, config.num_heads, rngs=rngs, **common)
+            TransformerBlock(
+              config.dim,
+              config.num_heads,
+              mlp_ratio=config.mlp_ratio,
+              dropout=config.dropout,
+              mode=block_mode if stage_idx in selected else "none",
+              cond_dim=conditioning.embed_dim
+              if (block_mode != "none" and stage_idx in selected)
+              else None,
+              init_scale=conditioning.init_scale,
+              rngs=rngs,
+            )
             for _ in range(count)
           ]
         )
-        for count in config.blocks_per_stage
+        for stage_idx, count in enumerate(config.blocks_per_stage)
       ]
     )
 
@@ -315,22 +334,12 @@ class FunnelViT(ConditionedBackbone):
     cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars = self.unpack_conditioning(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars
     )
-    if self.mechanism == "bn_adapt" and cond is not None:
-      axes = tuple(range(1, cond.ndim - 1))
-      x = (x - cond.mean(axis=axes, keepdims=True)[:, 0]) / (
-        cond.std(axis=axes, keepdims=True)[:, 0] + 1e-6
-      )
+    x = self.adapt_input(x, cond, cond_mask)
+    x = self.concat_references(x, cond, cond_mask)
 
-    code = None
-    if self.encoder is not None:
-      if self.mechanism == "oracle_cn2":
-        if cond_scalar is None:
-          raise ValueError("oracle_cn2 conditioning requires cond_scalar")
-        code = self.encoder(cond_scalar, train=train)
-      else:
-        if cond is None:
-          raise ValueError(f"{self.mechanism!r} conditioning requires reference images")
-        code = self.encoder(cond, cond_mask, cond_chars=cond_chars, train=train)
+    code = self.encode_cond(
+      cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
+    )
 
     grid_tokens = self.patch_embed(x)
     grid = self.grid

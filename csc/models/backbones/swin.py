@@ -42,7 +42,9 @@ __all__ = ["Swin", "SwinConfig", "merge_patches", "window_partition", "window_re
 #: modulating the embedding dimension uniformly across positions -- AdaLN does exactly that and
 #: more, inside the block where it belongs.  Declaring support for a mechanism the forward pass
 #: ignores is worse than not supporting it: the model looks conditional and behaves unconditionally.
-_SWIN_MECHANISMS = frozenset({"none", "adaln", "adaln_zero", "oracle_cn2", "bn_adapt"})
+_SWIN_MECHANISMS = frozenset(
+  {"none", "adaln", "adaln_zero", "oracle_cn2", "bn_adapt", "hypernet_lora", "channel_concat"}
+)
 
 
 def window_partition(x: jax.Array, window: int) -> tuple[jax.Array, tuple[int, int]]:
@@ -218,8 +220,12 @@ class Swin(ConditionedBackbone):
     self.num_modes = config.num_modes
     config.validate_for_input(config.resolution, config.resolution)
 
+    stem_channels = config.in_channels
+    if config.conditioning.mechanism == "channel_concat":
+      stem_channels += config.conditioning.k_max * config.in_channels
+
     self.patch = nnx.Conv(
-      config.in_channels,
+      stem_channels,
       config.dim,
       (config.patch_size, config.patch_size),
       strides=(config.patch_size, config.patch_size),
@@ -265,7 +271,9 @@ class Swin(ConditionedBackbone):
     self.merges = nnx.List(merges)
 
     final_width = config.dim * 2 ** (len(config.blocks_per_stage) - 1)
-    self.setup_conditioning(conditioning, config.in_channels, rngs=rngs)
+    self.setup_conditioning(
+      conditioning, config.in_channels, rngs=rngs, feature_dim=final_width
+    )
     self.norm = nnx.LayerNorm(final_width, rngs=rngs)
     self.dropout = nnx.Dropout(config.dropout, rngs=rngs) if config.dropout > 0 else None
     self.head = build_head(
@@ -314,6 +322,7 @@ class Swin(ConditionedBackbone):
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
     x = self.adapt_input(x, cond, cond_mask)
+    x = self.concat_references(x, cond, cond_mask)
 
     x = self.patch_norm(self.patch(x))
     for index, stage in enumerate(self.stages):
@@ -323,7 +332,7 @@ class Swin(ConditionedBackbone):
       for block in stage:
         x = block(x, code, train=train)
 
-    features = self.norm(jnp.mean(x, axis=(1, 2)))
+    features = self.condition_features(self.norm(jnp.mean(x, axis=(1, 2))), code)
     if self.dropout is not None:
       features = self.dropout(features, deterministic=not train)
     logits, mode_logits = self.head(features)

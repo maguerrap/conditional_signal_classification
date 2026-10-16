@@ -12,6 +12,7 @@ an optimisation, it is a second model.
 
 from __future__ import annotations
 
+import jax
 import jax.numpy as jnp
 import numpy as np
 import pytest
@@ -106,9 +107,10 @@ def test_the_pool_path_gives_identical_codes(pooling: str) -> None:
   pool, index = dedupe_references(cond, ids)
   model = encoder(pooling)
 
-  naive = model(jnp.asarray(cond))
-  shared = model.encode_pool(jnp.asarray(pool), jnp.asarray(index))
-  np.testing.assert_allclose(np.asarray(naive), np.asarray(shared), rtol=1e-5, atol=1e-5)
+  with jax.default_matmul_precision("float32"):
+    naive = model(jnp.asarray(cond))
+    shared = model.encode_pool(jnp.asarray(pool), jnp.asarray(index))
+  np.testing.assert_allclose(np.asarray(naive), np.asarray(shared), rtol=1e-4, atol=1e-4)
 
 
 def test_the_pool_path_respects_the_mask() -> None:

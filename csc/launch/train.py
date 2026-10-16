@@ -96,6 +96,51 @@ def main(argv: list[str] | None = None) -> int:
       return 0
 
     result = trainer.train(resume=args.resume)
+    if config.eval.datasets:
+      from csc.eval.evaluator import evaluate_checkpoint
+      from csc.models.build import parameter_count
+      from csc.train.checkpoint import CheckpointManager
+
+      manager = CheckpointManager(run.checkpoints)
+      ckpt_name = "best" if (run.checkpoints / "best").exists() else "final"
+      record = manager.restore_named(trainer.state.model, ckpt_name)
+      trainer.state.model.eval()
+      eval_k = (
+        config.model.conditioning.k_eval or config.model.conditioning.k_max
+        if config.model.requires_conditioning
+        else 0
+      )
+      output_dir = run.evaluations / "best"
+      output_dir.mkdir(parents=True, exist_ok=True)
+      eval_res = evaluate_checkpoint(
+        config,
+        trainer.state.model,
+        manifest=manifest,
+        output_dir=output_dir,
+        stats=trainer.train_data.stats,
+        save_predictions=config.eval.save_predictions,
+        attrs={
+          "run_id": run.root.name,
+          "experiment": config.name,
+          "config_hash": config.config_hash,
+          "model": config.model.name,
+          "head": config.model.head.kind,
+          "conditioning": config.model.conditioning.mechanism,
+          "scope": config.model.conditioning.scope
+          if config.model.conditioning.needs_reference_images
+          else "-",
+          "k_max": config.model.conditioning.k_max
+          if config.model.conditioning.needs_reference_images
+          else 0,
+          "eval_k": eval_k,
+          "seed": config.train.seed,
+          "n_params": parameter_count(trainer.state.model),
+          "checkpoint": ckpt_name,
+          "checkpoint_step": int(record.get("step", result.best_step)),
+        },
+      )
+      if not args.quiet:
+        print(eval_res.summary(), flush=True)
     run.mark_done(result.to_dict())
     print(
       f"done: {result.steps} steps in {result.wall_time_s}s; "

@@ -108,12 +108,17 @@ def test_oracle_rejects_a_redundant_auxiliary_head() -> None:
     ({"embed_dim": 0}, "embed_dim"),
     ({"aux_cn2_weight": -1.0}, "aux_cn2_weight"),
     ({"stages": ()}, "stages"),
-    ({"stages": (-1,)}, "stages"),
   ],
 )
 def test_conditioning_validation(kwargs: dict, match: str) -> None:
   with pytest.raises(ValueError, match=match):
     ConditioningConfig(**kwargs)
+
+
+def test_resolve_stages_supports_negative_indices_and_rejects_out_of_bounds() -> None:
+  assert ConditioningConfig(stages=(-1,)).resolve_stages(4) == (3,)
+  with pytest.raises(ValueError, match="stages"):
+    ConditioningConfig(stages=(-5,)).resolve_stages(4)
 
 
 def test_unknown_mechanism_error_lists_the_alternatives() -> None:

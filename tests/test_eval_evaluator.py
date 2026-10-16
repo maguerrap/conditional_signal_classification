@@ -217,3 +217,29 @@ def test_evaluation_needs_at_least_one_dataset(
   model = build_model(config.model, rngs=nnx.Rngs(0))
   with pytest.raises(ValueError, match="no evaluation datasets"):
     evaluate_checkpoint(config, model, manifest=manifest, output_dir=tmp_path, datasets=())
+
+
+def test_aggregate_excludes_multishard_views_when_single_level_shards_exist() -> None:
+  """Multi-shard views like test/all_cn2 must not pollute the per-Cn2 robustness curve."""
+  from csc.eval.evaluator import _aggregate
+
+  scored = {
+    "test/cn2_1e-10": {"scalars": {"accuracy": 0.90, "ser": 0.10}},
+    "test/cn2_1e-8": {"scalars": {"accuracy": 0.50, "ser": 0.50}},
+    "test/all_cn2": {"scalars": {"accuracy": 0.10, "ser": 0.90}},
+  }
+  cn2 = {
+    "test/cn2_1e-10": 1e-10,
+    "test/cn2_1e-8": 1e-8,
+    "test/all_cn2": 1e-9,
+  }
+  shard_counts = {
+    "test/cn2_1e-10": 1,
+    "test/cn2_1e-8": 1,
+    "test/all_cn2": 2,
+  }
+  agg = _aggregate(scored, cn2, shard_counts)
+  assert agg["mean_accuracy"] == pytest.approx(0.70)
+  assert agg["worst_accuracy"] == pytest.approx(0.50)
+  assert agg["auac"] == pytest.approx(0.70)
+

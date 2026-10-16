@@ -36,7 +36,9 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = ["ResNet", "ResNetConfig"]
 
-_RESNET_MECHANISMS = frozenset({"none", "film", "oracle_cn2", "bn_adapt", "hypernet_lora"})
+_RESNET_MECHANISMS = frozenset(
+  {"none", "film", "oracle_cn2", "bn_adapt", "hypernet_lora", "channel_concat"}
+)
 
 
 class BasicBlock(nnx.Module):
@@ -140,8 +142,12 @@ class ResNet(ConditionedBackbone):
     self.num_classes = config.num_classes
     self.num_modes = config.num_modes
 
+    stem_channels = config.in_channels
+    if config.conditioning.mechanism == "channel_concat":
+      stem_channels += config.conditioning.k_max * config.in_channels
+
     self.stem = nnx.Conv(
-      config.in_channels, config.stem_features, (3, 3), padding="SAME", rngs=rngs
+      stem_channels, config.stem_features, (3, 3), padding="SAME", rngs=rngs
     )
     self.stem_norm = make_norm(config.stem_features, config.norm_groups, rngs=rngs)
 
@@ -236,6 +242,7 @@ class ResNet(ConditionedBackbone):
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
     x = self.adapt_input(x, cond, cond_mask)
+    x = self.concat_references(x, cond, cond_mask)
 
     x = jax.nn.relu(self.stem_norm(self.stem(x)))
     for index, stage in enumerate(self.stages):

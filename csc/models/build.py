@@ -31,25 +31,72 @@ if TYPE_CHECKING:  # pragma: no cover
 
   from csc.models.protocol import Classifier
 
-__all__ = ["available_models", "build_model", "config_class", "is_modulation_param", "parameter_count"]
+__all__ = [
+  "available_models",
+  "build_model",
+  "config_class",
+  "is_modulation_param",
+  "make_modulation_filter",
+  "parameter_count",
+]
 
 
 def is_modulation_param(path: tuple[Any, ...], value: Any) -> bool:
   """Predicate that returns True for modulation and conditioning parameters, False for backbone."""
+  from flax import nnx
+
+  if isinstance(value, nnx.Variable) and not isinstance(value, nnx.Param):
+    return False
   path_str = "/".join(str(p).lower() for p in path)
   keywords = (
+      "encoder",
       "conditioning_encoder",
       "cond_encoder",
       "film",
       "adaln",
+      "gates",
       "modulation",
+      "modulators",
       "generator",
       "resampler",
       "lora",
       "xattn",
       "cross_attention",
+      "cross_norm",
+      "cross_gate",
+      "modality",
+      "char_embed",
+      "cn2_head",
   )
   return any(kw in path_str for kw in keywords)
+
+
+def make_modulation_filter(mechanism: str = "film"):
+  """Return a parameter filter selecting trainable conditioning parameters when freezing backbone."""
+  if mechanism == "channel_concat":
+    from flax import nnx
+
+    def _concat_stem_filter(path: tuple[Any, ...], value: Any) -> bool:
+      if isinstance(value, nnx.Variable) and not isinstance(value, nnx.Param):
+        return False
+      if is_modulation_param(path, value):
+        return True
+      if not path:
+        return False
+      first = str(path[0]).lower()
+      if first in ("stem", "lift", "patch_embed", "patch"):
+        return True
+      if (
+        first == "blocks"
+        and len(path) > 2
+        and str(path[1]) == "0"
+        and str(path[2]).lower() in ("conv", "norm")
+      ):
+        return True
+      return False
+
+    return _concat_stem_filter
+  return is_modulation_param
 
 
 def available_models() -> list[str]:

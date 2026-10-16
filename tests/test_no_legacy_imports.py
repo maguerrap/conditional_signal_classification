@@ -119,20 +119,3 @@ def test_the_library_does_not_set_device_environment_variables() -> None:
             offenders.append(f"{relative}:{node.lineno}")
   assert not offenders, f"these modules mutate the environment: {offenders}"
 
-
-# --------------------------------------------------------------------------- the legacy README
-
-
-def test_the_legacy_directory_explains_itself() -> None:
-  """Code kept without a reason becomes code nobody dares delete."""
-  readme = ROOT / "legacy" / "README.md"
-  assert readme.is_file(), "legacy/ must say why it is still here"
-  body = readme.read_text()
-  for expected in ("numerical reference", "physics", "regression tests"):
-    assert expected in body, f"legacy/README.md does not mention the {expected}"
-
-
-@pytest.mark.parametrize("path", ["legacy/src", "legacy/pre_processing"])
-def test_the_legacy_code_is_still_present(path: str) -> None:
-  """It is the evidence behind several bug reports; deleting it would leave those unfalsifiable."""
-  assert (ROOT / path).is_dir()

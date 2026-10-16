@@ -29,7 +29,7 @@ from csc.configs.experiment import ExperimentConfig
 from csc.data.manifest import DatasetManifest
 from csc.data.pipeline import PipelineSpec, build_pipeline
 from csc.data.registry import resolve_dataset
-from csc.models.build import build_model, is_modulation_param, parameter_count
+from csc.models.build import build_model, is_modulation_param, make_modulation_filter, parameter_count
 from csc.train.checkpoint import CheckpointManager, CheckpointPolicy
 from csc.train.logging import RunLogger
 from csc.train.steps import TrainState, eval_step, train_step
@@ -116,12 +116,12 @@ class Trainer:
         mgr = CheckpointManager(ckpt_path)
         mgr.restore_named(model, tag="best")
 
-    flat = nnx.state(model, nnx.Param).flat_state()
+    flat = list(nnx.to_flat_state(nnx.state(model, nnx.Param)))
     self.parameters = sum(x.size for _, x in flat)
 
     if config.train.freeze_backbone:
-      self.trainable_parameters = sum(x.size for path, x in flat if is_modulation_param(path, x))
-      wrt_filter = is_modulation_param
+      wrt_filter = make_modulation_filter(config.model.conditioning.mechanism)
+      self.trainable_parameters = sum(x.size for path, x in flat if wrt_filter(path, x))
     else:
       self.trainable_parameters = self.parameters
       wrt_filter = nnx.Param

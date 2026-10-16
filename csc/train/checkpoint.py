@@ -247,12 +247,66 @@ class CheckpointManager:
         )
         plain_template = build_model(plain_cfg, rngs=nnx.Rngs(0))
         restored = checkpointer.restore(target / "state", target=nnx.state(plain_template))
+        nnx.update(plain_template, restored)
 
-        flat_model = dict(nnx.state(model).flat_state())
-        flat_restored = dict(nnx.State(restored).flat_state())
-        filtered = {k: v for k, v in flat_restored.items() if k in flat_model}
-        nested_state = nnx.State.from_flat_path(filtered)
-        nnx.update(model, nested_state)
+        flat_model = dict(nnx.to_flat_state(nnx.state(model)))
+        flat_restored = dict(nnx.to_flat_state(nnx.state(plain_template)))
+        init_scale = float(getattr(model.config.conditioning, "init_scale", 0.0))
+        import jax.numpy as jnp
+
+        for k, v in flat_restored.items():
+          if k not in flat_model:
+            continue
+          target_var = flat_model[k]
+          src_arr = v[...]
+          dst_arr = target_var[...]
+          if src_arr.shape == dst_arr.shape:
+            target_var[...] = src_arr
+          elif (
+            src_arr.ndim >= 2
+            and dst_arr.ndim == src_arr.ndim
+            and src_arr.shape[:-2] == dst_arr.shape[:-2]
+            and src_arr.shape[-1] == dst_arr.shape[-1]
+            and src_arr.shape[-2] < dst_arr.shape[-2]
+          ):
+            # channel_concat stem kernel: copy plain weights into channel 0..in_ch-1
+            in_ch = src_arr.shape[-2]
+            target_var[...] = jnp.concatenate(
+              [src_arr, dst_arr[..., in_ch:, :] * init_scale], axis=-2
+            )
+
+        # Transfer plain LayerNorm scale/bias into AdaLN / AdaLN-Zero biases so step-0 is identity
+        for k, target_var in flat_model.items():
+          if len(k) >= 3 and k[-3:] == ("gates", "modulation", "bias"):
+            prefix = k[:-3]
+            s1_k = (*prefix, "norm1", "scale")
+            b1_k = (*prefix, "norm1", "bias")
+            s2_k = (*prefix, "norm2", "scale")
+            b2_k = (*prefix, "norm2", "bias")
+            if (
+              s1_k in flat_restored
+              and b1_k in flat_restored
+              and s2_k in flat_restored
+              and b2_k in flat_restored
+            ):
+              s1, b1 = flat_restored[s1_k][...], flat_restored[b1_k][...]
+              s2, b2 = flat_restored[s2_k][...], flat_restored[b2_k][...]
+              ones = jnp.ones_like(s1)
+              target_var[...] = jnp.concatenate(
+                [b1, s1 - 1.0, ones, b2, s2 - 1.0, ones], axis=-1
+              )
+          elif (
+            len(k) >= 3
+            and k[-3] in ("adaln1", "adaln2")
+            and k[-2:] == ("modulation", "bias")
+          ):
+            prefix = k[:-3]
+            norm_name = "norm1" if k[-3] == "adaln1" else "norm2"
+            s_k = (*prefix, norm_name, "scale")
+            b_k = (*prefix, norm_name, "bias")
+            if s_k in flat_restored and b_k in flat_restored:
+              s, b = flat_restored[s_k][...], flat_restored[b_k][...]
+              target_var[...] = jnp.concatenate([s - 1.0, b], axis=-1)
       else:
         raise
     record = target / "metric.json"
