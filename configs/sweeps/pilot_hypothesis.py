@@ -521,10 +521,17 @@ def get_sweep() -> list[ExperimentConfig]:
   test_datasets = (*module.PER_CN2_TEST, extra_test)
   evaluation = EvalConfig(datasets=test_datasets, save_predictions=False, bootstrap=200)
   peak_lr = float(os.environ.get("CSC_PILOT_LR", "1e-3"))
+  warmup_steps = int(os.environ.get("CSC_PILOT_WARMUP", str(max(100, steps // 20))))
   optim = OptimConfig(
     name="adamw",
     weight_decay=1e-4,
-    schedule=CosineSchedule(peak=peak_lr, warmup_steps=100, end_frac=0.01),
+    grad_clip_norm=1.0,
+    schedule=CosineSchedule(
+      peak=peak_lr,
+      warmup_steps=warmup_steps,
+      warmup_init_frac=1e-2,
+      end_frac=0.01,
+    ),
   )
 
   suffix = os.environ.get("CSC_PILOT_TAG_SUFFIX", "")
