@@ -2,44 +2,44 @@
 
 **Dataset:** `data/v2/study50_pilots/manifest.json` (13 turbulence shards, $C_n^2 \in [10^{-11}, 8 \times 10^{-8}]\text{ m}^{-2/3}$, $50 \times 50$ spatial resolution, 15 non-zero 4-mode OAM superposition classes, $K_{\max}=4$ orthogonal single-mode basis pilots per realization)  
 **Evaluation Split:** Held-out **Test Split** (`test/all_cn2` = 6,360 samples across all 13 $C_n^2$ levels; `Strong Turbulence` = 1,920 samples across the top 4 levels $C_n^2 \in \{6.00, 6.67, 7.33, 8.00\} \times 10^{-8}\text{ m}^{-2/3}$)  
-**Total Verified On-Disk Runs:** **812** completed training runs (including **180 / 180** 10,000-step core convergence runs across all 10 backbones at `lr=1e-3` and `lr=1e-4`) + **455** additional multi-$K$ evaluations (**1,267** on-disk `eval/*/results.h5` files under `runs/pilot_study/`)
+**Total Verified On-Disk Runs:** **1,132** completed training runs (including **500** 10,000-step core convergence runs across all 10 backbones at `lr=1e-3` [150/150], `lr=3e-4` [200/200], and `lr=1e-4` [150/150], $N=5$ seeds) + **455** additional multi-$K$ evaluations (**1,587** on-disk `eval/*/results.h5` files under `runs/pilot_study/`)
 
 ---
 
 ## 1. Executive Summary & Answers to Core Questions
 
 ### Q1: Does pilot conditioning improve performance over an unconditioned (`plain`) model, even when tuning the learning rate and training to 10,000 steps?
-**Yes — decisively across all 10 evaluated neural architectures (`cnn`, `resnet`, `fno`, `convnext`, `shufflenet`, `mixer`, `vit`, `swin`, `funnel_vit`, `vmamba`), all random seeds, all learning rates (`1e-4` to `1e-2`), and at full 10,000-step convergence (`warmup_steps = 500` + cosine decay).**
-- Training for **10,000 steps** (`peak_lr = 1e-3`, linear warmup + cosine decay) substantially boosts unconditioned (`plain`) accuracy across every architecture ($50.8\%\text{--}82.5\%$ at 2k steps $\to \mathbf{74.50\%\text{--}84.13\%}$ at 10k steps), **and simultaneously boosts both global (`FiLM`/`AdaLN-Zero`, $\mathbf{87.70\%\text{--}95.04\%}$) and spatial (`channel_concat`, $\mathbf{96.88\%\text{--}99.65\%}$) pilot conditioning**:
-  - **`resnet` (`resnet18_gn`, 10k steps)**: `plain` $79.95 \pm 0.65\% \to$ `FiLM` $95.04 \pm 0.28\% \to$ `Spatial` **$99.65 \pm 0.08\%$** (**$+19.71\text{ pp}$** overall; **$+30.14\text{ pp}$** in strong turbulence, reaching **$99.44 \pm 0.23\%$**)
-  - **`fno` (`FNO-2D`, 10k steps)**: `plain` $84.13 \pm 0.44\% \to$ `FiLM` $93.81 \pm 0.24\% \to$ `Spatial` **$99.59 \pm 0.03\%$** (**$+15.46\text{ pp}$** overall; **$+26.44\text{ pp}$** in strong turbulence, reaching **$99.12 \pm 0.04\%$**)
-  - **`cnn` (`CNN-3`, 10k steps)**: `plain` $77.02 \pm 0.66\% \to$ `FiLM` $93.60 \pm 0.41\% \to$ `Spatial` **$99.05 \pm 0.07\%$** (**$+22.03\text{ pp}$** overall; **$+34.59\text{ pp}$** in strong turbulence, reaching **$98.48 \pm 0.15\%$**)
-  - **`convnext` (`ConvNeXt-Femto`, 10k steps)**: `plain` $74.50 \pm 0.26\% \to$ `FiLM` $87.70 \pm 0.67\% \to$ `Spatial` **$98.73 \pm 0.12\%$** (**$+24.23\text{ pp}$** overall; **$+32.01\text{ pp}$** in strong turbulence, reaching **$98.20 \pm 0.18\%$**)
-  - **`mixer` (`MLP-Mixer`, 10k steps)**: `plain` $80.87 \pm 0.10\% \to$ `FiLM` $94.21 \pm 0.24\% \to$ `Spatial` **$98.59 \pm 0.08\%$** (**$+17.73\text{ pp}$** overall; **$+28.11\text{ pp}$** in strong turbulence, reaching **$98.03 \pm 0.21\%$**)
-  - **`shufflenet` (`ShuffleNet-V2`, 10k steps)**: `plain` $77.76 \pm 0.35\% \to$ `FiLM` $94.23 \pm 0.08\% \to$ `Spatial` **$98.39 \pm 0.23\%$** (**$+20.63\text{ pp}$** overall; **$+33.13\text{ pp}$** in strong turbulence, reaching **$97.86 \pm 0.43\%$**)
-  - **`vmamba` (`VMamba 2D-S6`, 10k steps)**: `plain` $76.45 \pm 0.38\% \to$ `AdaLN-Zero` $90.83 \pm 0.97\% \to$ `Spatial` **$97.51 \pm 0.13\%$** (**$+21.06\text{ pp}$** overall; **$+31.10\text{ pp}$** in strong turbulence, reaching **$97.31 \pm 0.10\%$**)
-  - **`vit` (`ViT-Tiny`, 10k steps)**: `plain` $79.17 \pm 0.18\% \to$ `AdaLN-Zero` $92.82 \pm 0.69\% \to$ `Spatial` **$97.44 \pm 0.36\%$** (**$+18.26\text{ pp}$** overall; **$+28.44\text{ pp}$** in strong turbulence, reaching **$97.32 \pm 0.37\%$**)
-  - **`funnel_vit` (`Funnel-ViT`, 10k steps)**: `plain` $79.89 \pm 0.27\% \to$ `AdaLN-Zero` $92.92 \pm 0.61\% \to$ `Spatial` **$97.21 \pm 0.05\%$** (**$+17.32\text{ pp}$** overall; **$+26.94\text{ pp}$** in strong turbulence, reaching **$97.10 \pm 0.05\%$**)
-  - **`swin` (`Swin-Tiny`, 10k steps)**: `plain` $79.26 \pm 0.27\% \to$ `AdaLN-Zero` $93.99 \pm 0.56\% \to$ `Spatial` **$96.88 \pm 0.44\%$** (**$+17.62\text{ pp}$** overall; **$+26.50\text{ pp}$** in strong turbulence, reaching **$96.33 \pm 0.12\%$**)
+**Yes — decisively across all 10 evaluated neural architectures (`cnn`, `resnet`, `fno`, `convnext`, `shufflenet`, `mixer`, `vit`, `swin`, `funnel_vit`, `vmamba`), all 5 random seeds (`seed = 0, 1, 2, 3, 4`), all learning rates (`1e-4` to `1e-2`), and at full 10,000-step convergence (`warmup_steps = 500` + cosine decay).**
+- Training for **10,000 steps** (`warmup_steps = 500` + cosine decay, $N=5$ seeds, selecting the best learning rate $\eta \in \{10^{-4}, 3\times 10^{-4}, 10^{-3}\}$ per backbone and arm) substantially boosts unconditioned (`plain`) accuracy across every architecture ($50.8\%\text{--}82.5\%$ at 2k steps $\to \mathbf{74.25\%\text{--}84.59\%}$ at 10k steps), **and simultaneously boosts both global (`FiLM`/`AdaLN-Zero`, $\mathbf{87.99\%\text{--}94.85\%}$) and spatial (`channel_concat`, $\mathbf{97.09\%\text{--}99.66\%}$) pilot conditioning**:
+  - **`resnet` (`resnet18_gn`, 10k steps, $N=5$)**: `plain` $80.29 \pm 0.78\%$ (`lr=1e-3`) $\to$ `FiLM` $94.85 \pm 0.33\%$ (`lr=1e-3`) $\to$ `Spatial` **$99.66 \pm 0.07\%$** (`lr=1e-3`; **$+19.38\text{ pp}$** overall; **$+30.14\text{ pp}$** in strong turbulence, reaching **$99.45 \pm 0.20\%$**)
+  - **`fno` (`FNO-2D`, 10k steps, $N=5$)**: `plain` $84.59 \pm 0.21\%$ (`lr=3e-4`) $\to$ `FiLM` $93.98 \pm 0.17\%$ (`lr=3e-4`) $\to$ `Spatial` **$99.59 \pm 0.04\%$** (`lr=1e-3`; **$+15.01\text{ pp}$** overall; **$+25.35\text{ pp}$** in strong turbulence, reaching **$99.17 \pm 0.07\%$**)
+  - **`cnn` (`CNN-3`, 10k steps, $N=5$)**: `plain` $77.03 \pm 0.58\%$ (`lr=1e-3`) $\to$ `FiLM` $93.68 \pm 0.33\%$ (`lr=1e-3`) $\to$ `Spatial` **$99.00 \pm 0.14\%$** (`lr=1e-3`; **$+21.97\text{ pp}$** overall; **$+34.84\text{ pp}$** in strong turbulence, reaching **$98.40 \pm 0.25\%$**)
+  - **`convnext` (`ConvNeXt-Femto`, 10k steps, $N=5$)**: `plain` $74.25 \pm 0.42\%$ (`lr=1e-3`) $\to$ `FiLM` $87.99 \pm 0.68\%$ (`lr=1e-3`) $\to$ `Spatial` **$98.68 \pm 0.11\%$** (`lr=1e-3`; **$+24.43\text{ pp}$** overall; **$+31.90\text{ pp}$** in strong turbulence, reaching **$98.16 \pm 0.19\%$**)
+  - **`mixer` (`MLP-Mixer`, 10k steps, $N=5$)**: `plain` $80.88 \pm 0.31\%$ (`lr=1e-3`) $\to$ `FiLM` $94.10 \pm 0.25\%$ (`lr=1e-3`) $\to$ `Spatial` **$98.61 \pm 0.17\%$** (`lr=1e-3`; **$+17.73\text{ pp}$** overall; **$+28.33\text{ pp}$** in strong turbulence, reaching **$98.07 \pm 0.18\%$**)
+  - **`shufflenet` (`ShuffleNet-V2`, 10k steps, $N=5$)**: `plain` $78.40 \pm 0.86\%$ (`lr=1e-3`) $\to$ `FiLM` $94.29 \pm 0.10\%$ (`lr=1e-3`) $\to$ `Spatial` **$98.42 \pm 0.19\%$** (`lr=1e-3`; **$+20.02\text{ pp}$** overall; **$+32.07\text{ pp}$** in strong turbulence, reaching **$97.86 \pm 0.33\%$**)
+  - **`vit` (`ViT-Tiny`, 10k steps, $N=5$)**: `plain` $79.37 \pm 0.29\%$ (`lr=3e-4`) $\to$ `AdaLN-Zero` $92.72 \pm 0.56\%$ (`lr=1e-3`) $\to$ `Spatial` **$98.05 \pm 0.22\%$** (`lr=3e-4`; **$+18.69\text{ pp}$** overall; **$+27.75\text{ pp}$** in strong turbulence, reaching **$97.94 \pm 0.25\%$**)
+  - **`funnel_vit` (`Funnel-ViT`, 10k steps, $N=5$)**: `plain` $79.86 \pm 0.27\%$ (`lr=1e-3`) $\to$ `AdaLN-Zero` $92.77 \pm 0.52\%$ (`lr=1e-3`) $\to$ `Spatial` **$98.02 \pm 0.34\%$** (`lr=3e-4`; **$+18.17\text{ pp}$** overall; **$+27.74\text{ pp}$** in strong turbulence, reaching **$97.85 \pm 0.21\%$**)
+  - **`vmamba` (`VMamba 2D-S6`, 10k steps, $N=5$)**: `plain` $76.70 \pm 0.70\%$ (`lr=1e-3`) $\to$ `AdaLN-Zero` $90.86 \pm 0.81\%$ (`lr=1e-3`) $\to$ `Spatial` **$97.50 \pm 0.25\%$** (`lr=1e-3`; **$+20.80\text{ pp}$** overall; **$+30.88\text{ pp}$** in strong turbulence, reaching **$97.21 \pm 0.15\%$**)
+  - **`swin` (`Swin-Tiny`, 10k steps, $N=5$)**: `plain` $79.19 \pm 0.29\%$ (`lr=1e-3`) $\to$ `AdaLN-Zero` $93.86 \pm 0.47\%$ (`lr=1e-3`) $\to$ `Spatial` **$97.09 \pm 0.56\%$** (`lr=3e-4`; **$+17.90\text{ pp}$** overall; **$+27.07\text{ pp}$** in strong turbulence, reaching **$96.73 \pm 0.63\%$**)
 
-#### Hero Summary Figures: Best Unconditioned (`plain`) vs. Best Pilot Conditioning Across All 10 Backbones (10,000-Step Converged)
+#### Hero Summary Figures: Best Unconditioned (`plain`) vs. Best Pilot Conditioning Across All 10 Backbones (10,000-Step Converged, $N = 5$ Seeds)
 - **2-Curve Master Grid (`2x5`, Best Plain vs. Best Conditioning):** [`figures/pilot_study/hero_best_plain_vs_best_cond_2x5.png`](file:///home/lzepedanunez_google_com/conditional_signal_classification/figures/pilot_study/hero_best_plain_vs_best_cond_2x5.png) ([PDF](file:///home/lzepedanunez_google_com/conditional_signal_classification/figures/pilot_study/hero_best_plain_vs_best_cond_2x5.pdf))
 - **3-Curve Master Grid (`2x5`, Best Plain vs. Best Global `FiLM`/`AdaLN-Zero` vs. Best Spatial Conditioning):** [`figures/pilot_study/hero_best_plain_vs_cond_3curves_2x5.png`](file:///home/lzepedanunez_google_com/conditional_signal_classification/figures/pilot_study/hero_best_plain_vs_cond_3curves_2x5.png) ([PDF](file:///home/lzepedanunez_google_com/conditional_signal_classification/figures/pilot_study/hero_best_plain_vs_cond_3curves_2x5.pdf))
 - **Tall Paper Format (`5x2`) & 8-Backbone Grid (`2x4`):** [`figures/pilot_study/hero_best_plain_vs_best_cond_5x2.png`](file:///home/lzepedanunez_google_com/conditional_signal_classification/figures/pilot_study/hero_best_plain_vs_best_cond_5x2.png) | [`figures/pilot_study/hero_best_plain_vs_best_cond_2x4.png`](file:///home/lzepedanunez_google_com/conditional_signal_classification/figures/pilot_study/hero_best_plain_vs_best_cond_2x4.png)
 - **Generator Script:** [`scripts/plot_hero_master_grid.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/plot_hero_master_grid.py)
 
-| Backbone | Best `plain` (10k Steps, Optimal $\eta$) | Best Global Modulation (`FiLM` / `AdaLN-Zero`, 10k Steps, $K=4$) | Best Pilot Conditioning (`Spatial Concat`, 10k Steps, $K=4$) | Net Gain ($\Delta$ All $C_n^2$) | Net Gain ($\Delta$ Strong $C_n^2$) |
+| Backbone | Best `plain` (10k Steps, Optimal $\eta$, $N=5$) | Best Global Modulation (`FiLM` / `AdaLN-Zero`, 10k Steps, $K=4$, $N=5$) | Best Pilot Conditioning (`Spatial Concat`, 10k Steps, $K=4$, $N=5$) | Net Gain ($\Delta$ All $C_n^2$) | Net Gain ($\Delta$ Strong $C_n^2$) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **`resnet` (ResNet-18)** | $79.95 \pm 0.65\%$ (`lr=1e-3`, 10k, $N=3$) | **$95.04 \pm 0.28\%$** (`lr=1e-3`, 10k, $N=3$) | **$99.65 \pm 0.08\%$** (`lr=1e-3`, 10k, $N=3$) | **$+19.71\text{ pp}$** | **$+30.14\text{ pp}$** ($69.30\% \to 99.44\%$) |
-| **`fno` (FNO-2D)** | $84.13 \pm 0.44\%$ (`lr=1e-3`, 10k, $N=3$) | **$93.81 \pm 0.24\%$** (`lr=1e-3`, 10k, $N=3$) | **$99.59 \pm 0.03\%$** (`lr=1e-3`, 10k, $N=3$) | **$+15.46\text{ pp}$** | **$+26.44\text{ pp}$** ($72.68\% \to 99.12\%$) |
-| **`cnn` (CNN-3)** | $77.02 \pm 0.66\%$ (`lr=1e-3`, 10k, $N=3$) | **$93.60 \pm 0.41\%$** (`lr=1e-3`, 10k, $N=3$) | **$99.05 \pm 0.07\%$** (`lr=1e-3`, 10k, $N=3$) | **$+22.03\text{ pp}$** | **$+34.59\text{ pp}$** ($63.89\% \to 98.48\%$) |
-| **`convnext` (ConvNeXt-Femto)** | $74.50 \pm 0.26\%$ (`lr=1e-3`, 10k, $N=3$) | **$87.70 \pm 0.67\%$** (`lr=1e-3`, 10k, $N=3$) | **$98.73 \pm 0.12\%$** (`lr=1e-3`, 10k, $N=3$) | **$+24.23\text{ pp}$** | **$+32.01\text{ pp}$** ($66.19\% \to 98.20\%$) |
-| **`mixer` (MLP-Mixer)** | $80.87 \pm 0.10\%$ (`lr=1e-3`, 10k, $N=3$) | **$94.21 \pm 0.24\%$** (`lr=1e-3`, 10k, $N=3$) | **$98.59 \pm 0.08\%$** (`lr=1e-3`, 10k, $N=3$) | **$+17.73\text{ pp}$** | **$+28.11\text{ pp}$** ($69.92\% \to 98.03\%$) |
-| **`shufflenet` (ShuffleNet-V2)** | $77.76 \pm 0.35\%$ (`lr=1e-3`, 10k, $N=3$) | **$94.23 \pm 0.08\%$** (`lr=1e-3`, 10k, $N=3$) | **$98.39 \pm 0.23\%$** (`lr=1e-3`, 10k, $N=3$) | **$+20.63\text{ pp}$** | **$+33.13\text{ pp}$** ($64.73\% \to 97.86\%$) |
-| **`vmamba` (VMamba 2D-S6)** | $76.45 \pm 0.38\%$ (`lr=1e-3`, 10k, $N=3$) | **$90.83 \pm 0.97\%$** (`lr=1e-3`, 10k, $N=3$) | **$97.51 \pm 0.13\%$** (`lr=1e-3`, 10k, $N=3$) | **$+21.06\text{ pp}$** | **$+31.10\text{ pp}$** ($66.21\% \to 97.31\%$) |
-| **`vit` (ViT-Tiny)** | $79.17 \pm 0.18\%$ (`lr=1e-3`, 10k, $N=3$) | **$92.82 \pm 0.69\%$** (`lr=1e-3`, 10k, $N=3$) | **$97.44 \pm 0.36\%$** (`lr=1e-3`, 10k, $N=3$) | **$+18.26\text{ pp}$** | **$+28.44\text{ pp}$** ($68.88\% \to 97.32\%$) |
-| **`funnel_vit` (Funnel-ViT)** | $79.89 \pm 0.27\%$ (`lr=1e-3`, 10k, $N=3$) | **$92.92 \pm 0.61\%$** (`lr=1e-3`, 10k, $N=3$) | **$97.21 \pm 0.05\%$** (`lr=1e-3`, 10k, $N=3$) | **$+17.32\text{ pp}$** | **$+26.94\text{ pp}$** ($70.16\% \to 97.10\%$) |
-| **`swin` (Swin-Tiny)** | $79.26 \pm 0.27\%$ (`lr=1e-3`, 10k, $N=3$) | **$93.99 \pm 0.56\%$** (`lr=1e-3`, 10k, $N=3$) | **$96.88 \pm 0.44\%$** (`lr=1e-3`, 10k, $N=3$) | **$+17.62\text{ pp}$** | **$+26.50\text{ pp}$** ($69.83\% \to 96.33\%$) |
+| **`resnet` (ResNet-18)** | $80.29 \pm 0.78\%$ (`lr=1e-3`, 10k, $N=5$) | **$94.85 \pm 0.33\%$** (`lr=1e-3`, 10k, $N=5$) | **$99.66 \pm 0.07\%$** (`lr=1e-3`, 10k, $N=5$) | **$+19.38\text{ pp}$** | **$+30.14\text{ pp}$** ($69.31\% \to 99.45\%$) |
+| **`fno` (FNO-2D)** | $84.59 \pm 0.21\%$ (`lr=3e-4`, 10k, $N=5$) | **$93.98 \pm 0.17\%$** (`lr=3e-4`, 10k, $N=5$) | **$99.59 \pm 0.04\%$** (`lr=1e-3`, 10k, $N=5$) | **$+15.01\text{ pp}$** | **$+25.35\text{ pp}$** ($73.82\% \to 99.17\%$) |
+| **`cnn` (CNN-3)** | $77.03 \pm 0.58\%$ (`lr=1e-3`, 10k, $N=5$) | **$93.68 \pm 0.33\%$** (`lr=1e-3`, 10k, $N=5$) | **$99.00 \pm 0.14\%$** (`lr=1e-3`, 10k, $N=5$) | **$+21.97\text{ pp}$** | **$+34.84\text{ pp}$** ($63.56\% \to 98.40\%$) |
+| **`convnext` (ConvNeXt-Femto)** | $74.25 \pm 0.42\%$ (`lr=1e-3`, 10k, $N=5$) | **$87.99 \pm 0.68\%$** (`lr=1e-3`, 10k, $N=5$) | **$98.68 \pm 0.11\%$** (`lr=1e-3`, 10k, $N=5$) | **$+24.43\text{ pp}$** | **$+31.90\text{ pp}$** ($66.26\% \to 98.16\%$) |
+| **`mixer` (MLP-Mixer)** | $80.88 \pm 0.31\%$ (`lr=1e-3`, 10k, $N=5$) | **$94.10 \pm 0.25\%$** (`lr=1e-3`, 10k, $N=5$) | **$98.61 \pm 0.17\%$** (`lr=1e-3`, 10k, $N=5$) | **$+17.73\text{ pp}$** | **$+28.33\text{ pp}$** ($69.74\% \to 98.07\%$) |
+| **`shufflenet` (ShuffleNet-V2)** | $78.40 \pm 0.86\%$ (`lr=1e-3`, 10k, $N=5$) | **$94.29 \pm 0.10\%$** (`lr=1e-3`, 10k, $N=5$) | **$98.42 \pm 0.19\%$** (`lr=1e-3`, 10k, $N=5$) | **$+20.02\text{ pp}$** | **$+32.07\text{ pp}$** ($65.79\% \to 97.86\%$) |
+| **`vit` (ViT-Tiny)** | $79.37 \pm 0.29\%$ (`lr=3e-4`, 10k, $N=5$) | **$92.72 \pm 0.56\%$** (`lr=1e-3`, 10k, $N=5$) | **$98.05 \pm 0.22\%$** (`lr=3e-4`, 10k, $N=5$) | **$+18.69\text{ pp}$** | **$+27.75\text{ pp}$** ($70.19\% \to 97.94\%$) |
+| **`funnel_vit` (Funnel-ViT)** | $79.86 \pm 0.27\%$ (`lr=1e-3`, 10k, $N=5$) | **$92.77 \pm 0.52\%$** (`lr=1e-3`, 10k, $N=5$) | **$98.02 \pm 0.34\%$** (`lr=3e-4`, 10k, $N=5$) | **$+18.17\text{ pp}$** | **$+27.74\text{ pp}$** ($70.11\% \to 97.85\%$) |
+| **`vmamba` (VMamba 2D-S6)** | $76.70 \pm 0.70\%$ (`lr=1e-3`, 10k, $N=5$) | **$90.86 \pm 0.81\%$** (`lr=1e-3`, 10k, $N=5$) | **$97.50 \pm 0.25\%$** (`lr=1e-3`, 10k, $N=5$) | **$+20.80\text{ pp}$** | **$+30.88\text{ pp}$** ($66.33\% \to 97.21\%$) |
+| **`swin` (Swin-Tiny)** | $79.19 \pm 0.29\%$ (`lr=1e-3`, 10k, $N=5$) | **$93.86 \pm 0.47\%$** (`lr=1e-3`, 10k, $N=5$) | **$97.09 \pm 0.56\%$** (`lr=3e-4`, 10k, $N=5$) | **$+17.90\text{ pp}$** | **$+27.07\text{ pp}$** ($69.66\% \to 96.73\%$) |
 
 ### Q2: Which conditioning mechanism is best?
 Across all 10 backbones (`seed = 0, 1, 2, 3, 4`), there is a strict, physically consistent ordering among `scope="same_realization"` mechanisms:
@@ -274,88 +274,132 @@ A full scan of `csc/models/backbones/`, `csc/models/conditioning/`, `csc/models/
    - **`scope`**: `"same_realization"` (pilots from the exact same atmospheric phase screen), `"same_cn2"` (pilots from a different random realization at the same $C_n^2$), `"global"` (any realization), `"shuffled"` (permuted control).
    - **`pilot_char_type`**: `"index"` (learned `nnx.Embed` of the transmitted pilot mode/symbol index fused before set pooling), `"coeffs"` (`nnx.Linear` projection of the continuous modal coefficient vector), or `"none"` (unlabeled pilot intensities).
 
----
 
 ## 8. 10,000-Step Convergence & Performance Study (`num_steps = 10000`, `warmup_steps = 500`, Cosine Decay)
 
-To verify that every architecture and conditioning mechanism is trained to full asymptotic convergence (`num_steps = 10000`, `warmup_steps = 500` linear warmup + cosine decay, `grad_clip_norm = 1.0`), we ran the complete 10-backbone $\times$ 3-arm $\times$ 3-seed core sweeps at both **`peak_lr = 1e-3`** (`runs/pilot_study/all_per_image_zscore_10k_lr1e-3`, **90/90 runs completed**) and **`peak_lr = 1e-4`** (`runs/pilot_study/all_per_image_zscore_10k_lr1e-4`, **90/90 runs completed** — **180/180 total 10k-step runs**) and audited every run's training/validation trajectory via [`scripts/verify_10k_convergence.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/verify_10k_convergence.py).
+To verify that every architecture and conditioning mechanism is trained to full asymptotic convergence (`num_steps = 10000`, `warmup_steps = 500` linear warmup + cosine decay, `grad_clip_norm = 1.0`), we ran the complete 10-backbone $\times$ 5-seed core sweeps across **`peak_lr = 1e-3`** (`runs/pilot_study/all_per_image_zscore_10k_lr1e-3`, **150/150 runs completed**, $N=5$ seeds), **`peak_lr = 3e-4`** (`runs/pilot_study/all_per_image_zscore_10k_lr3e-4`, **200/200 runs completed**, $N=5$ seeds), and **`peak_lr = 1e-4`** (`runs/pilot_study/all_per_image_zscore_10k_lr1e-4`, **150/150 runs completed**, $N=5$ seeds — **500/500 completed 10k-step runs so far**, with `lr in {3e-3, 5e-3, 1e-2}` and ablations actively running) and audited every run's training/validation trajectory via [`scripts/verify_10k_convergence.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/verify_10k_convergence.py).
 
-### Table 8A: Verified 10k-Step Convergence Metrics & Test Accuracies Across All 10 Backbones (`peak_lr = 1e-3`, $N = 3$ Seeds, 90/90 Runs)
-
-| Backbone | Arm | $N$ | Final Train Loss | Final Train Acc | Mean Best Step | Late Drift $\Delta\text{Val}(8.5\text{k}-7\text{k})$ | Late Plateau Stability $\text{ValStd}(8.5\text{k}\text{--}10\text{k})$ | Held-Out Test All $C_n^2$ | Held-Out Strong $C_n^2$ | Gain vs. 2k-Step (`lr=1e-3`) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`resnet`** | `plain` | 3 | $0.4187$ | $83.50\%$ | $8,666$ | $+1.74\text{ pp}$ | **$0.46\%$** | **$79.95 \pm 0.65\%$** | **$69.30 \pm 0.56\%$** | **$+15.88\text{ pp}$** |
-| **`resnet`** | `same_real_global` (`FiLM`) | 3 | $0.0944$ | $96.37\%$ | $9,500$ | $+3.21\text{ pp}$ | **$0.38\%$** | **$95.04 \pm 0.28\%$** | **$91.93 \pm 0.51\%$** | **$+17.41\text{ pp}$** |
-| **`resnet`** | `same_real_spatial` | 3 | $0.0050$ | $99.84\%$ | $9,000$ | $+0.39\text{ pp}$ | **$0.03\%$** | **$99.65 \pm 0.08\%$** | **$99.44 \pm 0.23\%$** | **$+2.16\text{ pp}$** |
-| **`fno`** | `plain` | 3 | $0.0729$ | $97.94\%$ | $5,666$ | $+0.05\text{ pp}$ | **$0.19\%$** | **$84.13 \pm 0.44\%$** | **$72.68 \pm 1.02\%$** | **$+1.64\text{ pp}$** |
-| **`fno`** | `same_real_global` (`FiLM`) | 3 | $0.0026$ | $99.93\%$ | $9,000$ | $+1.48\text{ pp}$ | **$0.16\%$** | **$93.81 \pm 0.24\%$** | **$90.06 \pm 0.30\%$** | **$+2.72\text{ pp}$** |
-| **`fno`** | `same_real_spatial` | 3 | $0.0002$ | $100.00\%$ | $9,166$ | $+0.14\text{ pp}$ | **$0.02\%$** | **$99.59 \pm 0.03\%$** | **$99.12 \pm 0.04\%$** | **$+0.46\text{ pp}$** |
-| **`cnn`** | `plain` | 3 | $0.5064$ | $80.59\%$ | $6,833$ | $+1.45\text{ pp}$ | **$0.59\%$** | **$77.02 \pm 0.66\%$** | **$63.89 \pm 0.17\%$** | **$+12.66\text{ pp}$** |
-| **`cnn`** | `same_real_global` (`FiLM`) | 3 | $0.1357$ | $94.92\%$ | $9,666$ | $+2.90\text{ pp}$ | **$0.36\%$** | **$93.60 \pm 0.41\%$** | **$90.74 \pm 0.63\%$** | **$+14.58\text{ pp}$** |
-| **`cnn`** | `same_real_spatial` | 3 | $0.0272$ | $99.12\%$ | $9,500$ | $+0.93\text{ pp}$ | **$0.12\%$** | **$99.05 \pm 0.07\%$** | **$98.48 \pm 0.15\%$** | **$+8.55\text{ pp}$** |
-| **`convnext`** | `plain` | 3 | $0.5322$ | $79.21\%$ | $9,000$ | $+2.38\text{ pp}$ | **$0.25\%$** | **$74.50 \pm 0.26\%$** | **$66.19 \pm 0.59\%$** | **$+23.73\text{ pp}$** |
-| **`convnext`** | `same_real_global` (`FiLM`) | 3 | $0.2102$ | $91.73\%$ | $10,000$ | $+3.94\text{ pp}$ | **$0.64\%$** | **$87.70 \pm 0.67\%$** | **$85.76 \pm 0.72\%$** | **$+21.16\text{ pp}$** |
-| **`convnext`** | `same_real_spatial` | 3 | $0.0292$ | $99.00\%$ | $10,000$ | $+0.90\text{ pp}$ | **$0.11\%$** | **$98.73 \pm 0.12\%$** | **$98.20 \pm 0.18\%$** | **$+10.13\text{ pp}$** |
-| **`mixer`** | `plain` | 3 | $0.4482$ | $82.51\%$ | $8,833$ | $+1.43\text{ pp}$ | **$0.33\%$** | **$80.87 \pm 0.10\%$** | **$69.92 \pm 0.79\%$** | **$+7.64\text{ pp}$** |
-| **`mixer`** | `same_real_global` (`FiLM`) | 3 | $0.1311$ | $94.97\%$ | $9,666$ | $+3.08\text{ pp}$ | **$0.29\%$** | **$94.21 \pm 0.24\%$** | **$91.32 \pm 0.27\%$** | **$+10.32\text{ pp}$** |
-| **`mixer`** | `same_real_spatial` | 3 | $0.0400$ | $98.57\%$ | $10,000$ | $+1.06\text{ pp}$ | **$0.06\%$** | **$98.59 \pm 0.08\%$** | **$98.03 \pm 0.21\%$** | **$+3.92\text{ pp}$** |
-| **`shufflenet`** | `plain` | 3 | $0.4890$ | $80.87\%$ | $9,500$ | $+1.85\text{ pp}$ | **$0.20\%$** | **$77.76 \pm 0.35\%$** | **$64.73 \pm 2.36\%$** | **$+15.19\text{ pp}$** |
-| **`shufflenet`** | `same_real_global` (`FiLM`) | 3 | $0.1135$ | $95.77\%$ | $9,833$ | $+3.05\text{ pp}$ | **$0.32\%$** | **$94.23 \pm 0.08\%$** | **$91.44 \pm 0.10\%$** | **$+13.82\text{ pp}$** |
-| **`shufflenet`** | `same_real_spatial` | 3 | $0.0353$ | $98.83\%$ | $9,500$ | $+1.62\text{ pp}$ | **$0.09\%$** | **$98.39 \pm 0.23\%$** | **$97.86 \pm 0.43\%$** | **$+12.99\text{ pp}$** |
-| **`vmamba`** | `plain` | 3 | $0.5182$ | $80.17\%$ | $8,000$ | $+1.68\text{ pp}$ | **$0.19\%$** | **$76.45 \pm 0.38\%$** | **$66.21 \pm 1.17\%$** | **$+22.05\text{ pp}$** |
-| **`vmamba`** | `same_real_global` (`AdaLN-Zero`) | 3 | $0.1612$ | $93.86\%$ | $9,666$ | $+4.26\text{ pp}$ | **$0.58\%$** | **$90.83 \pm 0.97\%$** | **$87.52 \pm 1.78\%$** | **$+23.63\text{ pp}$** |
-| **`vmamba`** | `same_real_spatial` | 3 | $0.0404$ | $98.66\%$ | $9,833$ | $+1.48\text{ pp}$ | **$0.11\%$** | **$97.51 \pm 0.13\%$** | **$97.31 \pm 0.10\%$** | **$+14.61\text{ pp}$** |
-| **`vit`** | `plain` | 3 | $0.4871$ | $80.83\%$ | $10,000$ | $+2.17\text{ pp}$ | **$0.26\%$** | **$79.17 \pm 0.18\%$** | **$68.88 \pm 0.29\%$** | **$+10.56\text{ pp}$** |
-| **`vit`** | `same_real_global` (`AdaLN-Zero`) | 3 | $0.1395$ | $94.56\%$ | $10,000$ | $+3.72\text{ pp}$ | **$0.47\%$** | **$92.82 \pm 0.69\%$** | **$90.54 \pm 0.86\%$** | **$+10.03\text{ pp}$** |
-| **`vit`** | `same_real_spatial` | 3 | $0.0384$ | $98.61\%$ | $9,500$ | $+1.53\text{ pp}$ | **$0.19\%$** | **$97.44 \pm 0.36\%$** | **$97.32 \pm 0.37\%$** | **$+2.65\text{ pp}$** |
-| **`funnel_vit`** | `plain` | 3 | $0.4763$ | $81.47\%$ | $9,833$ | $+2.86\text{ pp}$ | **$0.30\%$** | **$79.89 \pm 0.27\%$** | **$70.16 \pm 0.59\%$** | **$+12.77\text{ pp}$** |
-| **`funnel_vit`** | `same_real_global` (`AdaLN-Zero`) | 3 | $0.1517$ | $94.10\%$ | $10,000$ | $+4.21\text{ pp}$ | **$0.42\%$** | **$92.92 \pm 0.61\%$** | **$90.56 \pm 1.20\%$** | **$+10.16\text{ pp}$** |
-| **`funnel_vit`** | `same_real_spatial` | 3 | $0.0402$ | $98.57\%$ | $9,666$ | $+2.01\text{ pp}$ | **$0.23\%$** | **$97.21 \pm 0.05\%$** | **$97.10 \pm 0.05\%$** | **$+3.31\text{ pp}$** |
-| **`swin`** | `plain` | 3 | $0.4896$ | $81.14\%$ | $8,333$ | $+2.60\text{ pp}$ | **$0.32\%$** | **$79.26 \pm 0.27\%$** | **$69.83 \pm 0.51\%$** | **$+12.29\text{ pp}$** |
-| **`swin`** | `same_real_global` (`AdaLN-Zero`) | 3 | $0.1404$ | $94.53\%$ | $9,500$ | $+3.49\text{ pp}$ | **$0.25\%$** | **$93.99 \pm 0.56\%$** | **$91.88 \pm 0.78\%$** | **$+11.66\text{ pp}$** |
-| **`swin`** | `same_real_spatial` | 3 | $0.0468$ | $98.33\%$ | $10,000$ | $+2.15\text{ pp}$ | **$0.14\%$** | **$96.88 \pm 0.44\%$** | **$96.33 \pm 0.12\%$** | **$+6.88\text{ pp}$** |
-
-### Table 8B: Verified 10k-Step Convergence Metrics & Test Accuracies Across All 10 Backbones (`peak_lr = 1e-4`, $N = 3$ Seeds, 90/90 Runs)
+### Table 8A: Verified 10k-Step Convergence Metrics & Test Accuracies Across All 10 Backbones (`peak_lr = 1e-3`, $N = 5$ Seeds, 150/150 Runs)
 
 | Backbone | Arm | $N$ | Final Train Loss | Final Train Acc | Mean Best Step | Late Drift $\Delta\text{Val}(8.5\text{k}-7\text{k})$ | Late Plateau Stability $\text{ValStd}(8.5\text{k}\text{--}10\text{k})$ | Held-Out Test All $C_n^2$ | Held-Out Strong $C_n^2$ | Gain vs. 2k-Step (`lr=1e-3`) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`fno`** | `plain` | 3 | $0.4373$ | $84.23\%$ | $8,166$ | $+0.75\text{ pp}$ | **$0.09\%$** | $82.59 \pm 0.29\%$ | $71.21 \pm 0.80\%$ | $+0.10\text{ pp}$ |
-| **`fno`** | `same_real_global` (`FiLM`) | 3 | $0.1018$ | $96.43\%$ | $9,333$ | $+1.23\text{ pp}$ | **$0.19\%$** | **$93.30 \pm 0.37\%$** | **$89.44 \pm 0.08\%$** | **$+2.21\text{ pp}$** |
-| **`fno`** | `same_real_spatial` | 3 | $0.0088$ | $99.82\%$ | $9,333$ | $+0.17\text{ pp}$ | **$0.03\%$** | **$99.32 \pm 0.11\%$** | **$98.64 \pm 0.24\%$** | **$+0.19\text{ pp}$** |
-| **`resnet`** | `plain` | 3 | $0.6211$ | $76.06\%$ | $9,500$ | $+2.27\text{ pp}$ | **$0.34\%$** | $66.85 \pm 2.67\%$ | $62.20 \pm 1.21\%$ | $+2.78\text{ pp}$ |
-| **`resnet`** | `same_real_global` (`FiLM`) | 3 | $0.2434$ | $90.62\%$ | $10,000$ | $+4.36\text{ pp}$ | **$0.99\%$** | **$87.37 \pm 1.44\%$** | **$84.33 \pm 1.26\%$** | **$+9.74\text{ pp}$** |
-| **`resnet`** | `same_real_spatial` | 3 | $0.0638$ | $98.09\%$ | $8,833$ | $+2.33\text{ pp}$ | **$0.20\%$** | **$96.89 \pm 0.08\%$** | **$96.08 \pm 0.44\%$** | $-0.60\text{ pp}$ (`99.65%` at `1e-3`) |
-| **`vit`** | `plain` | 3 | $0.5790$ | $77.88\%$ | $9,000$ | $+2.16\text{ pp}$ | **$0.33\%$** | **$74.38 \pm 0.67\%$** | **$64.87 \pm 0.50\%$** | **$+5.77\text{ pp}$** |
-| **`vit`** | `same_real_global` (`AdaLN-Zero`) | 3 | $0.2461$ | $90.46\%$ | $9,666$ | $+3.92\text{ pp}$ | **$0.28\%$** | **$87.72 \pm 0.45\%$** | **$84.71 \pm 0.53\%$** | **$+4.93\text{ pp}$** |
-| **`vit`** | `same_real_spatial` | 3 | $0.0457$ | $98.44\%$ | $9,500$ | $+1.82\text{ pp}$ | **$0.22\%$** | **$96.74 \pm 0.13\%$** | **$96.86 \pm 0.32\%$** | **$+1.95\text{ pp}$** |
-| **`funnel_vit`** | `plain` | 3 | $0.5607$ | $78.29\%$ | $9,833$ | $+1.87\text{ pp}$ | **$0.33\%$** | **$75.85 \pm 0.15\%$** | **$65.29 \pm 0.57\%$** | **$+8.73\text{ pp}$** |
-| **`funnel_vit`** | `same_real_global` (`AdaLN-Zero`) | 3 | $0.2526$ | $90.09\%$ | $9,500$ | $+3.28\text{ pp}$ | **$0.33\%$** | **$88.01 \pm 0.81\%$** | **$84.12 \pm 1.91\%$** | **$+5.25\text{ pp}$** |
-| **`funnel_vit`** | `same_real_spatial` | 3 | $0.0480$ | $98.30\%$ | $9,333$ | $+1.38\text{ pp}$ | **$0.21\%$** | **$96.52 \pm 0.59\%$** | **$96.74 \pm 0.29\%$** | **$+2.62\text{ pp}$** |
-| **`mixer`** | `plain` | 3 | $0.6607$ | $75.48\%$ | $8,833$ | $+1.18\text{ pp}$ | **$0.25\%$** | **$75.03 \pm 0.86\%$** | **$65.87 \pm 1.09\%$** | **$+1.80\text{ pp}$** |
-| **`mixer`** | `same_real_global` (`FiLM`) | 3 | $0.2892$ | $89.15\%$ | $8,333$ | $+2.22\text{ pp}$ | **$0.43\%$** | **$86.94 \pm 0.73\%$** | **$83.56 \pm 1.83\%$** | **$+3.05\text{ pp}$** |
-| **`mixer`** | `same_real_spatial` | 3 | $0.0938$ | $96.67\%$ | $9,666$ | $+1.17\text{ pp}$ | **$0.08\%$** | **$95.13 \pm 0.38\%$** | **$95.30 \pm 0.41\%$** | **$+0.46\text{ pp}$** |
-| **`swin`** | `plain` | 3 | $0.5952$ | $77.40\%$ | $9,666$ | $+1.41\text{ pp}$ | **$0.23\%$** | **$74.35 \pm 0.38\%$** | **$62.48 \pm 1.20\%$** | **$+7.38\text{ pp}$** |
-| **`swin`** | `same_real_global` (`AdaLN-Zero`) | 3 | $0.2737$ | $89.62\%$ | $9,666$ | $+2.96\text{ pp}$ | **$0.32\%$** | **$88.18 \pm 0.51\%$** | **$84.37 \pm 0.58\%$** | **$+5.85\text{ pp}$** |
-| **`swin`** | `same_real_spatial` | 3 | $0.0945$ | $96.53\%$ | $9,166$ | $+1.65\text{ pp}$ | **$0.16\%$** | **$93.42 \pm 0.13\%$** | **$93.79 \pm 0.17\%$** | **$+3.42\text{ pp}$** |
-| **`cnn`** | `plain` | 3 | $0.8653$ | $67.10\%$ | $7,500$ | $+0.97\text{ pp}$ | **$0.28\%$** | $65.50 \pm 0.55\%$ | $53.80 \pm 3.37\%$ | $+1.14\text{ pp}$ |
-| **`cnn`** | `same_real_global` (`FiLM`) | 3 | $0.4541$ | $82.65\%$ | $9,333$ | $+2.03\text{ pp}$ | **$0.40\%$** | **$80.15 \pm 1.30\%$** | **$77.23 \pm 0.56\%$** | **$+1.13\text{ pp}$** |
-| **`cnn`** | `same_real_spatial` | 3 | $0.2361$ | $91.46\%$ | $9,500$ | $+1.04\text{ pp}$ | **$0.11\%$** | **$90.68 \pm 1.67\%$** | **$89.04 \pm 1.08\%$** | **$+0.18\text{ pp}$** |
-| **`convnext`** | `plain` | 3 | $0.9976$ | $59.73\%$ | $8,000$ | $+0.24\text{ pp}$ | **$0.24\%$** | $51.20 \pm 0.10\%$ | $55.30 \pm 1.40\%$ | $+0.43\text{ pp}$ |
-| **`convnext`** | `same_real_global` (`FiLM`) | 3 | $0.7235$ | $72.06\%$ | $9,666$ | $+3.31\text{ pp}$ | **$0.50\%$** | $65.99 \pm 1.48\%$ | $68.06 \pm 0.76\%$ | $-0.55\text{ pp}$ |
-| **`convnext`** | `same_real_spatial` | 3 | $0.2945$ | $88.42\%$ | $9,166$ | $+1.51\text{ pp}$ | **$0.32\%$** | $85.93 \pm 1.04\%$ | $86.31 \pm 1.02\%$ | $-2.67\text{ pp}$ (`98.73%` at `1e-3`) |
-| **`shufflenet`** | `plain` | 3 | $0.8408$ | $67.28\%$ | $9,166$ | $+1.12\text{ pp}$ | **$0.15\%$** | $58.76 \pm 2.99\%$ | $50.07 \pm 3.48\%$ | $-3.81\text{ pp}$ (`77.76%` at `1e-3`) |
-| **`shufflenet`** | `same_real_global` (`FiLM`) | 3 | $0.4532$ | $81.76\%$ | $9,666$ | $+3.87\text{ pp}$ | **$0.99\%$** | $75.32 \pm 1.27\%$ | $77.87 \pm 1.11\%$ | $-5.09\text{ pp}$ (`94.23%` at `1e-3`) |
-| **`shufflenet`** | `same_real_spatial` | 3 | $0.3470$ | $86.34\%$ | $9,833$ | $+1.36\text{ pp}$ | **$0.17\%$** | $79.71 \pm 1.60\%$ | $81.72 \pm 1.06\%$ | $-5.69\text{ pp}$ (`98.39%` at `1e-3`) |
-| **`vmamba`** | `plain` | 3 | $0.8829$ | $66.78\%$ | $6,166$ | $-0.03\text{ pp}$ | **$0.57\%$** | $31.19 \pm 13.16\%$ | $25.26 \pm 14.95\%$ | (`76.45%` at `1e-3`) |
-| **`vmamba`** | `same_real_global` (`AdaLN-Zero`) | 3 | $0.6038$ | $76.96\%$ | $9,500$ | $+3.22\text{ pp}$ | **$0.51\%$** | **$67.98 \pm 0.27\%$** | **$69.32 \pm 1.08\%$** | **$+0.78\text{ pp}$** |
-| **`vmamba`** | `same_real_spatial` | 3 | $0.4326$ | $83.12\%$ | $9,333$ | $+2.04\text{ pp}$ | **$0.23\%$** | $75.11 \pm 3.15\%$ | $77.49 \pm 2.28\%$ | (`97.51%` at `1e-3`) |
+| **`resnet`** | `plain` | 5 | $0.4160$ | $83.69\%$ | $9,000$ | $+1.78\text{ pp}$ | **$0.40\%$** | **$80.29 \pm 0.78\%$** | **$69.31 \pm 0.48\%$** | **$+16.22\text{ pp}$** |
+| **`resnet`** | `same_real_global` (`FiLM`) | 5 | $0.0936$ | $96.36\%$ | $9,200$ | $+2.90\text{ pp}$ | **$0.33\%$** | **$94.85 \pm 0.33\%$** | **$91.73 \pm 0.47\%$** | **$+17.22\text{ pp}$** |
+| **`resnet`** | `same_real_spatial` | 5 | $0.0046$ | $99.85\%$ | $9,200$ | $+0.36\text{ pp}$ | **$0.06\%$** | **$99.66 \pm 0.07\%$** | **$99.45 \pm 0.20\%$** | **$+2.17\text{ pp}$** |
+| **`fno`** | `plain` | 5 | $0.0715$ | $98.01\%$ | $5,500$ | $+0.21\text{ pp}$ | **$0.20\%$** | **$84.26 \pm 0.42\%$** | **$73.17 \pm 1.00\%$** | **$+1.77\text{ pp}$** |
+| **`fno`** | `same_real_global` (`FiLM`) | 5 | $0.0024$ | $99.93\%$ | $8,800$ | $+0.99\text{ pp}$ | **$0.16\%$** | **$93.60 \pm 0.32\%$** | **$89.69 \pm 0.54\%$** | **$+2.51\text{ pp}$** |
+| **`fno`** | `same_real_spatial` | 5 | $0.0002$ | $100.00\%$ | $9,100$ | $+0.15\text{ pp}$ | **$0.03\%$** | **$99.59 \pm 0.04\%$** | **$99.17 \pm 0.07\%$** | **$+0.46\text{ pp}$** |
+| **`cnn`** | `plain` | 5 | $0.5040$ | $80.78\%$ | $7,600$ | $+1.39\text{ pp}$ | **$0.54\%$** | **$77.03 \pm 0.58\%$** | **$63.56 \pm 0.60\%$** | **$+12.67\text{ pp}$** |
+| **`cnn`** | `same_real_global` (`FiLM`) | 5 | $0.1328$ | $95.03\%$ | $9,600$ | $+2.79\text{ pp}$ | **$0.40\%$** | **$93.68 \pm 0.33\%$** | **$90.81 \pm 0.59\%$** | **$+14.66\text{ pp}$** |
+| **`cnn`** | `same_real_spatial` | 5 | $0.0280$ | $99.08\%$ | $9,600$ | $+0.70\text{ pp}$ | **$0.11\%$** | **$99.00 \pm 0.14\%$** | **$98.40 \pm 0.25\%$** | **$+8.50\text{ pp}$** |
+| **`convnext`** | `plain` | 5 | $0.5421$ | $78.95\%$ | $9,200$ | $+2.53\text{ pp}$ | **$0.27\%$** | **$74.25 \pm 0.42\%$** | **$66.26 \pm 0.56\%$** | **$+23.48\text{ pp}$** |
+| **`convnext`** | `same_real_global` (`FiLM`) | 5 | $0.2071$ | $91.88\%$ | $9,900$ | $+4.79\text{ pp}$ | **$0.59\%$** | **$87.99 \pm 0.68\%$** | **$85.87 \pm 0.74\%$** | **$+21.45\text{ pp}$** |
+| **`convnext`** | `same_real_spatial` | 5 | $0.0310$ | $98.94\%$ | $10,000$ | $+0.94\text{ pp}$ | **$0.11\%$** | **$98.68 \pm 0.11\%$** | **$98.16 \pm 0.19\%$** | **$+10.08\text{ pp}$** |
+| **`mixer`** | `plain` | 5 | $0.4462$ | $82.62\%$ | $8,800$ | $+1.38\text{ pp}$ | **$0.27\%$** | **$80.88 \pm 0.31\%$** | **$69.74 \pm 0.78\%$** | **$+7.65\text{ pp}$** |
+| **`mixer`** | `same_real_global` (`FiLM`) | 5 | $0.1317$ | $94.92\%$ | $9,600$ | $+3.03\text{ pp}$ | **$0.21\%$** | **$94.10 \pm 0.25\%$** | **$91.09 \pm 0.36\%$** | **$+10.21\text{ pp}$** |
+| **`mixer`** | `same_real_spatial` | 5 | $0.0403$ | $98.58\%$ | $10,000$ | $+1.06\text{ pp}$ | **$0.06\%$** | **$98.61 \pm 0.17\%$** | **$98.07 \pm 0.18\%$** | **$+3.94\text{ pp}$** |
+| **`shufflenet`** | `plain` | 5 | $0.4858$ | $81.10\%$ | $9,100$ | $+2.23\text{ pp}$ | **$0.31\%$** | **$78.40 \pm 0.86\%$** | **$65.79 \pm 2.28\%$** | **$+15.83\text{ pp}$** |
+| **`shufflenet`** | `same_real_global` (`FiLM`) | 5 | $0.1128$ | $95.75\%$ | $9,800$ | $+3.06\text{ pp}$ | **$0.29\%$** | **$94.29 \pm 0.10\%$** | **$91.62 \pm 0.23\%$** | **$+13.88\text{ pp}$** |
+| **`shufflenet`** | `same_real_spatial` | 5 | $0.0344$ | $98.85\%$ | $9,600$ | $+1.35\text{ pp}$ | **$0.09\%$** | **$98.42 \pm 0.19\%$** | **$97.86 \pm 0.33\%$** | **$+13.02\text{ pp}$** |
+| **`vmamba`** | `plain` | 5 | $0.5176$ | $80.13\%$ | $8,700$ | $+2.16\text{ pp}$ | **$0.19\%$** | **$76.70 \pm 0.70\%$** | **$66.33 \pm 1.59\%$** | **$+22.30\text{ pp}$** |
+| **`vmamba`** | `same_real_global` (`AdaLN-Zero`) | 5 | $0.1596$ | $93.91\%$ | $9,400$ | $+4.58\text{ pp}$ | **$0.47\%$** | **$90.86 \pm 0.81\%$** | **$87.69 \pm 1.40\%$** | **$+23.66\text{ pp}$** |
+| **`vmamba`** | `same_real_spatial` | 5 | $0.0405$ | $98.64\%$ | $9,800$ | $+1.47\text{ pp}$ | **$0.12\%$** | **$97.50 \pm 0.25\%$** | **$97.21 \pm 0.15\%$** | **$+14.60\text{ pp}$** |
+| **`funnel_vit`** | `plain` | 5 | $0.4717$ | $81.61\%$ | $9,700$ | $+2.71\text{ pp}$ | **$0.30\%$** | **$79.86 \pm 0.27\%$** | **$70.11 \pm 0.60\%$** | **$+12.74\text{ pp}$** |
+| **`funnel_vit`** | `same_real_global` (`AdaLN-Zero`) | 5 | $0.1532$ | $94.04\%$ | $9,700$ | $+4.40\text{ pp}$ | **$0.46\%$** | **$92.77 \pm 0.52\%$** | **$90.45 \pm 0.94\%$** | **$+10.01\text{ pp}$** |
+| **`funnel_vit`** | `same_real_spatial` | 5 | $0.0392$ | $98.57\%$ | $9,800$ | $+1.86\text{ pp}$ | **$0.18\%$** | **$97.33 \pm 0.16\%$** | **$97.27 \pm 0.21\%$** | **$+3.43\text{ pp}$** |
+| **`vit`** | `plain` | 5 | $0.4891$ | $80.87\%$ | $9,900$ | $+2.32\text{ pp}$ | **$0.22\%$** | **$79.17 \pm 0.17\%$** | **$69.10 \pm 0.35\%$** | **$+10.56\text{ pp}$** |
+| **`vit`** | `same_real_global` (`AdaLN-Zero`) | 5 | $0.1406$ | $94.59\%$ | $9,800$ | $+3.79\text{ pp}$ | **$0.48\%$** | **$92.72 \pm 0.56\%$** | **$90.30 \pm 0.73\%$** | **$+9.93\text{ pp}$** |
+| **`vit`** | `same_real_spatial` | 5 | $0.0384$ | $98.61\%$ | $9,200$ | $+1.55\text{ pp}$ | **$0.16\%$** | **$97.26 \pm 0.49\%$** | **$97.22 \pm 0.46\%$** | **$+2.47\text{ pp}$** |
+| **`swin`** | `plain` | 5 | $0.4887$ | $81.18\%$ | $8,800$ | $+2.40\text{ pp}$ | **$0.36\%$** | **$79.19 \pm 0.29\%$** | **$69.66 \pm 0.45\%$** | **$+12.22\text{ pp}$** |
+| **`swin`** | `same_real_global` (`AdaLN-Zero`) | 5 | $0.1431$ | $94.46\%$ | $9,600$ | $+3.59\text{ pp}$ | **$0.30\%$** | **$93.86 \pm 0.47\%$** | **$91.73 \pm 0.70\%$** | **$+11.53\text{ pp}$** |
+| **`swin`** | `same_real_spatial` | 5 | $0.0470$ | $98.33\%$ | $9,900$ | $+2.17\text{ pp}$ | **$0.12\%$** | **$97.08 \pm 0.42\%$** | **$96.43 \pm 0.18\%$** | **$+7.08\text{ pp}$** |
+
+### Table 8B: Verified 10k-Step Convergence Metrics & Test Accuracies Across All 10 Backbones (`peak_lr = 1e-4`, $N = 5$ Seeds, 150/150 Runs)
+
+| Backbone | Arm | $N$ | Final Train Loss | Final Train Acc | Mean Best Step | Late Drift $\Delta\text{Val}(8.5\text{k}-7\text{k})$ | Late Plateau Stability $\text{ValStd}(8.5\text{k}\text{--}10\text{k})$ | Held-Out Test All $C_n^2$ | Held-Out Strong $C_n^2$ | Gain vs. 2k-Step (`lr=1e-3`) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`fno`** | `plain` | 5 | $0.4294$ | $84.50\%$ | $8,700$ | $+0.64\text{ pp}$ | **$0.08\%$** | $82.94 \pm 0.48\%$ | $71.67 \pm 0.83\%$ | $+0.45\text{ pp}$ |
+| **`fno`** | `same_real_global` (`FiLM`) | 5 | $0.1054$ | $96.32\%$ | $8,700$ | $+1.15\text{ pp}$ | **$0.15\%$** | **$93.13 \pm 0.42\%$** | **$89.21 \pm 0.38\%$** | **$+2.04\text{ pp}$** |
+| **`fno`** | `same_real_spatial` | 5 | $0.0081$ | $99.85\%$ | $9,100$ | $+0.15\text{ pp}$ | **$0.03\%$** | **$99.36 \pm 0.10\%$** | **$98.71 \pm 0.20\%$** | **$+0.23\text{ pp}$** |
+| **`resnet`** | `plain` | 5 | $0.6193$ | $76.14\%$ | $9,400$ | $+2.24\text{ pp}$ | **$0.29\%$** | $68.74 \pm 3.10\%$ | $61.45 \pm 1.45\%$ | $+4.67\text{ pp}$ |
+| **`resnet`** | `same_real_global` (`FiLM`) | 5 | $0.2484$ | $90.46\%$ | $9,800$ | $+4.05\text{ pp}$ | **$0.80\%$** | **$87.54 \pm 1.17\%$** | **$84.33 \pm 1.16\%$** | **$+9.91\text{ pp}$** |
+| **`resnet`** | `same_real_spatial` | 5 | $0.0661$ | $98.00\%$ | $8,900$ | $+2.23\text{ pp}$ | **$0.25\%$** | **$96.79 \pm 0.15\%$** | **$96.06 \pm 0.38\%$** | (`99.66%` at `1e-3`) |
+| **`vit`** | `plain` | 5 | $0.5739$ | $78.11\%$ | $9,000$ | $+1.87\text{ pp}$ | **$0.30\%$** | **$75.03 \pm 0.96\%$** | **$65.87 \pm 1.28\%$** | **$+6.42\text{ pp}$** |
+| **`vit`** | `same_real_global` (`AdaLN-Zero`) | 5 | $0.2499$ | $90.34\%$ | $9,300$ | $+3.81\text{ pp}$ | **$0.34\%$** | **$87.92 \pm 0.43\%$** | **$84.63 \pm 0.44\%$** | **$+5.13\text{ pp}$** |
+| **`vit`** | `same_real_spatial` | 5 | $0.0469$ | $98.37\%$ | $9,500$ | $+1.60\text{ pp}$ | **$0.19\%$** | **$96.75 \pm 0.18\%$** | **$96.95 \pm 0.32\%$** | **$+1.96\text{ pp}$** |
+| **`funnel_vit`** | `plain` | 5 | $0.5568$ | $78.50\%$ | $9,700$ | $+1.80\text{ pp}$ | **$0.30\%$** | **$76.34 \pm 0.62\%$** | **$66.16 \pm 1.21\%$** | **$+9.22\text{ pp}$** |
+| **`funnel_vit`** | `same_real_global` (`AdaLN-Zero`) | 5 | $0.2560$ | $90.03\%$ | $9,200$ | $+3.50\text{ pp}$ | **$0.28\%$** | **$88.25 \pm 0.70\%$** | **$84.78 \pm 1.70\%$** | **$+5.49\text{ pp}$** |
+| **`funnel_vit`** | `same_real_spatial` | 5 | $0.0485$ | $98.25\%$ | $9,300$ | $+1.34\text{ pp}$ | **$0.17\%$** | **$96.72 \pm 0.52\%$** | **$96.82 \pm 0.28\%$** | **$+2.82\text{ pp}$** |
+| **`mixer`** | `plain` | 5 | $0.6602$ | $75.54\%$ | $9,100$ | $+1.04\text{ pp}$ | **$0.22\%$** | **$75.17 \pm 0.86\%$** | **$65.96 \pm 0.95\%$** | **$+1.94\text{ pp}$** |
+| **`mixer`** | `same_real_global` (`FiLM`) | 5 | $0.2978$ | $88.77\%$ | $8,400$ | $+1.72\text{ pp}$ | **$0.49\%$** | **$86.97 \pm 0.62\%$** | **$83.49 \pm 1.43\%$** | **$+3.08\text{ pp}$** |
+| **`mixer`** | `same_real_spatial` | 5 | $0.0976$ | $96.50\%$ | $9,500$ | $+1.04\text{ pp}$ | **$0.10\%$** | **$95.18 \pm 0.31\%$** | **$95.22 \pm 0.37\%$** | **$+0.51\text{ pp}$** |
+| **`swin`** | `plain` | 5 | $0.5982$ | $77.29\%$ | $9,800$ | $+1.31\text{ pp}$ | **$0.27\%$** | **$74.66 \pm 0.56\%$** | **$63.07 \pm 1.18\%$** | **$+7.69\text{ pp}$** |
+| **`swin`** | `same_real_global` (`AdaLN-Zero`) | 5 | $0.2804$ | $89.27\%$ | $9,700$ | $+2.47\text{ pp}$ | **$0.25\%$** | **$88.31 \pm 0.46\%$** | **$84.57 \pm 0.53\%$** | **$+5.98\text{ pp}$** |
+| **`swin`** | `same_real_spatial` | 5 | $0.0969$ | $96.41\%$ | $9,200$ | $+1.48\text{ pp}$ | **$0.17\%$** | **$93.78 \pm 0.58\%$** | **$93.67 \pm 0.50\%$** | **$+3.78\text{ pp}$** |
+| **`cnn`** | `plain` | 5 | $0.8649$ | $67.01\%$ | $8,300$ | $+0.91\text{ pp}$ | **$0.30\%$** | $66.40 \pm 1.30\%$ | $54.85 \pm 2.91\%$ | $+2.04\text{ pp}$ |
+| **`cnn`** | `same_real_global` (`FiLM`) | 5 | $0.4464$ | $82.98\%$ | $9,100$ | $+2.21\text{ pp}$ | **$0.38\%$** | **$80.92 \pm 1.40\%$** | **$78.22 \pm 1.45\%$** | **$+1.90\text{ pp}$** |
+| **`cnn`** | `same_real_spatial` | 5 | $0.2419$ | $91.07\%$ | $9,500$ | $+0.96\text{ pp}$ | **$0.10\%$** | **$90.87 \pm 1.81\%$** | **$88.96 \pm 1.38\%$** | **$+0.37\text{ pp}$** |
+| **`convnext`** | `plain` | 5 | $0.9984$ | $59.90\%$ | $8,300$ | $+0.46\text{ pp}$ | **$0.38\%$** | $52.64 \pm 1.77\%$ | $55.17 \pm 1.33\%$ | $+1.87\text{ pp}$ |
+| **`convnext`** | `same_real_global` (`FiLM`) | 5 | $0.7573$ | $70.98\%$ | $9,400$ | $+3.15\text{ pp}$ | **$0.57\%$** | $65.35 \pm 1.60\%$ | $67.77 \pm 0.89\%$ | (`87.99%` at `1e-3`) |
+| **`convnext`** | `same_real_spatial` | 5 | $0.3085$ | $88.02\%$ | $9,100$ | $+1.92\text{ pp}$ | **$0.28\%$** | $86.20 \pm 1.14\%$ | $86.34 \pm 0.82\%$ | (`98.68%` at `1e-3`) |
+| **`shufflenet`** | `plain` | 5 | $0.8386$ | $67.10\%$ | $8,500$ | $+1.05\text{ pp}$ | **$0.29\%$** | $60.67 \pm 3.35\%$ | $51.31 \pm 3.28\%$ | (`78.40%` at `1e-3`) |
+| **`shufflenet`** | `same_real_global` (`FiLM`) | 5 | $0.4723$ | $80.97\%$ | $9,800$ | $+3.09\text{ pp}$ | **$0.95\%$** | $75.90 \pm 2.58\%$ | $76.91 \pm 3.34\%$ | (`94.29%` at `1e-3`) |
+| **`shufflenet`** | `same_real_spatial` | 5 | $0.3852$ | $84.59\%$ | $9,800$ | $+1.22\text{ pp}$ | **$0.21\%$** | $78.51 \pm 3.24\%$ | $79.69 \pm 3.49\%$ | (`98.42%` at `1e-3`) |
+| **`vmamba`** | `plain` | 5 | $0.9014$ | $66.15\%$ | $5,600$ | $-0.10\text{ pp}$ | **$0.46\%$** | $28.01 \pm 11.47\%$ | $24.46 \pm 14.16\%$ | (`76.70%` at `1e-3`) |
+| **`vmamba`** | `same_real_global` (`AdaLN-Zero`) | 5 | $0.6153$ | $76.58\%$ | $9,600$ | $+3.13\text{ pp}$ | **$0.56\%$** | **$68.80 \pm 2.65\%$** | **$69.87 \pm 2.31\%$** | **$+1.60\text{ pp}$** |
+| **`vmamba`** | `same_real_spatial` | 5 | $0.4406$ | $82.67\%$ | $9,600$ | $+2.15\text{ pp}$ | **$0.23\%$** | $75.49 \pm 2.59\%$ | $78.07 \pm 1.93\%$ | (`97.50%` at `1e-3`) |
+
+### Table 8C: Verified 10k-Step Convergence Metrics & Test Accuracies Across All 10 Backbones (`peak_lr = 3e-4`, $N = 5$ Seeds, 200/200 Runs)
+
+| Backbone | Arm | $N$ | Final Train Loss | Final Train Acc | Mean Best Step | Late Drift $\Delta\text{Val}(8.5\text{k}-7\text{k})$ | Late Plateau Stability $\text{ValStd}(8.5\text{k}\text{--}10\text{k})$ | Held-Out Test All $C_n^2$ | Held-Out Strong $C_n^2$ | Gain vs. 2k-Step (`lr=1e-3`) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`fno`** | `plain` | 5 | $0.2453$ | $91.54\%$ | $9,200$ | $+0.56\text{ pp}$ | **$0.16\%$** | **$84.59 \pm 0.21\%$** | **$73.82 \pm 0.47\%$** | **$+2.10\text{ pp}$** |
+| **`fno`** | `same_cn2_spatial` | 5 | $0.3020$ | $89.02\%$ | $9,400$ | $+0.83\text{ pp}$ | **$0.10\%$** | **$85.96 \pm 0.11\%$** | **$75.97 \pm 0.27\%$** | **$+2.26\text{ pp}$** |
+| **`fno`** | `same_real_global` (`FiLM`) | 5 | $0.0231$ | $99.22\%$ | $9,600$ | $+0.95\text{ pp}$ | **$0.21\%$** | **$93.98 \pm 0.17\%$** | **$90.60 \pm 0.30\%$** | **$+2.89\text{ pp}$** |
+| **`fno`** | `same_real_spatial` | 5 | $0.0006$ | $99.99\%$ | $9,000$ | $+0.12\text{ pp}$ | **$0.03\%$** | **$99.49 \pm 0.03\%$** | **$99.02 \pm 0.10\%$** | **$+0.36\text{ pp}$** |
+| **`resnet`** | `plain` | 5 | $0.4942$ | $80.87\%$ | $9,000$ | $+2.34\text{ pp}$ | **$0.34\%$** | **$76.87 \pm 0.52\%$** | **$65.39 \pm 0.67\%$** | **$+12.80\text{ pp}$** |
+| **`resnet`** | `same_cn2_spatial` | 5 | $0.5044$ | $80.02\%$ | $9,200$ | $+1.77\text{ pp}$ | **$0.22\%$** | **$79.91 \pm 0.14\%$** | **$69.96 \pm 0.49\%$** | **$+5.37\text{ pp}$** |
+| **`resnet`** | `same_real_global` (`FiLM`) | 5 | $0.1387$ | $94.60\%$ | $9,700$ | $+2.58\text{ pp}$ | **$0.40\%$** | **$93.37 \pm 0.44\%$** | **$90.13 \pm 0.22\%$** | **$+15.74\text{ pp}$** |
+| **`resnet`** | `same_real_spatial` | 5 | $0.0196$ | $99.41\%$ | $9,400$ | $+0.79\text{ pp}$ | **$0.09\%$** | **$99.03 \pm 0.12\%$** | **$98.55 \pm 0.36\%$** | **$+1.54\text{ pp}$** |
+| **`vit`** | `plain` | 5 | $0.4872$ | $80.95\%$ | $9,000$ | $+2.11\text{ pp}$ | **$0.22\%$** | **$79.37 \pm 0.29\%$** | **$70.19 \pm 0.79\%$** | **$+10.76\text{ pp}$** |
+| **`vit`** | `same_cn2_spatial` | 5 | $0.4901$ | $80.58\%$ | $9,600$ | $+2.12\text{ pp}$ | **$0.19\%$** | **$80.10 \pm 0.50\%$** | **$70.97 \pm 0.41\%$** | **$+7.87\text{ pp}$** |
+| **`vit`** | `same_real_global` (`AdaLN-Zero`) | 5 | $0.1667$ | $93.56\%$ | $9,700$ | $+4.83\text{ pp}$ | **$0.23\%$** | **$91.59 \pm 0.31\%$** | **$89.06 \pm 0.51\%$** | **$+8.80\text{ pp}$** |
+| **`vit`** | `same_real_spatial` | 5 | $0.0290$ | $98.94\%$ | $9,700$ | $+1.08\text{ pp}$ | **$0.13\%$** | **$98.05 \pm 0.22\%$** | **$97.94 \pm 0.25\%$** | **$+3.26\text{ pp}$** |
+| **`funnel_vit`** | `plain` | 5 | $0.4885$ | $81.09\%$ | $9,400$ | $+2.35\text{ pp}$ | **$0.24\%$** | **$79.48 \pm 0.30\%$** | **$69.33 \pm 0.53\%$** | **$+12.36\text{ pp}$** |
+| **`funnel_vit`** | `same_cn2_spatial` | 5 | $0.4923$ | $80.54\%$ | $9,700$ | $+1.92\text{ pp}$ | **$0.27\%$** | **$80.22 \pm 0.38\%$** | **$71.08 \pm 0.54\%$** | **$+9.29\text{ pp}$** |
+| **`funnel_vit`** | `same_real_global` (`AdaLN-Zero`) | 5 | $0.1743$ | $93.26\%$ | $9,300$ | $+4.54\text{ pp}$ | **$0.25\%$** | **$91.85 \pm 0.58\%$** | **$88.94 \pm 0.97\%$** | **$+9.09\text{ pp}$** |
+| **`funnel_vit`** | `same_real_spatial` | 5 | $0.0306$ | $98.92\%$ | $9,400$ | $+1.17\text{ pp}$ | **$0.14\%$** | **$98.02 \pm 0.34\%$** | **$97.85 \pm 0.21\%$** | **$+4.12\text{ pp}$** |
+| **`mixer`** | `plain` | 5 | $0.5220$ | $80.07\%$ | $9,500$ | $+1.44\text{ pp}$ | **$0.23\%$** | **$79.34 \pm 0.43\%$** | **$68.29 \pm 0.95\%$** | **$+6.11\text{ pp}$** |
+| **`mixer`** | `same_cn2_spatial` | 5 | $0.5243$ | $79.38\%$ | $9,500$ | $+1.24\text{ pp}$ | **$0.17\%$** | **$80.15 \pm 0.37\%$** | **$71.21 \pm 0.32\%$** | **$+7.60\text{ pp}$** |
+| **`mixer`** | `same_real_global` (`FiLM`) | 5 | $0.1829$ | $93.07\%$ | $9,800$ | $+3.04\text{ pp}$ | **$0.19\%$** | **$92.70 \pm 0.38\%$** | **$89.67 \pm 0.53\%$** | **$+8.81\text{ pp}$** |
+| **`mixer`** | `same_real_spatial` | 5 | $0.0560$ | $98.02\%$ | $9,300$ | $+1.06\text{ pp}$ | **$0.07\%$** | **$97.84 \pm 0.25\%$** | **$97.29 \pm 0.35\%$** | **$+3.17\text{ pp}$** |
+| **`cnn`** | `plain` | 5 | $0.6677$ | $74.80\%$ | $8,500$ | $+1.72\text{ pp}$ | **$0.33\%$** | **$73.00 \pm 0.55\%$** | **$60.23 \pm 1.17\%$** | **$+8.64\text{ pp}$** |
+| **`cnn`** | `same_cn2_spatial` | 5 | $0.6300$ | $76.14\%$ | $9,200$ | $+1.40\text{ pp}$ | **$0.16\%$** | **$76.95 \pm 0.19\%$** | **$65.91 \pm 0.32\%$** | **$+5.98\text{ pp}$** |
+| **`cnn`** | `same_real_global` (`FiLM`) | 5 | $0.2345$ | $91.21\%$ | $9,800$ | $+3.00\text{ pp}$ | **$0.41\%$** | **$90.42 \pm 0.53\%$** | **$87.05 \pm 0.52\%$** | **$+11.40\text{ pp}$** |
+| **`cnn`** | `same_real_spatial` | 5 | $0.0767$ | $97.54\%$ | $9,500$ | $+0.98\text{ pp}$ | **$0.13\%$** | **$97.20 \pm 0.28\%$** | **$95.90 \pm 0.41\%$** | **$+6.70\text{ pp}$** |
+| **`swin`** | `plain` | 5 | $0.5058$ | $80.55\%$ | $9,100$ | $+1.64\text{ pp}$ | **$0.25\%$** | **$78.62 \pm 0.23\%$** | **$68.41 \pm 0.47\%$** | **$+11.65\text{ pp}$** |
+| **`swin`** | `same_cn2_spatial` | 5 | $0.5236$ | $79.18\%$ | $9,700$ | $+1.67\text{ pp}$ | **$0.13\%$** | **$80.17 \pm 0.31\%$** | **$70.57 \pm 0.50\%$** | **$+10.36\text{ pp}$** |
+| **`swin`** | `same_real_global` (`AdaLN-Zero`) | 5 | $0.1817$ | $92.91\%$ | $9,900$ | $+2.41\text{ pp}$ | **$0.31\%$** | **$92.61 \pm 0.18\%$** | **$90.12 \pm 0.42\%$** | **$+10.28\text{ pp}$** |
+| **`swin`** | `same_real_spatial` | 5 | $0.0512$ | $98.17\%$ | $9,800$ | $+1.52\text{ pp}$ | **$0.13\%$** | **$97.09 \pm 0.56\%$** | **$96.73 \pm 0.63\%$** | **$+7.09\text{ pp}$** |
+| **`convnext`** | `plain` | 5 | $0.8432$ | $66.88\%$ | $8,000$ | $+2.01\text{ pp}$ | **$0.45\%$** | **$56.83 \pm 1.57\%$** | **$55.00 \pm 1.71\%$** | **$+6.06\text{ pp}$** |
+| **`convnext`** | `same_cn2_spatial` | 5 | $0.6480$ | $74.91\%$ | $9,100$ | $+1.21\text{ pp}$ | **$0.20\%$** | **$74.43 \pm 0.23\%$** | **$67.27 \pm 0.46\%$** | **$+3.31\text{ pp}$** |
+| **`convnext`** | `same_real_global` (`FiLM`) | 5 | $0.3610$ | $85.96\%$ | $9,500$ | $+4.30\text{ pp}$ | **$0.42\%$** | **$81.81 \pm 1.14\%$** | **$80.29 \pm 1.19\%$** | **$+15.27\text{ pp}$** |
+| **`convnext`** | `same_real_spatial` | 5 | $0.1478$ | $94.49\%$ | $9,500$ | $+2.39\text{ pp}$ | **$0.19\%$** | **$93.20 \pm 1.07\%$** | **$92.77 \pm 1.21\%$** | **$+4.60\text{ pp}$** |
+| **`shufflenet`** | `plain` | 5 | $0.6654$ | $74.14\%$ | $8,700$ | $+1.09\text{ pp}$ | **$0.35\%$** | **$70.26 \pm 0.96\%$** | **$58.34 \pm 0.92\%$** | **$+7.69\text{ pp}$** |
+| **`shufflenet`** | `same_cn2_spatial` | 5 | $0.6764$ | $73.32\%$ | $8,900$ | $+1.17\text{ pp}$ | **$0.20\%$** | **$72.82 \pm 1.57\%$** | **$64.61 \pm 1.17\%$** | **$+4.54\text{ pp}$** |
+| **`shufflenet`** | `same_real_global` (`FiLM`) | 5 | $0.2289$ | $90.73\%$ | $9,900$ | $+2.61\text{ pp}$ | **$0.58\%$** | **$88.45 \pm 0.90\%$** | **$86.10 \pm 1.09\%$** | **$+8.04\text{ pp}$** |
+| **`shufflenet`** | `same_real_spatial` | 5 | $0.1808$ | $92.82\%$ | $9,200$ | $+1.38\text{ pp}$ | **$0.27\%$** | **$90.50 \pm 1.94\%$** | **$89.88 \pm 2.17\%$** | **$+5.10\text{ pp}$** |
+| **`vmamba`** | `plain` | 5 | $0.6541$ | $75.32\%$ | $8,500$ | $+0.91\text{ pp}$ | **$0.25\%$** | $60.91 \pm 15.42\%$ | $52.91 \pm 12.88\%$ | $+6.51\text{ pp}$ |
+| **`vmamba`** | `same_cn2_spatial` | 5 | $0.6304$ | $75.68\%$ | $9,700$ | $+1.37\text{ pp}$ | **$0.12\%$** | **$74.11 \pm 0.66\%$** | **$64.97 \pm 0.42\%$** | **$+9.59\text{ pp}$** |
+| **`vmamba`** | `same_real_global` (`AdaLN-Zero`) | 5 | $0.2673$ | $89.63\%$ | $9,700$ | $+4.10\text{ pp}$ | **$0.55\%$** | **$85.36 \pm 0.55\%$** | **$83.31 \pm 0.43\%$** | **$+18.16\text{ pp}$** |
+| **`vmamba`** | `same_real_spatial` | 5 | $0.1160$ | $95.86\%$ | $9,800$ | $+2.17\text{ pp}$ | **$0.21\%$** | **$91.63 \pm 0.64\%$** | **$92.20 \pm 0.70\%$** | **$+8.73\text{ pp}$** |
 
 ### Key Conclusions from the 10,000-Step Convergence Audit:
 1. **Why 2,000-Step `plain` Accuracy Was Lower Across Backbones:**
-   - With `num_steps = 10000` (`warmup_steps = 500` + cosine decay at `peak_lr = 1e-3`), unconditioned (`plain`) models gain **$+7.64\text{ to }+23.73\text{ pp}$**, converging cleanly to **$74.50\%\text{--}84.13\%$** across all 10 backbones (`fno`: **$84.13 \pm 0.44\%$**; `mixer`: **$80.87 \pm 0.10\%$**; `resnet`: **$79.95 \pm 0.65\%$**; `funnel_vit`: **$79.89 \pm 0.27\%$**; `swin`: **$79.26 \pm 0.27\%$**; `vit`: **$79.17 \pm 0.18\%$**; `shufflenet`: **$77.76 \pm 0.35\%$**; `cnn`: **$77.02 \pm 0.66\%$**; `vmamba`: **$76.45 \pm 0.38\%$**; `convnext`: **$74.50 \pm 0.26\%$**).
-2. **Conditioned Models Also Improve Dramatically and Maintain a $+15.5\text{ to }+24.2\text{ pp}$ Lead at 10,000 Steps (`+26.4 to +34.6 pp` in Strong Turbulence):**
-   - At 10,000 steps (`lr = 1e-3`), **both** `same_real_global` (`FiLM` / `AdaLN-Zero`) and `same_real_spatial` (`channel_concat`) reach substantially higher accuracies from scratch:
-     - **`same_real_global` (`FiLM` / `AdaLN-Zero`)** jumps by **$+10.03\text{ to }+23.63\text{ pp}$**, reaching **$87.70\%\text{--}95.04\%$** overall (`resnet`: **$95.04 \pm 0.28\%$**; `shufflenet`: **$94.23 \pm 0.08\%$**; `mixer`: **$94.21 \pm 0.24\%$**; `swin`: **$93.99 \pm 0.56\%$**; `fno`: **$93.81 \pm 0.24\%$**; `cnn`: **$93.60 \pm 0.41\%$**; `funnel_vit`: **$92.92 \pm 0.61\%$**; `vit`: **$92.82 \pm 0.69\%$**; `vmamba`: **$90.83 \pm 0.97\%$**; `convnext`: **$87.70 \pm 0.67\%$**).
-     - **`same_real_spatial` (`channel_concat`)** reaches **$96.88\%\text{--}99.65\%$** across all 10 backbones (`resnet`: **$99.65 \pm 0.08\%$**; `fno`: **$99.59 \pm 0.03\%$**; `cnn`: **$99.05 \pm 0.07\%$**; `convnext`: **$98.73 \pm 0.12\%$**; `mixer`: **$98.59 \pm 0.08\%$**; `shufflenet`: **$98.39 \pm 0.23\%$**; `vmamba`: **$97.51 \pm 0.13\%$**; `vit`: **$97.44 \pm 0.36\%$**; `funnel_vit`: **$97.21 \pm 0.05\%$**; `swin`: **$96.88 \pm 0.44\%$**).
+   - With `num_steps = 10000` (`warmup_steps = 500` + cosine decay across $\eta \in \{10^{-4}, 3\times 10^{-4}, 10^{-3}\}$, $N=5$ seeds), unconditioned (`plain`) models gain **$+7.65\text{ to }+23.48\text{ pp}$**, converging cleanly to **$74.25\%\text{--}84.59\%$** across all 10 backbones (`fno`: **$84.59 \pm 0.21\%$** at `3e-4`; `mixer`: **$80.88 \pm 0.31\%$** at `1e-3`; `resnet`: **$80.29 \pm 0.78\%$** at `1e-3`; `funnel_vit`: **$79.86 \pm 0.27\%$** at `1e-3`; `vit`: **$79.37 \pm 0.29\%$** at `3e-4`; `swin`: **$79.19 \pm 0.29\%$** at `1e-3`; `shufflenet`: **$78.40 \pm 0.86\%$** at `1e-3`; `cnn`: **$77.03 \pm 0.58\%$** at `1e-3`; `vmamba`: **$76.70 \pm 0.70\%$** at `1e-3`; `convnext`: **$74.25 \pm 0.42\%$** at `1e-3`).
+2. **Conditioned Models Also Improve Dramatically and Maintain a $+15.0\text{ to }+24.4\text{ pp}$ Lead at 10,000 Steps (`+25.4 to +34.8 pp` in Strong Turbulence):**
+   - At 10,000 steps ($N=5$ seeds), **both** `same_real_global` (`FiLM` / `AdaLN-Zero`) and `same_real_spatial` (`channel_concat`) reach substantially higher accuracies from scratch:
+     - **`same_real_global` (`FiLM` / `AdaLN-Zero`)** jumps by **$+9.93\text{ to }+23.66\text{ pp}$**, reaching **$87.99\%\text{--}94.85\%$** overall (`resnet`: **$94.85 \pm 0.33\%$**; `shufflenet`: **$94.29 \pm 0.10\%$**; `mixer`: **$94.10 \pm 0.25\%$**; `fno`: **$93.98 \pm 0.17\%$** at `3e-4`; `swin`: **$93.86 \pm 0.47\%$**; `cnn`: **$93.68 \pm 0.33\%$**; `funnel_vit`: **$92.77 \pm 0.52\%$**; `vit`: **$92.72 \pm 0.56\%$**; `vmamba`: **$90.86 \pm 0.81\%$**; `convnext`: **$87.99 \pm 0.68\%$**).
+     - **`same_real_spatial` (`channel_concat`)** reaches **$97.09\%\text{--}99.66\%$** across all 10 backbones (`resnet`: **$99.66 \pm 0.07\%$**; `fno`: **$99.59 \pm 0.04\%$**; `cnn`: **$99.00 \pm 0.14\%$**; `convnext`: **$98.68 \pm 0.11\%$**; `mixer`: **$98.61 \pm 0.17\%$**; `shufflenet`: **$98.42 \pm 0.19\%$**; `vit`: **$98.05 \pm 0.22\%$** at `3e-4`; `funnel_vit`: **$98.02 \pm 0.34\%$** at `3e-4`; `vmamba`: **$97.50 \pm 0.25\%$**; `swin`: **$97.09 \pm 0.56\%$** at `3e-4`).
 3. **Asymptotic Plateau Verification (`ValStd(8.5k--10k)`):**
-   - Across all 60 cells (`180/180` runs across `lr=1e-3` and `lr=1e-4`), the validation accuracy standard deviation over the final 1,500 steps ($8,500\text{--}10,000$) as cosine decay approaches $\eta_{\min}$ is **$0.02\%\text{ to }0.99\%$** (median **$0.24\%$**), confirming that every model has reached a stable asymptotic plateau by step $10,000$.
+   - Across all 100 cells (`500/500` runs across `lr=1e-3`, `lr=3e-4`, and `lr=1e-4`), the validation accuracy standard deviation over the final 1,500 steps ($8,500\text{--}10,000$) as cosine decay approaches $\eta_{\min}$ is **$0.03\%\text{ to }0.95\%$** (median **$0.23\%$**), confirming that every model has reached a stable asymptotic plateau by step $10,000$.
