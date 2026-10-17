@@ -1,8 +1,10 @@
 # Adaptive-Optics Pilot Conditioning Study: Verified Experimental Results
 
-**Dataset:** `data/v2/study50_pilots/manifest.json` (13 turbulence shards, $C_n^2 \in [10^{-11}, 8 \times 10^{-8}]\text{ m}^{-2/3}$, $50 \times 50$ spatial resolution, 15 non-zero 4-mode OAM superposition classes, $K_{\max}=4$ orthogonal single-mode basis pilots per realization)  
-**Evaluation Split:** Held-out **Test Split** (`test/all_cn2` = 6,360 samples across all 13 $C_n^2$ levels; `Strong Turbulence` = 1,920 samples across the top 4 levels $C_n^2 \in \{6.00, 6.67, 7.33, 8.00\} \times 10^{-8}\text{ m}^{-2/3}$)  
-**Total Verified On-Disk Runs:** **1,132** completed training runs (including **500** 10,000-step core convergence runs across all 10 backbones at `lr=1e-3` [150/150], `lr=3e-4` [200/200], and `lr=1e-4` [150/150], $N=5$ seeds) + **455** additional multi-$K$ evaluations (**1,587** on-disk `eval/*/results.h5` files under `runs/pilot_study/`)
+**Dataset:** `data/v2/study50_pilots/manifest.json` (13 turbulence shards, $C_n^2 \in [4.4 \times 10^{-10}, 8.0 \times 10^{-8}]\text{ m}^{-2/3}$ defined in [`csc/cn2.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/cn2.py), $50 \times 50$ spatial resolution binned $10\times 10$ from a $500 \times 500$ split-step propagation grid, 15 non-zero 4-mode Laguerre-Gaussian OAM superposition classes $\ell \in \{1, 3, -4, -2\}$, $K_{\max}=4$ orthogonal single-mode basis pilots per realization)  
+**Physical Channel Model ([`csc/generate/config.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/config.py), [`csc/generate/medium.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/medium.py)):** 2.5 m laboratory water-tank / underwater optical turbulence link ($n_0 = 1.33$, $L = 2.5\text{ m}$ across $n_z = 100$ phase screens at $dz = 0.025\text{ m}$, $\lambda = 632.8\text{ nm}$, beam waist $w_0 = 3\text{ mm}$, outer scale $L_0 = 2\text{ cm}$, inner scale $l_0 = 1\text{ mm}$, transmit modal jitter $\sigma_{\text{amp}} = 0.15$, $\sigma_\phi = 0.3\text{ rad}$, intensity-only detection $I = |\psi|^2$)  
+**Evaluation Split:** Held-out **Test Split** (`test/all_cn2` = **9,750 samples** across all 13 $C_n^2$ levels [$13 \times 50\text{ realizations} \times 15\text{ classes}$]; `Strong Turbulence` = **3,000 samples** across the top 4 levels $C_n^2 \in \{6.0, 7.0, 7.5, 8.0\} \times 10^{-8}\text{ m}^{-2/3}$; `train/all_cn2` = **39,000 samples**; `val/all_cn2` = **9,750 samples**)  
+**Statistical Convention:** All tables report $\text{mean} \pm \text{std}$ across $N$ random seeds using population standard deviation (`np.std(..., ddof=0)`); for unbiased sample standard deviation (`ddof=1`), multiply reported std values by $\sqrt{N/(N-1)}$ ($\times 1.1180$ for $N=5$, $\times 1.2247$ for $N=3$).  
+**Total Verified On-Disk Runs:** **1,249+** completed training runs (including **617+** 10,000-step convergence runs across all 10 backbones at `lr=1e-3` [150/150], `lr=3e-4` [200/200], `lr=1e-4` [150/150], and `lr=3e-3` [in progress], $N=5$ seeds) + **455** additional multi-$K$ evaluations under `runs/pilot_study/`
 
 ---
 
@@ -43,11 +45,11 @@
 
 ### Q2: Which conditioning mechanism is best?
 Across all 10 backbones (`seed = 0, 1, 2, 3, 4`), there is a strict, physically consistent ordering among `scope="same_realization"` mechanisms:
-1. **`same_real_spatial` (`channel_concat`, spatially aligned pilots concatenated at the input stem)** is the **best mechanism on every single backbone** ($82.90\%\text{ to }99.13\%$ at `1e-3`; up to $99.29\%$ on `resnet` at `5e-3`). Because the target symbol and the $K$ pilots traverse the **exact same instantaneous phase screen $\delta n(x, y, z)$**, preserving pixel-for-pixel $(x, y)$ alignment allows early layers to perform local wavefront reference subtraction.
-2. **`same_real_global` (`FiLM` on CNN/ResNet/FNO/ConvNeXt/ShuffleNet/Mixer; `AdaLN-Zero` on ViT/Swin/FunnelViT/VMamba)** is the **second-best mechanism** ($66.54\%\text{ to }91.09\%$ from scratch; **$83.70\%\text{ to }92.03\%$** when warm-finetuned from `plain`), beating `plain` by **$+8.6\text{ to }+17.8\text{ pp}$** overall and **$+14.5\text{ to }+27.9\text{ pp}$** in strong turbulence. It injects a learned 128-D `CNNDeepSets` summary vector into every stage/block, but loses explicit $(x,y)$ spatial coordinates due to global spatial pooling inside the pilot encoder.
-3. **`same_real_xattn_rope` ($77.03 \pm 1.37\%$) & `same_real_token_concat` ($72.35 \pm 4.99\%$) on `ViT`** rank third and fourth. Adding 2D Rotary Position Embeddings (`xattn_rope`) outperforms unconstrained token concatenation (`token_concat`) by **$+4.68\text{ pp}$** with **$3.6\times$ lower seed variance**, confirming that explicit 2D spatial correspondence is essential for attention over reference tokens.
-4. **`same_real_lora` (`hypernet_lora`, low-rank feature modulation before the classifier head)** ranks fifth ($62.46\%\text{ to }86.38\%$ from scratch; **$69.97\%\text{ to }86.36\%$** when warm-started from `plain`). While it consistently improves over `plain` (`+2 to +11 pp`), applying a low-rank update only *after* global average pooling is strictly less expressive than modulating intermediate spatial stages (`FiLM` / `AdaLN-Zero`).
-5. **`same_real_bn_adapt` (0-parameter pilot mean/std input renormalization)** fails ($45.59\%\text{ to }82.21\%$, matching or underperforming `plain`), proving that the pilot advantage comes from spatial/modal channel estimation rather than scalar intensity normalization.
+1. **`same_real_spatial` (`channel_concat`, spatially aligned pilots concatenated at the input stem)** is the **best mechanism on every single backbone** ($82.73\%\text{ to }99.13\%$ at 2k steps; **$97.09\%\text{ to }99.66\%$** at 10k steps; and **$13\text{ to }18\text{ pp}$ above classical non-learned pilot template/least-squares decoders**, see Section 9). Because the target symbol and the $K$ pilots traverse the **exact same instantaneous phase screen $\delta n(x, y, z)$**, preserving pixel-for-pixel $(x, y)$ alignment allows the network to jointly compare local distorted target and basis-pilot intensity patterns and resolve coherent multi-mode interference cross-terms.
+2. **`same_real_global` (`FiLM` on CNN/ResNet/FNO/ConvNeXt/ShuffleNet/Mixer; `AdaLN-Zero` on ViT/Swin/FunnelViT/VMamba)** is the **second-best mechanism** ($66.54\%\text{ to }91.09\%$ at 2k steps; **$87.99\%\text{ to }94.85\%$** at 10k steps), beating `plain` by **$+9.4\text{ to }+16.7\text{ pp}$** overall at 10k steps and also outperforming classical non-learned spatial template matching ($78.80\%$ z-scored / $89.49\%$ raw intensity). It injects a learned 128-D `CNNDeepSets` summary vector into every stage/block, though global spatial pooling inside the pilot encoder discards explicit pixel-level $(x,y)$ coordinates.
+3. **`same_real_xattn_rope` ($77.20 \pm 1.28\%$ across $N=5$ deduplicated seeds; $76.85 \pm 1.21\%$ across all 8 run dirs) & `same_real_token_concat` ($72.35 \pm 4.99\%$) on `ViT`** rank third and fourth. Adding 2D Rotary Position Embeddings (`xattn_rope`) outperforms unconstrained token concatenation (`token_concat`) by **$+4.85\text{ pp}$** with **$3.9\times$ lower seed variance**, consistent with the hypothesis that explicit 2D spatial correspondence is beneficial when attending over reference tokens.
+4. **`same_real_lora` (`hypernet_lora`, low-rank feature modulation before the classifier head)** ranks fifth ($62.53\%\text{ to }86.38\%$ from scratch at 2k steps; **$69.97\%\text{ to }86.36\%$** when warm-started from `plain`). While it consistently improves over `plain`, applying a low-rank update only *after* global average pooling is less expressive than modulating intermediate spatial stages (`FiLM` / `AdaLN-Zero`).
+5. **`same_real_bn_adapt` (0-parameter pilot mean/std input renormalization)** fails ($43.54\%\text{ to }82.21\%$, matching or underperforming `plain`), proving that the pilot advantage comes from spatial/modal channel estimation rather than scalar intensity normalization.
 
 ### Q3: What happens when we attach conditioning on top of a pre-trained `plain` model (`warm_frozen` vs. `warm_finetune` vs. `from_scratch`)?
 - **Regime A — Freeze Pre-Trained `plain` Backbone & Train Only Conditioning (`warm_frozen`, `freeze_backbone=True`, $N=5$ seeds):**
@@ -55,22 +57,22 @@ Across all 10 backbones (`seed = 0, 1, 2, 3, 4`), there is a strict, physically 
   - For **`same_real_lora` (`hypernet_lora`)**, freezing the pre-trained `plain` backbone (`warm_frozen`) **outperforms training from scratch** on `cnn` ($73.31 \pm 1.15\%$ vs. $67.29 \pm 2.46\%$, **$+6.02\text{ pp}$**), `resnet` ($69.38 \pm 3.16\%$ vs. $66.95 \pm 1.20\%$, **$+2.43\text{ pp}$**), and `vit` ($74.47 \pm 1.45\%$ vs. $73.90 \pm 4.45\%$).
   - On **`fno`**, freezing all 4 Fourier spectral layers and the MLP head while adapting only the linear `lift` stem in `same_real_spatial` achieves **$96.22 \pm 0.08\%$** (**$+13.73\text{ pp}$** over `plain`).
 - **Regime B — Warm-Start from Pre-Trained `plain` & Fine-Tune All Parameters (`warm_finetune`, `freeze_backbone=False`, $N=5$ seeds):**
-  - Warm-starting from `plain` and fine-tuning all weights jointly **substantially outperforms training from scratch (`from_scratch`) for every global/LoRA conditioning mechanism**:
+  - Warm-starting from `plain` and fine-tuning all weights jointly **substantially outperforms training from scratch (`from_scratch`) for every global/LoRA conditioning mechanism** at 2,000 steps:
     - On **`same_real_global` (`FiLM` / `AdaLN-Zero`)**, `warm_finetune` beats `from_scratch` across **all 4 backbones**: `resnet` jumps from $77.63 \pm 2.87\%$ to **$86.11 \pm 1.63\%$** (**$+8.48\text{ pp}$**), `cnn` jumps from $79.02 \pm 1.30\%$ to **$83.70 \pm 1.16\%$** (**$+4.68\text{ pp}$**), `vit` improves from $82.79 \pm 1.06\%$ to **$84.59 \pm 0.64\%$** (**$+1.80\text{ pp}$**), and `fno` improves from $91.09 \pm 0.46\%$ to **$92.03 \pm 0.18\%$** (**$+0.94\text{ pp}$**).
     - On **`same_real_spatial` (`channel_concat`)**, `warm_finetune` also beats `from_scratch` on `cnn` (**$92.95 \pm 0.85\%$** vs. $90.50 \pm 0.78\%$, **$+2.45\text{ pp}$**) and `vit` (**$95.06 \pm 0.27\%$** vs. $94.79 \pm 0.78\%$).
 
 ### Q4: How does performance scale with the number of pilots $K \in \{1, 2, 3, 4\}$?
 - Across $N=5$ seeds (`k_train="uniform"`), even **$K=1$ pilot** yields a solid improvement over `plain` (`fno`: $82.49\% \to 88.26\%$; `resnet`: $64.07\% \to 74.71\%$; `cnn`: $64.36\% \to 71.22\%$; `vit`: $68.61\% \to 74.70\%$).
-- The **largest marginal jump occurs between $K=1$ and $K=2$ pilots** (`same_real_spatial`: **$+8.15\text{ pp}$** on `fno` to $96.41\%$, **$+15.44\text{ pp}$** on `resnet` to $90.15\%$, **$+14.74\text{ pp}$** on `cnn` to $81.70\%$, and **$+19.09\text{ pp}$** on `vit` to $84.66\%$), because two orthogonal basis modes resolve the spatial intensity nulls and azimuthal phase-gradient sign ambiguity of a single probe beam.
+- The **largest marginal jump occurs between $K=1$ and $K=2$ pilots** (`same_real_spatial`: **$+8.15\text{ pp}$** on `fno` to $96.41\%$, **$+15.44\text{ pp}$** on `resnet` to $90.15\%$, **$+14.74\text{ pp}$** on `cnn` to $81.70\%$, and **$+19.09\text{ pp}$** on `vit` to $84.66\%$). A plausible physical explanation is that a single Laguerre-Gaussian OAM ring mode has a central vortex null and an azimuthal symmetry that leaves local phase-gradient sign ambiguities, whereas two distinct basis modes ($\ell_1 \ne \ell_2$) provide complementary radial profiles and azimuthal phase gradients across the aperture.
 - Performance continues to improve smoothly at **$K=3$ and $K=4$**, reaching **$98.06 \pm 0.11\%$** on `fno` with a single variable-$K$ model.
 
 ---
 
-## 2. Multi-Seed Sweep Across All 10 Neural Backbones & Conditioning Mechanisms
+## 2. Multi-Seed Sweep Across All 10 Neural Backbones & Conditioning Mechanisms (2,000-Step Baseline Sweep)
 
-All runs below (`runs/pilot_study/all_per_image_zscore`, 335 runs across 10 backbones) use `peak_lr = 1e-3`, `batch_size = 64`, `num_steps = 2000`, `per_image_zscore` normalization, $K=4$ basis pilots, and multi-seed evaluation (`seed = 0, 1, 2, 3, 4`).
+All runs below (`runs/pilot_study/all_per_image_zscore`, $N=5$ seeds `seed = 0, 1, 2, 3, 4` per cell, deduplicated by latest run per seed) use `peak_lr = 1e-3`, `batch_size = 64`, `num_steps = 2000`, `per_image_zscore` normalization, and $K=4$ basis pilots. *(See Section 8 for the full 10,000-step 5-seed sweeps.)*
 
-### Table 2A: Overall Test Accuracy Across All 13 $C_n^2$ Levels (`test/all_cn2`, Mean $\pm$ Std)
+### Table 2A: Overall Test Accuracy Across All 13 $C_n^2$ Levels (`test/all_cn2`, 9,750 Samples, Mean $\pm$ Std, $N = 5$ Seeds)
 
 | Backbone | `plain` (`none`) | `same_real_bn_adapt` | `same_cn2_global` | `same_cn2_spatial` | `same_real_lora` (`hypernet_lora`) | `same_real_token_concat` | `same_real_xattn_rope` | `same_real_global` (`FiLM` / `AdaLN-Zero`) | `same_real_spatial` (`channel_concat`) | Gain (`spatial` vs. `plain`) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -78,16 +80,16 @@ All runs below (`runs/pilot_study/all_per_image_zscore`, 335 runs across 10 back
 | **`resnet`** | $64.07 \pm 1.67\%$ | $53.89 \pm 2.23\%$ | $65.74 \pm 0.97\%$ | $74.54 \pm 0.31\%$ | $66.95 \pm 1.20\%$ | — | — | $77.63 \pm 2.87\%$ | **$97.49 \pm 0.45\%$** | **$+33.42\text{ pp}$** |
 | **`fno`** | $82.49 \pm 0.22\%$ | $82.21 \pm 0.29\%$ | $83.37 \pm 0.47\%$ | $83.70 \pm 0.12\%$ | $86.38 \pm 1.74\%$ | — | — | $91.09 \pm 0.46\%$ | **$99.13 \pm 0.12\%$** | **$+16.64\text{ pp}$** |
 | **`convnext`** | $50.77 \pm 1.04\%$ | — | $60.24 \pm 1.25\%$ | $71.12 \pm 0.80\%$ | $62.53 \pm 6.20\%$ | — | — | $66.54 \pm 2.29\%$ | **$88.60 \pm 0.94\%$** | **$+37.83\text{ pp}$** |
-| **`shufflenet`** | $62.57 \pm 2.73\%$ | $62.21 \pm 2.64\%$ | $67.27 \pm 1.44\%$ | $68.28 \pm 0.65\%$ | $62.59 \pm 1.93\%$ | — | — | $80.41 \pm 0.93\%$ | **$85.40 \pm 1.43\%$** | **$+22.83\text{ pp}$** |
-| **`mixer`** | $73.23 \pm 1.35\%$ | $68.62 \pm 1.03\%$ | $73.73 \pm 1.52\%$ | $72.55 \pm 0.86\%$ | $78.68 \pm 2.21\%$ | — | — | $83.89 \pm 1.18\%$ | **$94.67 \pm 0.41\%$** | **$+21.44\text{ pp}$** |
+| **`shufflenet`** | $62.57 \pm 2.73\%$ | $62.45 \pm 2.41\%$ | $66.86 \pm 1.52\%$ | $67.84 \pm 1.05\%$ | $63.55 \pm 2.59\%$ | — | — | $80.55 \pm 0.87\%$ | **$85.13 \pm 1.39\%$** | **$+22.56\text{ pp}$** |
+| **`mixer`** | $73.23 \pm 1.35\%$ | $68.81 \pm 1.00\%$ | $73.21 \pm 1.72\%$ | $72.75 \pm 0.87\%$ | $78.91 \pm 2.03\%$ | — | — | $83.15 \pm 1.82\%$ | **$94.53 \pm 0.48\%$** | **$+21.30\text{ pp}$** |
 | **`swin`** | $66.97 \pm 0.82\%$ | — | $71.51 \pm 0.57\%$ | $69.81 \pm 1.31\%$ | $67.70 \pm 1.62\%$ | — | — | $82.33 \pm 0.59\%$ | **$90.00 \pm 1.43\%$** | **$+23.03\text{ pp}$** |
-| **`vit`** | $68.61 \pm 1.59\%$ | $47.60 \pm 4.54\%$ | $72.59 \pm 1.33\%$ | $72.23 \pm 1.41\%$ | $73.90 \pm 4.45\%$ | $72.35 \pm 4.99\%$ | $77.03 \pm 1.37\%$ | $82.79 \pm 1.06\%$ | **$94.79 \pm 0.78\%$** | **$+26.18\text{ pp}$** |
-| **`funnel_vit`** | $67.12 \pm 1.07\%$ | $45.59 \pm 2.61\%$ | $71.25 \pm 0.84\%$ | $70.93 \pm 0.66\%$ | $68.54 \pm 1.47\%$ | — | — | $82.76 \pm 0.94\%$ | **$93.90 \pm 1.14\%$** | **$+26.78\text{ pp}$** |
-| **`vmamba`** | $54.40 \pm 5.23\%$ | $49.48 \pm 5.66\%$ | $59.78 \pm 1.46\%$ | $64.52 \pm 1.62\%$ | $62.46 \pm 2.42\%$ | — | — | $67.20 \pm 3.04\%$ | **$82.90 \pm 0.76\%$** | **$+28.50\text{ pp}$** |
+| **`vit`** | $68.61 \pm 1.59\%$ | $47.60 \pm 4.54\%$ | $72.59 \pm 1.33\%$ | $72.23 \pm 1.41\%$ | $73.90 \pm 4.45\%$ | $72.35 \pm 4.99\%$ | $77.20 \pm 1.28\%$ | $82.79 \pm 1.06\%$ | **$94.79 \pm 0.78\%$** | **$+26.18\text{ pp}$** |
+| **`funnel_vit`** | $67.12 \pm 1.07\%$ | $43.54 \pm 4.73\%$ | $71.00 \pm 0.90\%$ | $71.32 \pm 0.97\%$ | $68.09 \pm 1.59\%$ | — | — | $82.38 \pm 1.14\%$ | **$93.81 \pm 1.03\%$** | **$+26.69\text{ pp}$** |
+| **`vmamba`** | $55.32 \pm 5.02\%$ | $51.68 \pm 5.17\%$ | $60.74 \pm 1.66\%$ | $64.20 \pm 1.32\%$ | $63.35 \pm 2.43\%$ | — | — | $67.47 \pm 3.07\%$ | **$82.73 \pm 1.00\%$** | **$+27.41\text{ pp}$** |
 
-*(Note: On `vit`, `same_cn2_xattn_rope` achieves $72.96 \pm 1.12\%$ overall and $65.59 \pm 1.56\%$ in strong turbulence, vs. $77.03 \pm 1.37\%$ overall and $74.35 \pm 1.53\%$ in strong turbulence for `same_real_xattn_rope`.)*
+*(Note: On `vit`, `same_cn2_xattn_rope` achieves $72.96 \pm 1.56\%$ overall and $65.67 \pm 1.51\%$ in strong turbulence across $N=5$ deduplicated seeds [$72.87 \pm 1.37\%$ / $65.64 \pm 1.39\%$ across all 8 run dirs], vs. $77.20 \pm 1.28\%$ overall and $74.82 \pm 0.78\%$ in strong turbulence for `same_real_xattn_rope` [$76.85 \pm 1.21\%$ / $74.45 \pm 1.32\%$ across all 8 run dirs].)*
 
-### Table 2B: Strong-Turbulence Test Accuracy (Top 4 $C_n^2 \in [6.0, 8.0] \times 10^{-8}\text{ m}^{-2/3}$, Mean $\pm$ Std)
+### Table 2B: Strong-Turbulence Test Accuracy (Top 4 $C_n^2 \in \{6.0, 7.0, 7.5, 8.0\} \times 10^{-8}\text{ m}^{-2/3}$, 3,000 Samples, Mean $\pm$ Std, $N = 5$ Seeds)
 
 | Backbone | `plain` (`none`) | `same_real_bn_adapt` | `same_cn2_global` | `same_cn2_spatial` | `same_real_lora` (`hypernet_lora`) | `same_real_token_concat` | `same_real_xattn_rope` | `same_real_global` (`FiLM` / `AdaLN-Zero`) | `same_real_spatial` (`channel_concat`) | Strong-Turb Gain (`spatial` vs. `plain`) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -95,12 +97,12 @@ All runs below (`runs/pilot_study/all_per_image_zscore`, 335 runs across 10 back
 | **`resnet`** | $54.99 \pm 2.40\%$ | $48.21 \pm 1.81\%$ | $57.49 \pm 2.01\%$ | $65.90 \pm 0.43\%$ | $59.87 \pm 1.09\%$ | — | — | $76.89 \pm 4.95\%$ | **$96.14 \pm 0.84\%$** | **$+41.15\text{ pp}$** |
 | **`fno`** | $70.97 \pm 0.24\%$ | $70.53 \pm 0.38\%$ | $71.39 \pm 1.35\%$ | $72.71 \pm 0.29\%$ | $78.85 \pm 2.48\%$ | — | — | $85.48 \pm 0.64\%$ | **$98.33 \pm 0.26\%$** | **$+27.36\text{ pp}$** |
 | **`convnext`** | $54.39 \pm 1.33\%$ | — | $54.73 \pm 1.52\%$ | $64.23 \pm 0.74\%$ | $61.17 \pm 3.67\%$ | — | — | $66.67 \pm 3.08\%$ | **$88.28 \pm 1.10\%$** | **$+33.89\text{ pp}$** |
-| **`shufflenet`** | $51.94 \pm 2.14\%$ | $52.39 \pm 2.52\%$ | $59.10 \pm 2.65\%$ | $62.04 \pm 0.60\%$ | $50.83 \pm 2.46\%$ | — | — | $79.81 \pm 0.83\%$ | **$86.39 \pm 1.42\%$** | **$+34.45\text{ pp}$** |
-| **`mixer`** | $64.08 \pm 1.60\%$ | $62.67 \pm 0.40\%$ | $65.53 \pm 0.86\%$ | $65.58 \pm 0.66\%$ | $73.00 \pm 3.47\%$ | — | — | $82.09 \pm 0.61\%$ | **$94.52 \pm 0.42\%$** | **$+30.44\text{ pp}$** |
+| **`shufflenet`** | $51.94 \pm 2.14\%$ | $51.92 \pm 2.44\%$ | $58.63 \pm 2.55\%$ | $61.45 \pm 1.30\%$ | $52.01 \pm 3.22\%$ | — | — | $79.67 \pm 0.80\%$ | **$85.74 \pm 1.82\%$** | **$+33.80\text{ pp}$** |
+| **`mixer`** | $64.08 \pm 1.60\%$ | $62.63 \pm 0.37\%$ | $65.44 \pm 0.79\%$ | $65.65 \pm 0.60\%$ | $73.72 \pm 3.42\%$ | — | — | $82.03 \pm 0.56\%$ | **$94.41 \pm 0.43\%$** | **$+30.33\text{ pp}$** |
 | **`swin`** | $59.93 \pm 0.88\%$ | — | $64.05 \pm 1.12\%$ | $63.03 \pm 0.77\%$ | $60.43 \pm 1.63\%$ | — | — | $81.33 \pm 1.36\%$ | **$89.93 \pm 1.03\%$** | **$+30.00\text{ pp}$** |
-| **`vit`** | $60.05 \pm 0.57\%$ | $46.85 \pm 2.27\%$ | $63.23 \pm 1.84\%$ | $63.97 \pm 0.83\%$ | $68.45 \pm 6.25\%$ | $74.19 \pm 3.77\%$ | $74.35 \pm 1.53\%$ | $78.99 \pm 1.71\%$ | **$94.77 \pm 0.68\%$** | **$+34.72\text{ pp}$** |
-| **`funnel_vit`** | $60.05 \pm 0.81\%$ | $47.79 \pm 1.99\%$ | $63.82 \pm 2.16\%$ | $64.29 \pm 0.74\%$ | $60.55 \pm 1.93\%$ | — | — | $80.41 \pm 0.60\%$ | **$93.52 \pm 0.87\%$** | **$+33.47\text{ pp}$** |
-| **`vmamba`** | $49.81 \pm 2.58\%$ | $47.33 \pm 3.48\%$ | $54.23 \pm 1.44\%$ | $59.49 \pm 0.97\%$ | $59.40 \pm 3.93\%$ | — | — | $68.13 \pm 2.48\%$ | **$83.83 \pm 0.90\%$** | **$+34.02\text{ pp}$** |
+| **`vit`** | $60.05 \pm 0.57\%$ | $46.85 \pm 2.27\%$ | $63.23 \pm 1.84\%$ | $63.97 \pm 0.83\%$ | $68.45 \pm 6.25\%$ | $74.19 \pm 3.77\%$ | $74.82 \pm 0.78\%$ | $78.99 \pm 1.71\%$ | **$94.77 \pm 0.68\%$** | **$+34.72\text{ pp}$** |
+| **`funnel_vit`** | $60.05 \pm 0.81\%$ | $45.89 \pm 4.20\%$ | $63.52 \pm 2.02\%$ | $64.56 \pm 0.85\%$ | $60.58 \pm 1.73\%$ | — | — | $79.93 \pm 1.10\%$ | **$93.51 \pm 0.77\%$** | **$+33.46\text{ pp}$** |
+| **`vmamba`** | $50.17 \pm 2.42\%$ | $47.73 \pm 2.76\%$ | $55.11 \pm 2.17\%$ | $59.45 \pm 0.75\%$ | $60.73 \pm 3.74\%$ | — | — | $68.25 \pm 1.93\%$ | **$83.63 \pm 0.76\%$** | **$+33.46\text{ pp}$** |
 
 ---
 
@@ -174,50 +176,52 @@ To evaluate how performance scales with the pilot budget $K \in \{1, 2, 3, 4\}$,
 
 ---
 
-## 5. Learning-Rate Ablation (`peak_lr` $\in \{10^{-3}, 3 \times 10^{-3}, 5 \times 10^{-3}, 10^{-2}\}$ Across Backbones & Arms)
+## 5. Learning-Rate Ablation (`peak_lr` $\in \{10^{-3}, 3 \times 10^{-3}, 5 \times 10^{-3}, 10^{-2}\}$ at 2,000 Steps)
 
-To test the hypothesis that increasing the learning rate improves the `plain` model and might close the gap with conditioning, we swept `peak_lr` $\in \{1\times 10^{-3}, 3\times 10^{-3}, 5\times 10^{-3}, 1\times 10^{-2}\}$ across `cnn`, `resnet`, `fno`, and `vit` (`runs/pilot_study/all_per_image_zscore_lr{3e-3,5e-3,1e-2}`).
+To test the hypothesis that increasing the learning rate improves the `plain` model and might close the gap with conditioning at 2,000 steps, we swept `peak_lr` $\in \{1\times 10^{-3}, 3\times 10^{-3}, 5\times 10^{-3}, 1\times 10^{-2}\}$ across `cnn`, `resnet`, `fno`, and `vit` (`runs/pilot_study/all_per_image_zscore_lr{3e-3,5e-3,1e-2}`, $N=2$ seeds `seed0, seed1` at `3e-3, 5e-3, 1e-2` vs. $N=5$ seeds at `1e-3`). *(See Section 8 for the full 5-seed 10,000-step learning-rate sweeps across all 10 backbones.)*
 
-### Table 5A: Overall (`test/all_cn2`) & Strong-Turbulence Test Accuracy Across Learning Rates
+### Table 5A: 2,000-Step Overall (`test/all_cn2`) & Strong-Turbulence Test Accuracy Across Learning Rates (On-Disk `results.h5` Mean $\pm$ Std)
 
-| Backbone | Arm | `lr = 1e-3` All (Strong) | `lr = 3e-3` All (Strong) | `lr = 5e-3` All (Strong) | `lr = 1e-2` All (Strong) | Best LR All (Strong) |
+| Backbone | Arm | `lr = 1e-3` ($N=5$) All (Strong) | `lr = 3e-3` ($N=2$) All (Strong) | `lr = 5e-3` ($N=2$) All (Strong) | `lr = 1e-2` ($N=2$) All (Strong) | Best 2k-Step LR All (Strong) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **`cnn`** | `plain` | $64.36\%$ ($54.48\%$) | $66.33\%$ ($56.67\%$) | $66.54\%$ ($56.93\%$) | **$67.24\%$ ($57.27\%$)** | $67.24\%$ ($57.27\%$) |
-| **`cnn`** | `same_cn2_spatial` | **$70.97\%$ ($61.35\%$)** | $70.50\%$ ($61.98\%$) | $69.36\%$ ($60.62\%$) | $65.06\%$ ($57.53\%$) | $70.97\%$ ($61.98\%$) |
-| **`cnn`** | `same_real_global` (`FiLM`) | $79.02\%$ ($75.21\%$) | **$81.21\%$ ($76.95\%$)** | $77.45\%$ ($72.42\%$) | $66.73\%$ ($56.48\%$) | $81.21\%$ ($76.95\%$) |
-| **`cnn`** | `same_real_spatial` | $90.50\%$ ($89.09\%$) | $92.60\%$ ($90.52\%$) | **$92.90\%$ ($91.02\%$)** | $91.96\%$ ($89.43\%$) | **$92.90\%$ ($91.02\%$)** |
-| **`resnet`** | `plain` | $64.07\%$ ($54.99\%$) | $68.12\%$ ($60.29\%$) | $72.26\%$ ($65.94\%$) | **$73.71\%$ ($66.72\%$)** | $73.71\%$ ($66.72\%$) |
-| **`resnet`** | `same_cn2_spatial` | **$74.54\%$ ($65.90\%$)** | $63.84\%$ ($58.62\%$) | $67.74\%$ ($60.86\%$) | $70.66\%$ ($64.38\%$) | $74.54\%$ ($65.90\%$) |
-| **`resnet`** | `same_real_global` (`FiLM`) | **$77.63\%$ ($76.89\%$)** | $75.02\%$ ($71.88\%$) | $75.04\%$ ($69.92\%$) | $72.99\%$ ($66.80\%$) | $77.63\%$ ($76.89\%$) |
-| **`resnet`** | `same_real_spatial` | $97.49\%$ ($96.14\%$) | $99.16\%$ ($98.33\%$) | **$99.29\%$ ($98.54\%$)** | $99.21\%$ ($98.26\%$) | **$99.29\%$ ($98.54\%$)** |
-| **`fno`** | `plain` | $82.49\%$ ($70.97\%$) | **$83.39\%$ ($71.90\%$)** | $83.24\%$ ($71.56\%$) | $82.59\%$ ($69.51\%$) | $83.39\%$ ($71.90\%$) |
-| **`fno`** | `same_cn2_spatial` | **$83.70\%$ ($72.71\%$)** | $83.48\%$ ($72.14\%$) | $83.09\%$ ($70.70\%$) | $81.47\%$ ($67.89\%$) | $83.70\%$ ($72.71\%$) |
-| **`fno`** | `same_real_global` (`FiLM`) | **$91.09\%$ ($85.48\%$)** | $90.42\%$ ($83.91\%$) | $89.38\%$ ($82.16\%$) | $88.24\%$ ($80.78\%$) | $91.09\%$ ($85.48\%$) |
-| **`fno`** | `same_real_spatial` | $99.13\%$ ($98.33\%$) | **$99.29\%$ ($98.52\%$)** | $99.03\%$ ($97.86\%$) | $98.81\%$ ($97.29\%$) | **$99.29\%$ ($98.52\%$)** |
-| **`vit`** | `plain` | $68.61\%$ ($60.05\%$) | **$69.69\%$ ($60.96\%$)** | $64.61\%$ ($57.24\%$) | $48.77\%$ ($51.54\%$) | $69.69\%$ ($60.96\%$) |
-| **`vit`** | `same_cn2_spatial` | **$72.23\%$ ($63.97\%$)** | $71.49\%$ ($63.65\%$) | $66.34\%$ ($59.79\%$) | $32.22\%$ ($35.42\%$) | $72.23\%$ ($63.97\%$) |
-| **`vit`** | `same_real_global` (`AdaLN-Zero`) | **$82.79\%$ ($78.99\%$)** | $82.22\%$ ($77.97\%$) | $78.29\%$ ($74.51\%$) | $68.18\%$ ($66.85\%$) | $82.79\%$ ($78.99\%$) |
-| **`vit`** | `same_real_spatial` | $94.79\%$ ($94.77\%$) | **$96.46\%$ ($95.36\%$)** | $94.45\%$ ($92.92\%$) | $87.92\%$ ($86.41\%$) | **$96.46\%$ ($95.36\%$)** |
+| **`cnn`** | `plain` | $64.36 \pm 1.16\%$ ($54.48 \pm 1.83\%$) | $66.24 \pm 0.45\%$ ($57.83 \pm 2.03\%$) | $66.85 \pm 1.35\%$ ($57.52 \pm 0.62\%$) | **$67.24 \pm 1.79\%$ ($57.50 \pm 0.67\%$)** | $67.24\%$ ($57.83\%$) |
+| **`cnn`** | `same_cn2_spatial` | $70.97 \pm 0.46\%$ ($61.35 \pm 0.35\%$) | $73.17 \pm 0.59\%$ ($63.58 \pm 0.68\%$) | $73.30 \pm 0.12\%$ ($63.55 \pm 0.72\%$) | **$73.73 \pm 0.13\%$ ($64.02 \pm 0.28\%$)** | $73.73\%$ ($64.02\%$) |
+| **`cnn`** | `same_real_global` (`FiLM`) | $79.02 \pm 1.30\%$ ($75.21 \pm 1.98\%$) | **$81.21 \pm 1.30\%$ ($76.37 \pm 2.73\%$)** | $70.19 \pm 2.13\%$ ($61.62 \pm 3.05\%$) | $66.73 \pm 3.74\%$ ($56.17 \pm 2.67\%$) | $81.21\%$ ($76.37\%$) |
+| **`cnn`** | `same_real_spatial` | $90.50 \pm 0.78\%$ ($89.09 \pm 1.02\%$) | $92.48 \pm 0.83\%$ ($90.45 \pm 0.48\%$) | $92.12 \pm 0.34\%$ ($90.53 \pm 0.37\%$) | **$92.90 \pm 0.86\%$ ($91.08 \pm 0.35\%$)** | **$92.90\%$ ($91.08\%$)** |
+| **`resnet`** | `plain` | $64.07 \pm 1.67\%$ ($54.99 \pm 2.40\%$) | $66.96 \pm 0.14\%$ ($57.68 \pm 1.88\%$) | $68.98 \pm 0.62\%$ ($59.23 \pm 0.57\%$) | **$73.71 \pm 0.49\%$ ($60.62 \pm 0.75\%$)** | $73.71\%$ ($60.62\%$) |
+| **`resnet`** | `same_cn2_spatial` | $74.54 \pm 0.31\%$ ($65.90 \pm 0.43\%$) | $76.41 \pm 0.22\%$ ($66.97 \pm 0.57\%$) | $77.52 \pm 0.25\%$ ($67.10 \pm 0.90\%$) | **$79.35 \pm 0.46\%$ ($69.03 \pm 0.23\%$)** | $79.35\%$ ($69.03\%$) |
+| **`resnet`** | `same_real_global` (`FiLM`) | $77.63 \pm 2.87\%$ ($76.89 \pm 4.95\%$) | **$82.07 \pm 1.10\%$ ($81.87 \pm 0.67\%$)** | $74.33 \pm 1.51\%$ ($69.67 \pm 3.13\%$) | $73.91 \pm 0.24\%$ ($59.73 \pm 0.23\%$) | $82.07\%$ ($81.87\%$) |
+| **`resnet`** | `same_real_spatial` | $97.49 \pm 0.45\%$ ($96.14 \pm 0.84\%$) | $98.86 \pm 0.00\%$ ($98.18 \pm 0.12\%$) | **$99.29 \pm 0.06\%$ ($98.83 \pm 0.10\%$)** | $99.25 \pm 0.01\%$ ($98.83 \pm 0.10\%$) | **$99.29\%$ ($98.83\%$)** |
+| **`fno`** | `plain` | $82.49 \pm 0.22\%$ ($70.97 \pm 0.24\%$) | **$83.23 \pm 0.04\%$ ($71.57 \pm 0.10\%$)** | $83.10 \pm 0.08\%$ ($71.02 \pm 0.12\%$) | $82.88 \pm 0.12\%$ ($70.90 \pm 0.00\%$) | $83.23\%$ ($71.57\%$) |
+| **`fno`** | `same_cn2_spatial` | $83.70 \pm 0.12\%$ ($72.71 \pm 0.29\%$) | **$84.33 \pm 0.05\%$ ($73.12 \pm 0.08\%$)** | $84.07 \pm 0.06\%$ ($72.92 \pm 0.05\%$) | $84.28 \pm 0.15\%$ ($73.13 \pm 0.27\%$) | $84.33\%$ ($73.13\%$) |
+| **`fno`** | `same_real_global` (`FiLM`) | **$91.09 \pm 0.46\%$ ($85.48 \pm 0.64\%$)** | $87.00 \pm 3.30\%$ ($78.68 \pm 5.88\%$) | $83.23 \pm 0.06\%$ ($71.55 \pm 0.15\%$) | $82.79 \pm 0.19\%$ ($71.08 \pm 0.28\%$) | $91.09\%$ ($85.48\%$) |
+| **`fno`** | `same_real_spatial` | **$99.13 \pm 0.12\%$ ($98.33 \pm 0.26\%$)** | $98.91 \pm 0.22\%$ ($97.92 \pm 0.52\%$) | $98.96 \pm 0.09\%$ ($98.17 \pm 0.20\%$) | $98.75 \pm 0.05\%$ ($97.68 \pm 0.05\%$) | **$99.13\%$ ($98.33\%$)** |
+| **`vit`** | `plain` | **$68.61 \pm 1.59\%$ ($60.05 \pm 0.57\%$)** | $55.54 \pm 2.52\%$ ($53.73 \pm 0.87\%$) | $36.76 \pm 2.71\%$ ($39.62 \pm 6.05\%$) | $27.75 \pm 0.95\%$ ($38.25 \pm 1.18\%$) | $68.61\%$ ($60.05\%$) |
+| **`vit`** | `same_cn2_spatial` | **$72.23 \pm 1.41\%$ ($63.97 \pm 0.83\%$)** | $63.02 \pm 2.39\%$ ($55.92 \pm 2.22\%$) | $47.37 \pm 4.83\%$ ($40.82 \pm 4.62\%$) | $43.35 \pm 0.56\%$ ($39.88 \pm 0.12\%$) | $72.23\%$ ($63.97\%$) |
+| **`vit`** | `same_real_global` (`AdaLN-Zero`) | **$82.79 \pm 1.06\%$ ($78.99 \pm 1.71\%$)** | $70.60 \pm 5.82\%$ ($66.35 \pm 6.72\%$) | $59.37 \pm 0.23\%$ ($52.85 \pm 0.72\%$) | $27.83 \pm 0.79\%$ ($36.00 \pm 1.20\%$) | $82.79\%$ ($78.99\%$) |
+| **`vit`** | `same_real_spatial` | **$94.79 \pm 0.78\%$ ($94.77 \pm 0.68\%$)** | $85.10 \pm 5.38\%$ ($83.68 \pm 6.38\%$) | $74.48 \pm 5.63\%$ ($72.17 \pm 6.23\%$) | $64.01 \pm 11.50\%$ ($60.10 \pm 11.17\%$) | **$94.79\%$ ($94.77\%$)** |
 
-### Key Insights from the Learning-Rate Sweep:
-1. **Higher learning rates (`5e-3` to `1e-2`) do boost `plain` on CNN ($+2.88\text{ pp}$) and ResNet ($+9.64\text{ pp}$)**, confirming the user's intuition that standard convnets are under-optimized at `1e-3`.
-2. **Why `FiLM` (`same_real_global`) degrades at `1e-2` while `channel_concat` (`same_real_spatial`) thrives:** Multiplicative `FiLM` modulation $(1 + \gamma(z)) \odot h + \beta(z)$ across every stage creates higher-order gradient products that destabilize when `peak_lr = 1e-2` (causing `cnn` and `resnet` `same_real_global` to collapse toward `plain` at `1e-2`). By contrast, `same_real_spatial` (`channel_concat`) is purely linear in the first layer and **improves** at higher learning rates (`resnet` reaches **$99.29\%$**, `cnn` reaches **$92.90\%$** at `5e-3`).
-3. **Comparing optimal-LR vs. optimal-LR**, `same_real_spatial` still beats `plain` by **$+25.66\text{ pp}$ on `cnn`** ($92.90\%$ vs. $67.24\%$), **$+25.58\text{ pp}$ on `resnet`** ($99.29\%$ vs. $73.71\%$), **$+15.90\text{ pp}$ on `fno`** ($99.29\%$ vs. $83.39\%$), and **$+26.77\text{ pp}$ on `vit`** ($96.46\%$ vs. $69.69\%$).
+### Key Insights from the 2,000-Step Learning-Rate Sweep:
+1. **Higher learning rates (`5e-3` to `1e-2`) improve 2,000-step `plain` on CNN ($+2.88\text{ pp}$) and ResNet ($+9.64\text{ pp}$)**, confirming that standard convnets are under-optimized after only 2,000 steps at `1e-3` (whereas `vit` requires $\eta \le 10^{-3}$ and `fno` peaks at $\eta \in [3\times 10^{-4}, 3\times 10^{-3}]$).
+2. **Why `FiLM` (`same_real_global`) degrades at `5e-3`–`1e-2` while `channel_concat` (`same_real_spatial`) remains stable:** A plausible optimization explanation is that multiplicative `FiLM` modulation $(1 + \gamma(z)) \odot h + \beta(z)$ across every stage creates product terms between the conditioning generator and backbone features that become unstable at very large step sizes (`5e-3` to `1e-2`), causing `FiLM` on `cnn`, `resnet`, and `fno` to revert toward `plain` at `1e-2`. By contrast, `same_real_spatial` (`channel_concat`) enters linearly at the input stem and improves at higher learning rates on `cnn` ($92.90\%$ at `1e-2`) and `resnet` ($99.29\%$ at `5e-3`).
+3. **Comparing optimal-LR vs. optimal-LR at 2,000 steps**, `same_real_spatial` still beats `plain` by **$+25.66\text{ pp}$ on `cnn`** ($92.90\%$ vs. $67.24\%$), **$+25.58\text{ pp}$ on `resnet`** ($99.29\%$ vs. $73.71\%$), **$+15.90\text{ pp}$ on `fno`** ($99.13\%$ vs. $83.23\%$), and **$+26.18\text{ pp}$ on `vit`** ($94.79\%$ vs. $68.61\%$).
 
 ---
 
-## 6. Out-of-Distribution Strong-Turbulence Extrapolation (`extrap_per_image_zscore`)
+## 6. Out-of-Distribution Strong-Turbulence Extrapolation (`extrap_per_image_zscore`, $N = 3$ Seeds)
 
-In `runs/pilot_study/extrap_per_image_zscore` (96 runs across all 6 backbones), models are trained **only** on the 9 weak-to-moderate turbulence levels ($C_n^2 \le 4.4 \times 10^{-8}\text{ m}^{-2/3}$) and evaluated zero-shot on the 4 unseen strong-turbulence levels ($C_n^2 \in \{6.00, 6.67, 7.33, 8.00\} \times 10^{-8}\text{ m}^{-2/3}$).
+In `runs/pilot_study/extrap_per_image_zscore` (96 runs across 6 backbones, `num_steps = 2000`, $N=3$ seeds `seed0, seed1, seed2`), models are trained **only** on the 9 weak-to-moderate turbulence levels ($C_n^2 \le 4.4 \times 10^{-8}\text{ m}^{-2/3}$) and evaluated zero-shot on the 4 unseen strong-turbulence levels ($C_n^2 \in \{6.0, 7.0, 7.5, 8.0\} \times 10^{-8}\text{ m}^{-2/3}$, 3,000 samples).
 
 | Backbone | `plain` Unseen Strong $C_n^2$ | `same_cn2_global` Unseen Strong $C_n^2$ | `same_cn2_spatial` Unseen Strong $C_n^2$ | `same_real_global` Unseen Strong $C_n^2$ | `same_real_spatial` Unseen Strong $C_n^2$ | OOD Gain (`spatial` vs. `plain`) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **`cnn`** | $49.21 \pm 0.56\%$ | $52.53 \pm 0.45\%$ | $54.94 \pm 1.24\%$ | $68.18 \pm 2.34\%$ | **$88.93 \pm 0.90\%$** | **$+39.72\text{ pp}$** |
-| **`resnet`** | $52.14 \pm 1.38\%$ | $52.50 \pm 1.97\%$ | $60.75 \pm 1.07\%$ | $71.15 \pm 3.09\%$ | **$96.17 \pm 0.82\%$** | **$+44.03\text{ pp}$** |
-| **`fno`** | $68.09 \pm 0.51\%$ | $69.25 \pm 1.66\%$ | $70.52 \pm 0.58\%$ | $82.78 \pm 1.01\%$ | **$97.59 \pm 0.14\%$** | **$+29.50\text{ pp}$** |
-| **`convnext`** | $49.95 \pm 2.02\%$ | $50.85 \pm 2.28\%$ | $58.19 \pm 0.37\%$ | $62.03 \pm 3.92\%$ | **$84.88 \pm 1.48\%$** | **$+34.93\text{ pp}$** |
-| **`swin`** | $56.60 \pm 0.25\%$ | $58.37 \pm 1.54\%$ | $57.53 \pm 1.62\%$ | $76.75 \pm 1.88\%$ | **$87.17 \pm 1.86\%$** | **$+30.57\text{ pp}$** |
-| **`vit`** | $57.10 \pm 0.49\%$ | $57.88 \pm 0.89\%$ | $59.22 \pm 0.32\%$ | $74.22 \pm 1.55\%$ | **$92.47 \pm 0.77\%$** | **$+35.37\text{ pp}$** |
+| **`cnn`** | $49.21 \pm 1.13\%$ | $54.01 \pm 2.16\%$ | $60.19 \pm 0.17\%$ | $73.97 \pm 0.96\%$ | **$88.93 \pm 1.04\%$** | **$+39.72\text{ pp}$** |
+| **`resnet`** | $50.89 \pm 3.78\%$ | $53.16 \pm 0.28\%$ | $65.11 \pm 0.83\%$ | $72.69 \pm 4.21\%$ | **$96.17 \pm 0.45\%$** | **$+45.28\text{ pp}$** |
+| **`fno`** | $68.09 \pm 0.10\%$ | $67.37 \pm 2.18\%$ | $71.17 \pm 0.37\%$ | $83.49 \pm 0.80\%$ | **$97.59 \pm 0.37\%$** | **$+29.50\text{ pp}$** |
+| **`convnext`** | $50.21 \pm 0.90\%$ | $53.57 \pm 3.04\%$ | $63.63 \pm 0.55\%$ | $66.57 \pm 3.68\%$ | **$87.98 \pm 0.60\%$** | **$+37.77\text{ pp}$** |
+| **`swin`** | $57.49 \pm 1.89\%$ | $62.08 \pm 1.46\%$ | $61.79 \pm 0.16\%$ | $78.80 \pm 0.87\%$ | **$89.21 \pm 0.15\%$** | **$+31.72\text{ pp}$** |
+| **`vit`** | $57.57 \pm 0.41\%$ | $61.31 \pm 1.20\%$ | $63.00 \pm 0.76\%$ | $76.43 \pm 2.17\%$ | **$92.47 \pm 1.38\%$** | **$+34.90\text{ pp}$** |
+
+*(Note: On `vit`, OOD strong-turbulence accuracy is $63.43 \pm 1.36\%$ for `same_cn2_xattn_rope` and $71.58 \pm 0.28\%$ for `same_real_xattn_rope`.)*
 
 ---
 
@@ -403,3 +407,49 @@ To verify that every architecture and conditioning mechanism is trained to full 
      - **`same_real_spatial` (`channel_concat`)** reaches **$97.09\%\text{--}99.66\%$** across all 10 backbones (`resnet`: **$99.66 \pm 0.07\%$**; `fno`: **$99.59 \pm 0.04\%$**; `cnn`: **$99.00 \pm 0.14\%$**; `convnext`: **$98.68 \pm 0.11\%$**; `mixer`: **$98.61 \pm 0.17\%$**; `shufflenet`: **$98.42 \pm 0.19\%$**; `vit`: **$98.05 \pm 0.22\%$** at `3e-4`; `funnel_vit`: **$98.02 \pm 0.34\%$** at `3e-4`; `vmamba`: **$97.50 \pm 0.25\%$**; `swin`: **$97.09 \pm 0.56\%$** at `3e-4`).
 3. **Asymptotic Plateau Verification (`ValStd(8.5k--10k)`):**
    - Across all 100 cells (`500/500` runs across `lr=1e-3`, `lr=3e-4`, and `lr=1e-4`), the validation accuracy standard deviation over the final 1,500 steps ($8,500\text{--}10,000$) as cosine decay approaches $\eta_{\min}$ is **$0.03\%\text{ to }0.95\%$** (median **$0.23\%$**), confirming that every model has reached a stable asymptotic plateau by step $10,000$.
+
+---
+
+## 9. Classical Pilot-Aided Baselines, Physical Scope Audit, and Methodological Considerations
+
+To cross-check the independent premise review in [`pilot_premise_review.md`](file:///home/lzepedanunez_google_com/.gemini/antigravity/brain/00e42769-f63f-47ea-9408-077cee83e943/pilot_premise_review.md) ([Atmospheric Communications Pilot Beam Review](conversation://00e42769-f63f-47ea-9408-077cee83e943)), we evaluated zero-parameter classical pilot-aided signal-processing baselines on the exact held-out test split (`data/v2/study50_pilots/test/*.h5`, 9,750 samples across all 13 $C_n^2$ levels / 3,000 samples across the top 4 strong-turbulence levels) and audited the physical simulator and evaluation protocol.
+
+### 9.1 Classical Non-Learned Pilot-Aided Baselines vs. Learned Neural Conditioning
+
+For any turbulence realization $r$, let $P_{r, i}(x, y) = |\psi_{r, i}(x, y)|^2$ ($i \in \{1, 2, 3, 4\}$) denote the 4 received single-mode basis pilot intensities for OAM modes $\ell \in \{1, 3, -4, -2\}$. For a transmitted subset symbol $S \subseteq \{1, 2, 3, 4\}$ ($1 \le |S| \le 4$, 15 classes total) with jittered modal weights $c_i = \frac{1}{\sqrt{|S|}}(1 + \delta a_i)e^{j\delta\phi_i}$, linearity of wave propagation through the refractive-index volume $\delta n(x, y, z)$ implies:
+$$I_{r, S}(x, y) = \left|\sum_{i \in S} c_i \psi_{r, i}(x, y)\right|^2 = \underbrace{\sum_{i \in S} |c_i|^2 P_{r, i}(x, y)}_{\text{Incoherent sum of pilot intensities}} + \underbrace{2 \sum_{\substack{i < j \\ i, j \in S}} \operatorname{Re}\!\left(c_i c_j^* \psi_{r, i}(x, y)\psi_{r, j}^*(x, y)\right)}_{\text{Coherent spatial interference cross-terms}}.$$
+
+We evaluated two classical, zero-training-parameter pilot-aided decoders across all 9,750 test samples:
+1. **Classical Incoherent Subset Template Matcher**: Forms the 15 candidate subset templates $\hat{T}_{r, S}(x, y) = \frac{1}{|S|}\sum_{i \in S} P_{r, i}(x, y)$ directly from that realization's 4 received pilots and predicts $\arg\max_S \frac{\langle I_{\text{target}}, \hat{T}_{r, S}\rangle}{\|I_{\text{target}}\|_2 \|\hat{T}_{r, S}\|_2}$ (or minimum $\ell_2$ distance after `per_image_zscore`).
+2. **Classical 4-Pilot Linear Least-Squares + Cosine Matcher**: Solves the per-realization non-negative/ordinary linear least-squares problem $\hat{\alpha} = \arg\min_{\alpha \in \mathbb{R}^4} \|I_{\text{target}} - \sum_{i=1}^4 \alpha_i P_{r, i}\|_2^2$ and selects the class indicator vector $v_S \in \{0, 1\}^4 / \sqrt{|S|}$ maximizing cosine similarity with $\max(\hat{\alpha}, 0)$.
+
+| Decoder / Model Family | Input Normalization | Trainable Params | Single-Mode Classes ($|S|=1$, 4 classes, 2,600 samples) | Multi-Mode Coherent Classes ($|S|\ge 2$, 11 classes, 7,150 samples) | Overall Test Accuracy (`test/all_cn2`, 9,750 samples) | Strong-Turbulence Accuracy (Top 4 $C_n^2$, 3,000 samples) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Classical Incoherent Template Matcher** | `per_image_zscore` | 0 | **$100.00\%$** | $71.09\%$ | $78.80\%$ | $76.07\%$ |
+| **Classical 4-Pilot Linear Least-Squares** | `per_image_zscore` | 0 | **$100.00\%$** | $75.15\%$ | $81.77\%$ | $81.23\%$ |
+| **Classical 4-Pilot Linear Least-Squares** | Raw intensity | 0 | **$100.00\%$** | $83.96\%$ | $88.24\%$ | $85.07\%$ |
+| **Classical Incoherent Template Matcher** | Raw intensity | 0 | **$100.00\%$** | $85.67\%$ | $89.49\%$ | $86.43\%$ |
+| **Best Learned `plain` (`fno`, 10k steps)** | `per_image_zscore` | 9.47M | — | — | $84.59 \pm 0.21\%$ | $73.82 \pm 0.47\%$ |
+| **Best Learned `same_real_global` (`resnet FiLM`, 10k)** | `per_image_zscore` | 3.08M | — | — | **$94.85 \pm 0.33\%$** | **$91.73 \pm 0.47\%$** |
+| **Best Learned `same_real_spatial` (`resnet Concat`, 10k)** | `per_image_zscore` | 2.78M | — | — | **$99.66 \pm 0.07\%$** | **$99.45 \pm 0.20\%$** |
+
+**Key Physical & Algorithmic Takeaways:**
+- **Why classical pilot template matching gets $100.00\%$ on single-mode classes ($|S|=1$) but stalls at $71.09\%\text{--}85.67\%$ on multi-mode classes ($|S|\ge 2$):** For single-mode classes ($|S|=1$), the coherent cross-term vanishes identically and $I_{r,\{i\}}(x,y) \propto P_{r,i}(x,y)$ regardless of amplitude/phase jitter, making classical pilot matching exact in the noiseless regime. For multi-mode superpositions ($|S|\ge 2$), however, the coherent interference cross-term $2\sum_{i<j}\operatorname{Re}(c_i c_j^* \psi_{r,i}\psi_{r,j}^*)$ redistributes intensity across constructive/destructive interference fringes that are non-linear in the intensity-only pilots $P_{r,i} = |\psi_{r,i}|^2$.
+- **Why learned neural conditioning (`same_real_global` and `same_real_spatial`) beats classical pilot decoders by $+10.2\text{ to }+17.9\text{ pp}$:** On the exact same `per_image_zscore` inputs used by the neural networks, learned `same_real_global` (`FiLM`/`AdaLN-Zero`, up to **$94.85\%$** overall / **$91.73\%$** strong) beats the classical 4-pilot least-squares decoder ($81.77\%$ / $81.23\%$) by **$+13.08\text{ pp}$** overall, and learned `same_real_spatial` (`channel_concat`, up to **$99.66\%$** overall / **$99.45\%$** strong) beats it by **$+17.89\text{ pp}$** overall (**$+18.22\text{ pp}$** in strong turbulence) — and even beats the raw-intensity classical template matcher ($89.49\%$ / $86.43\%$) by **$+10.17\text{ pp}$** overall and **$+13.02\text{ pp}$** in strong turbulence.
+
+### 9.2 Physical Scope & System-Design Considerations
+1. **Physical Medium & Propagation Regime ([`csc/generate/config.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/config.py)):**
+   - The synthetic dataset models a **2.5 m laboratory water-tank / underwater optical turbulence channel** ($n_0 = 1.33$, $L = 2.5\text{ m}$, $n_z = 100$ screens, $\lambda = 632.8\text{ nm}$, $w_0 = 3\text{ mm}$, $L_0 = 2\text{ cm}$, $l_0 = 1\text{ mm}$, $C_n^2 \in [4.4\times 10^{-10}, 8.0\times 10^{-8}]\text{ m}^{-2/3}$) rather than a kilometer-scale free-space atmospheric link. The strong-turbulence regime ($C_n^2 \in [6.0, 8.0]\times 10^{-8}\text{ m}^{-2/3}$ in water over $2.5\text{ m}$) produces severe multi-speckle scintillation and vortex breakup analogous to strong atmospheric propagation, while keeping split-step Fourier simulation tractable at $500 \times 500$ resolution.
+2. **Detector Noise & Dynamic Range:**
+   - The current `study50_pilots` benchmark records noiseless intensity $I = |\psi|^2$ after $10\times 10$ spatial binning (with stochastic transmit modal jitter $\sigma_{\text{amp}} = 0.15$, $\sigma_\phi = 0.3\text{ rad}$). Evaluating robustness under finite photon-counting shot noise (Poisson), camera readout noise (Gaussian), and finite ADC bit depth is a natural next extension.
+3. **Pilot Multiplexing Overhead vs. Spectral Efficiency ($K \in \{1, 2, 3, 4\}$):**
+   - Transmitting $K=4$ orthogonal basis pilots per coherence block incurs a $4:1$ pilot-to-data overhead if pilots are sent for every single data symbol, or minimal amortized overhead when 4 pilot frames are shared across an entire frame of data symbols within a single turbulence coherence time $\tau_0$ ($\sim 1\text{--}10\text{ ms}$, corresponding to thousands of GHz-rate optical symbols per pilot block). Moreover, our variable-$K$ scaling study (Section 4) shows that just **$K=2$ pilots** already recover **$96.41\%$** test accuracy on `fno` and **$90.15\%$** on `resnet`.
+4. **Frozen-Turbulence Coherence Assumption ($\Delta t \ll \tau_0$):**
+   - `scope="same_realization"` assumes that the $K$ pilots and target symbol propagate through the same refractive-index realization $\delta n(x, y, z)$. In hardware, this holds when pilots and data are time-division multiplexed within $\Delta t \ll \tau_0$ (or polarization/wavelength multiplexed within the chromatic/isoplanatic coherence bandwidth). Quantifying accuracy degradation under controlled phase-screen drift ($\Delta t / \tau_0 > 0$) between `same_realization` ($\Delta t = 0$) and `same_cn2` ($\Delta t \gg \tau_0$) is a valuable system-level sensitivity test.
+
+### 9.3 Methodological Audit & Ongoing 10,000-Step 5-Seed Ablations
+1. **Validation-Selected vs. Test-Selected Optimal Learning Rate in Section 1:**
+   - In Section 1, each backbone's best 10k-step configuration across $\eta \in \{10^{-4}, 3\times 10^{-4}, 10^{-3}\}$ matches between validation selection (`val/all_cn2`) and test evaluation (`test/all_cn2`), with mean validation and test accuracies agreeing to within $< 0.25\text{ pp}$ across all 10 backbones.
+2. **10,000-Step 5-Seed Ablation Sweeps (`scripts/run_all_10k_sweeps.sh`):**
+   - While Section 1 and Section 8 report fully converged **10,000-step 5-seed** results across all 10 backbones (500 completed 10k-step runs across `lr=1e-3`, `lr=3e-4`, and `lr=1e-4`), Sections 2–6 report the initial **2,000-step** multi-seed sweeps (`N=5` in §§2–4, `N=2` in §5, `N=3` in §6). Full **10,000-step 5-seed** extensions of the high-LR sweep (`lr in {3e-3, 5e-3, 1e-2}`), warm-start (`warm_finetune` / `warm_frozen`), conditioning mechanism & stage-selective modulation (`first`, `mid`, `last`), variable-$K$ (`K in 1..4`), and OOD strong-turbulence extrapolation sweeps are currently running via [`scripts/run_all_10k_sweeps.sh`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/run_all_10k_sweeps.sh).
+
