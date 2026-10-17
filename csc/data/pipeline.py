@@ -290,12 +290,19 @@ def build_pipeline(
     batch_size,
     drop_remainder=drop,
     batch_fn=StackIntoBatch(share_pool=bool(conditioning and conditioning.share_pool_within_batch)),
-  ).to_iter_dataset()
+  ).to_iter_dataset(
+    grain.ReadOptions(num_threads=4, prefetch_buffer_size=max(config.prefetch * 2, 4))
+  )
 
-  if config.workers > 0:
+  import os
+
+  workers = (
+    int(os.environ.get("CSC_GRAIN_WORKERS", str(config.workers))) if training else config.workers
+  )
+  if workers > 0:
     # Reading, augmenting and collating run in worker processes, overlapped with compute.
     _ensure_absl_flags_parsed()
-    batched = batched.mp_prefetch(grain.MultiprocessingOptions(num_workers=config.workers))
+    batched = batched.mp_prefetch(grain.MultiprocessingOptions(num_workers=workers))
   elif config.prefetch > 0:
     # No worker processes, but still run the host work a few batches ahead of the step.
     batched = grain.experimental.ThreadPrefetchIterDataset(

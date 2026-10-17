@@ -32,7 +32,13 @@ from csc.data.registry import resolve_dataset
 from csc.models.build import build_model, is_modulation_param, make_modulation_filter, parameter_count
 from csc.train.checkpoint import CheckpointManager, CheckpointPolicy
 from csc.train.logging import RunLogger
-from csc.train.steps import TrainState, eval_step, train_step
+from csc.train.steps import (
+  TrainState,
+  eval_step,
+  make_fast_eval_step,
+  make_fast_train_step,
+  train_step,
+)
 from csc.train.workdir import RunDirectory
 from csc.utils.timing import StepTimer
 
@@ -158,6 +164,7 @@ class Trainer:
       },
       stdout=stdout,
     )
+    self._eval_runner: Any | None = None
     self._write_summary()
 
   def _pipeline(self, dataset: str, conditioning, *, training: bool, stats=None) -> PipelineSpec:
@@ -212,8 +219,15 @@ class Trainer:
       return {}
     self.state.model.eval()
     self.state.metrics.reset()
+    if self._eval_runner is None:
+      self._eval_runner = make_fast_eval_step(
+        self.state, self.config.model.head, self.config.model.conditioning
+      )
+    fast_eval, _, sync_eval, pull_eval = self._eval_runner
+    eval_leaves = pull_eval()
     for batch in self.val_data:
-      eval_step(self.state, batch, self.config.model.head, self.config.model.conditioning)
+      eval_leaves = fast_eval(eval_leaves, batch)
+    sync_eval(eval_leaves)
     metrics = {f"val/{k}": float(v) for k, v in self.state.metrics.compute().items()}
     self.state.metrics.reset()
     self.state.model.train()
@@ -237,6 +251,9 @@ class Trainer:
       print(f"resumed from step {start_step}", flush=True)
 
     self.state.model.train()
+    fast_train, train_leaves, sync_train, pull_train = make_fast_train_step(
+      self.state, head, conditioning
+    )
     timer = StepTimer()
     best_value = self.checkpoints.best_value
     since_improvement = 0
@@ -247,13 +264,21 @@ class Trainer:
         # Grain has already collated this into a `Batch` and staged it on device.
         batch = next(iterator)
       with timer.compute():
-        train_step(self.state, batch, head, conditioning)
+        train_leaves = fast_train(train_leaves, batch)
       timer.end_step(batch.batch_size)
 
-      if step % config.train.log_every_steps == 0:
+      needs_log = step % config.train.log_every_steps == 0
+      needs_eval = step % config.train.eval_every_steps == 0 or step == self.total_steps
+      needs_ckpt = step % config.train.checkpoint_every_steps == 0
+
+      if needs_log or needs_eval or needs_ckpt:
+        sync_train(train_leaves)
+
+      if needs_log:
         # The one host sync per logging interval, not per step.
         metrics = {f"train/{k}": float(v) for k, v in self.state.metrics.compute().items()}
         self.state.metrics.reset()
+        train_leaves = pull_train()
         summary = timer.summarise_and_reset()
         self.logger.log(
           "train",
@@ -272,8 +297,9 @@ class Trainer:
           )
         final_metrics = metrics
 
-      if step % config.train.eval_every_steps == 0 or step == self.total_steps:
+      if needs_eval:
         val = self.evaluate(step)
+        train_leaves = pull_train()
         final_metrics = {**final_metrics, **val}
         if val:
           improved = self.checkpoints.maybe_save_best(
@@ -291,7 +317,7 @@ class Trainer:
             )
             break
 
-      if step % config.train.checkpoint_every_steps == 0:
+      if needs_ckpt:
         self.checkpoints.save(
           step,
           self.state,
@@ -299,6 +325,7 @@ class Trainer:
           metrics=final_metrics,
         )
 
+    sync_train(train_leaves)
     reached = int(self.state.step[...])
     self.checkpoints.save_final(reached, self.state, final_metrics)
     result = TrainResult(

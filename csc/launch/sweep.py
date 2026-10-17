@@ -140,13 +140,54 @@ def main(argv: list[str] | None = None) -> int:
     flush=True,
   )
 
+  import os
+  from csc.parallel.scheduler import JobResult
+
+  retry_failed = args.retry_failed or (
+    args.resume and os.environ.get("CSC_SWEEP_RETRY_FAILED", "1") == "1"
+  )
   with SweepState(workdir / "sweep.db") as state:
     state.register(jobs)
-    queued = (
-      state.pending(jobs, retry_failed=args.retry_failed)
-      if args.resume or args.retry_failed
-      else jobs
-    )
+    def _live_run_ids() -> set[str]:
+      live: set[str] = set()
+      proc = Path("/proc")
+      if not proc.exists():
+        return live
+      for entry in proc.iterdir():
+        if not entry.name.isdigit():
+          continue
+        try:
+          cmd = (entry / "cmdline").read_bytes().decode("utf-8", errors="ignore").split("\0")
+        except OSError:
+          continue
+        if "csc.launch.train" in cmd and "--run-id" in cmd:
+          idx = cmd.index("--run-id")
+          if idx + 1 < len(cmd):
+            live.add(cmd[idx + 1])
+      return live
+
+    def _sync_completed() -> None:
+      for job in jobs:
+        exp = job.metadata.get("experiment", "")
+        run_dir = workdir / exp / job.name if exp else None
+        if (
+          run_dir is not None
+          and (run_dir / "eval" / "best" / "results.h5").exists()
+          and (run_dir / "summary.json").exists()
+        ):
+          state.record(JobResult(job.name, JobStatus.DONE, 0, (), 0.0))
+
+    _sync_completed()
+    live_now = _live_run_ids()
+    queued = [
+      j
+      for j in (
+        state.pending(jobs, retry_failed=retry_failed)
+        if args.resume or retry_failed
+        else jobs
+      )
+      if j.name not in live_now
+    ]
     if len(queued) != len(jobs):
       counts = state.summary()
       done = counts.get(JobStatus.DONE, 0)
@@ -155,7 +196,7 @@ def main(argv: list[str] | None = None) -> int:
       if failed:
         note += (
           f", {failed} failed (--retry-failed to re-queue)"
-          if not args.retry_failed
+          if not retry_failed
           else f", {failed} failed and re-queued"
         )
       print(f"{note}, {len(queued)} to run", flush=True)
@@ -165,36 +206,44 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {job.name}\n      {' '.join(job.command)}")
       return 0
 
-    if not queued:
-      print("nothing to do", flush=True)
-      return 0
+    results = []
+    if queued:
+      backend = make_backend(args, workdir)
+      log_dir = workdir / ("slurm_logs" if args.backend == "slurm" else "sweep_logs")
+      completed = 0
 
-    backend = make_backend(args, workdir)
-    log_dir = workdir / ("slurm_logs" if args.backend == "slurm" else "sweep_logs")
-    completed = 0
+      def on_event(kind, job, result) -> None:
+        nonlocal completed
+        if kind == "launched":
+          state.mark_running(job.name)
+          return
+        state.record(result)
+        completed += 1
+        mark = "ok  " if result.status == JobStatus.DONE else f"FAIL({result.returncode})"
+        print(
+          f"[{completed:>4}/{len(queued)}] {mark} {job.name} "
+          f"gpu={','.join(map(str, result.devices))} {result.seconds / 60:.1f} min",
+          flush=True,
+        )
 
-    def on_event(kind, job, result) -> None:
-      nonlocal completed
-      if kind == "launched":
-        state.mark_running(job.name)
-        return
-      state.record(result)
-      completed += 1
-      mark = "ok  " if result.status == JobStatus.DONE else f"FAIL({result.returncode})"
-      print(
-        f"[{completed:>4}/{len(queued)}] {mark} {job.name} "
-        f"gpu={','.join(map(str, result.devices))} {result.seconds / 60:.1f} min",
-        flush=True,
+      scheduler = Scheduler(
+        pool,
+        backend,
+        poll_interval=args.poll_interval,
+        launch_delay=args.launch_delay,
+        on_event=on_event,
       )
+      results = scheduler.run(queued)
+    else:
+      log_dir = workdir / ("slurm_logs" if args.backend == "slurm" else "sweep_logs")
+      print("nothing new to launch", flush=True)
 
-    scheduler = Scheduler(
-      pool,
-      backend,
-      poll_interval=args.poll_interval,
-      launch_delay=args.launch_delay,
-      on_event=on_event,
-    )
-    results = scheduler.run(queued)
+    import time
+
+    job_names = {j.name for j in jobs}
+    while job_names & _live_run_ids():
+      time.sleep(args.poll_interval)
+    _sync_completed()
 
     failures = [r for r in results if r.status != JobStatus.DONE]
     print(f"\n{len(results) - len(failures)}/{len(results)} succeeded", flush=True)

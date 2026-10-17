@@ -73,19 +73,27 @@ def apply_frame_transform(
     out = out[..., ::-1, :, :]
 
   if angle != 0.0 or shift_y != 0.0 or shift_x != 0.0:
-    # Spatial axes are the last two before the channel axis.
-    spatial = (out.ndim - 3, out.ndim - 2)
+    import math
+
+    h, w = out.shape[-3], out.shape[-2]
+    planes = np.moveaxis(out, (-3, -2), (-2, -1)).reshape(-1, h, w)
+    res_planes = np.empty_like(planes, dtype=np.float32)
     if angle != 0.0:
-      # `reshape=False` keeps the frame size; `cval=0` is right because outside the aperture
-      # there is no light.
-      out = ndimage.rotate(
-        out, angle, axes=spatial, reshape=False, order=1, mode="constant", cval=0.0
-      )
-    if shift_y != 0.0 or shift_x != 0.0:
-      offsets = np.zeros(out.ndim)
-      offsets[spatial[0]] = shift_y
-      offsets[spatial[1]] = shift_x
-      out = ndimage.shift(out, offsets, order=1, mode="constant", cval=0.0)
+      rad = math.radians(angle)
+      c, s = math.cos(rad), math.sin(rad)
+      m = np.array([[c, s], [-s, c]])
+      center = np.array([(h - 1) / 2.0, (w - 1) / 2.0])
+      off = center - m @ (center + np.array([shift_y, shift_x]))
+      for i in range(planes.shape[0]):
+        res_planes[i] = ndimage.affine_transform(
+          planes[i], m, offset=off, output_shape=(h, w), order=1, mode="constant", cval=0.0
+        )
+    else:
+      for i in range(planes.shape[0]):
+        res_planes[i] = ndimage.shift(
+          planes[i], (shift_y, shift_x), order=1, mode="constant", cval=0.0
+        )
+    out = np.moveaxis(res_planes.reshape(*out.shape[:-3], out.shape[-1], h, w), -3, -1)
 
   return np.ascontiguousarray(out, dtype=np.float32)
 
