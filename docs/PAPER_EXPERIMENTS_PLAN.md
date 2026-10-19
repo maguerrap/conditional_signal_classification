@@ -228,18 +228,19 @@ Plain accuracy **rises** again from about 63 % at $4.4\times10^{-8}$ to about 74
 ## 9. Status (keep updated)
 | ID | Runs | Status | Commit |
 |---|---|---|---|
-| E1 Wave 5 | 30 left (orphaned jobs finishing), then vit attention arms via queue v2 | ⏳ | |
-| E2a fixed K | 300 | ☐ | |
-| E2b variable K + K=0 eval | 100 + eval | ☐ | |
-| E2c pilot identity | 160–400 | ☐ | |
-| E3 extrapolation | 250 (+best-LR) | ☐ | |
-| E4 20k plain | 100 | ☐ | |
-| E5 shuffled null | eval | ☐ | |
+| E1 Wave 5 | 30 left (orphaned jobs finishing), then vit attention arms via queue v2 (`PID 2476098`) | ⏳ | `9b3cc7c` |
+| E2a fixed K (`hrmix`) | 300 (queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
+| E2b variable K + K=0 eval (`hrmix`) | 100 + eval (queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
+| E2c pilot identity (`hrmix`) | 160 (queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
+| E3 extrapolation (`hrmix`) | 250 (+best-LR, queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
+| E4 20k plain | 100 (queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
+| E5 shuffled null | eval (next in `run_p0_queue_v2.sh` right after E1) | ☐ | `9b3cc7c` |
 | E6 turbulence diagnostics | CPU | ☑ | `bd65d58` |
 | E7 ρ sweep | new data | ☐ | |
 | E8 photons | new data | ☐ | |
 | E9 capacity | ~40 | ☐ | |
-| **E10 corrected strong-turbulence data** | 18 shards (GPUs 14-15) + 150 runs | ⏳ generating | |
+| **E10 corrected strong-turbulence data** | **18/18 shards generated & `study50_pilots_hrmix/manifest.json` assembled ☑**; 150 runs queued next in `run_p0_queue_v2.sh` | ⏳ | `454d82d` |
 | E11 same-$C_n^2$ global control at all LRs (optional, appendix) | ~250 | ☐ | |
+
 
 
