@@ -73,7 +73,30 @@ class Predictions:
     )
 
 
-def predict_dataset(model, pipeline, *, expected: int | None = None) -> Predictions:
+def _derangement(n: int, realization_ids: np.ndarray | None, rng: np.random.Generator) -> np.ndarray:
+  """Return a permutation of ``0..n-1`` that avoids self-assignment and same-realization matches."""
+  if n <= 1:
+    return np.arange(n, dtype=np.int64)
+  for _ in range(32):
+    perm = rng.permutation(n)
+    if realization_ids is not None and len(np.unique(realization_ids)) > 1:
+      if not np.any(realization_ids[perm] == realization_ids):
+        return perm
+    elif not np.any(perm == np.arange(n)):
+      return perm
+  # Fallback cyclic shift by half the batch
+  shift = max(1, n // 2)
+  return (np.arange(n, dtype=np.int64) + shift) % n
+
+
+def predict_dataset(
+  model,
+  pipeline,
+  *,
+  expected: int | None = None,
+  shuffle_pilots: bool = False,
+  shuffle_seed: int = 0,
+) -> Predictions:
   """Run ``model`` over every batch of ``pipeline`` and collect the outputs.
 
   Args:
@@ -82,11 +105,15 @@ def predict_dataset(model, pipeline, *, expected: int | None = None) -> Predicti
       expected: the sample count to assert against.  Worth passing: a silently truncated
           evaluation set is a plausible-looking wrong number, and averaging over a padded
           per-batch means, which quietly under-weighted the short final batch.
+      shuffle_pilots: when True, permute reference pilots across the batch as a null test.
+      shuffle_seed: deterministic RNG seed for ``shuffle_pilots``.
   """
   import jax
   import numpy as np
 
   from csc.train.steps import predict_step
+
+  rng = np.random.default_rng(shuffle_seed) if shuffle_pilots else None
 
   chunks: dict[str, list[np.ndarray]] = {
     key: []
@@ -102,6 +129,18 @@ def predict_dataset(model, pipeline, *, expected: int | None = None) -> Predicti
   }
 
   for batch in pipeline:
+    if shuffle_pilots and batch.cond is not None and rng is not None:
+      perm = _derangement(batch.batch_size, batch.realization_id, rng)
+      batch = dataclasses.replace(
+        batch,
+        cond=batch.cond[perm],
+        cond_mask=batch.cond_mask[perm] if batch.cond_mask is not None else None,
+        cond_chars=batch.cond_chars[perm] if batch.cond_chars is not None else None,
+        cond_index=batch.cond_index[perm] if batch.cond_index is not None else None,
+        cond_realization_ids=(
+          batch.cond_realization_ids[perm] if batch.cond_realization_ids is not None else None
+        ),
+      )
     output = predict_step(model, batch)
     chunks["logits"].append(np.asarray(jax.device_get(output.logits)))
     chunks["targets"].append(np.asarray(jax.device_get(batch.y)))

@@ -339,3 +339,36 @@ def test_attach_conditioning_produces_a_complete_example(pilot_source: HDF5Shard
   arrays = ToArrays(include_conditioning=True, k_max=2)(example)
   assert arrays["cond"].shape == (2, 16, 16, 1)
   assert arrays["cond_mask"].dtype == np.bool_
+
+
+def test_k_eval_zero_masks_all_pilots(pilot_source: HDF5ShardSource) -> None:
+  """k_eval=0 is used at evaluation time to test variable-K models with zero active pilots."""
+  sampler = _sampler(pilot_source, "same_realization", k_max=4, k_eval=0)
+  sampler.training = False
+  _, cond, mask, ids = sampler(pilot_source[0], np.random.default_rng(0))
+  assert cond.shape == (4, 16, 16, 1)
+  assert np.all(cond == 0.0)
+  assert not np.any(mask)
+  assert np.all(ids == -1)
+
+
+def test_pilot_subset_restricts_selected_pilot_indices(pilot_source: HDF5ShardSource) -> None:
+  """pilot_subset=(2,) restricts single-pilot sampling to pilot index 2."""
+  sampler = _sampler(pilot_source, "same_realization", k_max=1, k_train="fixed", pilot_subset=(2,))
+  transform = attach_conditioning(sampler)
+  example = transform(pilot_source[0], np.random.default_rng(0))
+  assert example.cond_mask is not None and bool(example.cond_mask[0]) is True
+  assert example.cond_chars is not None and int(example.cond_chars[0]) == 2
+
+
+def test_derangement_never_preserves_realization_id() -> None:
+  """_derangement guarantees that shuffled pilots come from a different realization."""
+  from csc.eval.predict import _derangement
+
+  rng = np.random.default_rng(42)
+  real_ids = np.repeat(np.arange(8), 2)
+  perm = _derangement(len(real_ids), real_ids, rng)
+  assert perm.shape == real_ids.shape
+  assert np.all(real_ids[perm] != real_ids)
+
+

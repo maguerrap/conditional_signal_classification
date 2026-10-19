@@ -191,6 +191,8 @@ def evaluate_checkpoint(
   attrs: dict | None = None,
   save_predictions: bool | None = None,
   validation_predictions: Predictions | None = None,
+  shuffle_pilots: bool = False,
+  shuffle_seed: int = 0,
 ) -> EvaluationResult:
   """Score a model on every configured dataset and write the results.
 
@@ -199,6 +201,8 @@ def evaluate_checkpoint(
       validation_predictions: predictions on the validation split, used to fit the temperature.
           Fitting it on the test data it is then evaluated on would report a calibration the
           model does not have.
+      shuffle_pilots: when True, permute reference pilots across the batch as a null test.
+      shuffle_seed: deterministic RNG seed for ``shuffle_pilots``.
   """
   output_dir = Path(output_dir)
   names = datasets if datasets is not None else config.eval.datasets
@@ -273,7 +277,13 @@ def evaluate_checkpoint(
       num_epochs=1,
       stats=stats,
     )
-    predictions = predict_dataset(model, pipeline, expected=pipeline.num_samples)
+    predictions = predict_dataset(
+      model,
+      pipeline,
+      expected=pipeline.num_samples,
+      shuffle_pilots=shuffle_pilots,
+      shuffle_seed=shuffle_seed,
+    )
     by_dataset[name] = predictions
     scored[name] = score_predictions(
       predictions,

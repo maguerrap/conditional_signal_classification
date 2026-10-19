@@ -102,6 +102,8 @@ class SampleConditioning:
 
   def _draw_k(self, rng: np.random.Generator, available: int) -> int:
     """How many references this example gets."""
+    if not self.training and self.config.k_eval == 0:
+      return 0
     target_k = (
       self.config.k_eval
       if (not self.training and self.config.k_eval is not None)
@@ -121,8 +123,28 @@ class SampleConditioning:
     # 1. Dedicated pilot modes if loaded in the record
     if record.pilots is not None:
       pilots = record.pilots
+      subset = getattr(self.config, "pilot_subset", None)
+      if subset is not None:
+        subset_arr = np.asarray(subset, dtype=np.int64)
+        available = len(subset_arr)
+        k = self._draw_k(rng, available)
+        if k == 0:
+          return pilots[:0], np.zeros(0, dtype=np.int32), np.zeros(0, dtype=np.int64)
+        if (
+          getattr(self.config, "deterministic_pilots", False)
+          or self.config.mechanism == "channel_concat"
+          or k == available
+        ):
+          chosen = subset_arr[:k]
+        else:
+          chosen = np.sort(rng.choice(subset_arr, size=k, replace=False))
+        chars = chosen.astype(np.int32)
+        return pilots[chosen], chars, np.full(k, record.realization_id, dtype=np.int64)
+
       available = pilots.shape[0]
       k = self._draw_k(rng, available)
+      if k == 0:
+        return pilots[:0], np.zeros(0, dtype=np.int32), np.zeros(0, dtype=np.int64)
       if (
         getattr(self.config, "deterministic_pilots", False)
         or self.config.mechanism == "channel_concat"
@@ -151,6 +173,12 @@ class SampleConditioning:
         else [c for c in range(num_classes) if c != target_class]
       )
       k = self._draw_k(rng, len(candidates))
+      if k == 0:
+        return (
+          np.zeros((0, *record.field.shape), dtype=record.field.dtype),
+          np.zeros(0, dtype=np.int32),
+          np.zeros(0, dtype=np.int64),
+        )
       fixed_char = getattr(self.config, "fixed_pilot_char", None)
       if not self.training and fixed_char is not None:
         chosen = [int(fixed_char)]
@@ -174,6 +202,12 @@ class SampleConditioning:
 
     total = sum(index.shards[s].n_realizations for s in candidate_shards)
     k = self._draw_k(rng, max(total - 1, 1))
+    if k == 0:
+      return (
+        np.zeros((0, *record.field.shape), dtype=record.field.dtype),
+        np.zeros(0, dtype=np.int32),
+        np.zeros(0, dtype=np.int64),
+      )
 
     fields: list[np.ndarray] = []
     chars: list[int] = []
@@ -230,6 +264,15 @@ class SampleConditioning:
 
   def __call__(self, record: SymbolRecord, rng: np.random.Generator) -> ConditioningResult:
     """Grain ``random_map`` signature: the RNG is derived per record, deterministically."""
+    if not self.training and self.config.k_eval == 0:
+      ref_img = record.field if self.observable is None else to_observable(record.field, self.observable)
+      k_max = self.config.k_max
+      padded = np.zeros((k_max, *ref_img.shape), dtype=np.float32)
+      mask = np.zeros(k_max, dtype=np.bool_)
+      padded_chars = np.full(k_max, -1, dtype=np.int32)
+      padded_ids = np.full(k_max, -1, dtype=np.int64)
+      return ConditioningResult(record, padded, mask, padded_ids, chars=padded_chars)
+
     if self.config.scope == "same_realization":
       fields, chars, realizations = self._pilot_references(record, rng)
     else:

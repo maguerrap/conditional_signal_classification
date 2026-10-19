@@ -242,6 +242,8 @@ class ConditioningConfig:
   target_fed_oracle: bool = False
   #: If set during evaluation, forces the pilot to be this specific character index.
   fixed_pilot_char: int | None = None
+  #: Optional subset of basis pilot indices (e.g. (0,) or (3,)) to restrict pilot selection to.
+  pilot_subset: tuple[int, ...] | None = None
 
   def __post_init__(self) -> None:
     if self.mechanism not in CONDITIONING_MECHANISMS:
@@ -269,8 +271,11 @@ class ConditioningConfig:
       )
     if self.k_max < 1:
       raise ValueError(f"k_max must be >= 1, got {self.k_max}")
-    if self.k_eval is not None and self.k_eval < 1:
-      raise ValueError(f"k_eval must be >= 1, got {self.k_eval}")
+    if self.k_eval is not None and self.k_eval < 0:
+      raise ValueError(f"k_eval must be >= 0, got {self.k_eval}")
+    if self.pilot_subset is not None:
+      if not self.pilot_subset or any(i < 0 for i in self.pilot_subset):
+        raise ValueError(f"pilot_subset must be non-empty non-negative indices, got {self.pilot_subset}")
     if self.embed_dim < 1:
       raise ValueError(f"embed_dim must be >= 1, got {self.embed_dim}")
     if self.aux_cn2_weight < 0:

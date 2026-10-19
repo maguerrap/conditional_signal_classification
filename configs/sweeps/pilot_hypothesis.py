@@ -82,7 +82,6 @@ DEFAULT_BACKBONES = (
   "convnext",
   "shufflenet",
   "mixer",
-  "modal_projection",
   "vit",
   "swin",
   "funnel_vit",
@@ -535,6 +534,12 @@ def get_sweep() -> list[ExperimentConfig]:
   )
 
   suffix = os.environ.get("CSC_PILOT_TAG_SUFFIX", "")
+  pilot_subset_env = os.environ.get("CSC_PILOT_SUBSET", "").strip()
+  pilot_subset = (
+    tuple(int(x) for x in pilot_subset_env.split(",") if x.strip())
+    if pilot_subset_env
+    else None
+  )
   tag = f"{scenario}_{norm_kind}{suffix}"
   jobs: list[ExperimentConfig] = []
   for seed in seeds:
@@ -546,6 +551,8 @@ def get_sweep() -> list[ExperimentConfig]:
         cond = _conditioning_for_arm(
           backbone, arm, k_train=k_train, k_max=k_max, init_scale=init_scale
         )
+        if pilot_subset is not None and cond.enabled:
+          cond = dataclasses.replace(cond, pilot_subset=pilot_subset)
         jobs.append(
           ExperimentConfig(
             name=f"pilot_study/{tag}/{backbone}/{arm}/seed{seed}",
@@ -557,7 +564,7 @@ def get_sweep() -> list[ExperimentConfig]:
               batch_size=64,
               seed=seed,
               log_every_steps=200,
-              eval_every_steps=500,
+              eval_every_steps=int(os.environ.get("CSC_PILOT_EVAL_EVERY", "500")),
               checkpoint_every_steps=steps,
               best_metric="val/accuracy",
               best_metric_mode="max",

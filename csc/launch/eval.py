@@ -60,6 +60,17 @@ def build_parser() -> argparse.ArgumentParser:
     help="oracle evaluation where pilot character and field match target symbol",
   )
   parser.add_argument(
+    "--shuffle-pilots",
+    action="store_true",
+    help="randomly permute pilot tensors across samples within each batch (derangement on realization_id)",
+  )
+  parser.add_argument(
+    "--shuffle-seed",
+    type=int,
+    default=0,
+    help="RNG seed for --shuffle-pilots derangement",
+  )
+  parser.add_argument(
     "--register",
     action="append",
     default=None,
@@ -204,6 +215,8 @@ def main(argv: list[str] | None = None) -> int:
     default_subname = f"{args.checkpoint}_char{args.pilot_char}"
   if args.target_fed_oracle:
     default_subname = f"{args.checkpoint}_target_oracle"
+  if args.shuffle_pilots:
+    default_subname = f"{args.checkpoint}_shuffled"
   subname = args.name or default_subname
   output_dir = run_root / "eval" / subname
   output_dir.mkdir(parents=True, exist_ok=True)
@@ -229,6 +242,8 @@ def main(argv: list[str] | None = None) -> int:
     datasets=tuple(args.datasets) if args.datasets else None,
     stats=stats,
     save_predictions=args.save_predictions,
+    shuffle_pilots=args.shuffle_pilots,
+    shuffle_seed=args.shuffle_seed,
     attrs={
       "run_id": metadata.get("run_id", run_root.name),
       "experiment": config.name,
@@ -243,6 +258,7 @@ def main(argv: list[str] | None = None) -> int:
       if config.model.conditioning.needs_reference_images
       else 0,
       "eval_k": eval_k,
+      "shuffle_pilots": int(args.shuffle_pilots),
       "seed": config.train.seed,
       # Recorded here rather than recomputed in analysis: a Pareto plot needs the size of
       # the model that produced the numbers, and rebuilding it offline would need JAX.
