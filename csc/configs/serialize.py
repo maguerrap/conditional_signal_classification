@@ -228,11 +228,35 @@ def canonical_json(obj: Any) -> str:
   return json.dumps(to_dict(obj), sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
+#: Fields added after runs already existed, with a default that reproduces the old behaviour.
+#: When such a field is at its default it is left out of the hash, so adding an opt-in option does
+#: not rename every existing run (which made ``csc-sweep --resume`` retrain finished work).
+#: Add a field here ONLY if its default value means "behave exactly as before the field existed".
+HASH_TRANSPARENT_DEFAULTS: dict[str, Any] = {"pilot_subset": None}
+
+
+def _drop_transparent_defaults(data: Any) -> Any:
+  if isinstance(data, dict):
+    return {
+      k: _drop_transparent_defaults(v)
+      for k, v in data.items()
+      if not (k in HASH_TRANSPARENT_DEFAULTS and v == HASH_TRANSPARENT_DEFAULTS[k])
+    }
+  if isinstance(data, list):
+    return [_drop_transparent_defaults(v) for v in data]
+  return data
+
+
 def config_hash(obj: Any, *, length: int = _HASH_LENGTH) -> str:
   """A short, stable, content-addressed identifier for a config.
 
   Used in run directory names, so an identical relaunch is recognisable and a sweep can skip
-  work it has already done.
+  work it has already done.  Fields listed in :data:`HASH_TRANSPARENT_DEFAULTS` are ignored
+  while at their default.
   """
-  digest = hashlib.sha256(canonical_json(obj).encode("utf-8")).hexdigest()
+  canonical = json.dumps(
+    _drop_transparent_defaults(to_dict(obj)), sort_keys=True, separators=(",", ":"),
+    ensure_ascii=True,
+  )
+  digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
   return digest[:length]

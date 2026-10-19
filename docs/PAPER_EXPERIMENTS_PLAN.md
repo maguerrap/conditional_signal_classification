@@ -5,6 +5,22 @@
 *new* pilot study. **Nothing in `optics_letters/*.tex` should be edited by the agent running this plan.**
 **Owner of the plan:** see the planning conversation in `paper_figures_plan.md` (Antigravity brain, conversation `eb205486`).
 
+> [!IMPORTANT]
+> **UPDATE 2026-10-19 21:00Z (from the plan owner). Read before doing anything.**
+> 1. **Config-hash incident (fixed).** Adding `ConditioningConfig.pilot_subset` changed every config hash, so `csc-sweep --resume` started **re-training ~256 already-finished Wave-5 runs**. Separately, 30 genuinely missing E1 runs had failed on CUDA init.
+>    - **Fix in `csc/configs/serialize.py`:** `HASH_TRANSPARENT_DEFAULTS` leaves a field out of the hash while it is at its default. **Any new optional config field must be added there with its default.**
+>    - **Cleanup:** the 350 duplicate or failed run dirs were moved (not deleted) to `runs/_stale_hash/` by `scripts/paper/repair_hash_rename.py`.
+>    - **Before launching new arms:** smoke-test that `config_hash` of an existing run's `config.json` still equals the hash in its directory name.
+> 2. **`run_p0_queue.sh` is retired.** Use **`scripts/paper/run_p0_queue_v2.sh`** (already running, log in `logs/run_p0_queue_v2_*.log`).
+>    - Training is limited to **GPUs 0–13**. GPUs 14–15 are reserved for data generation.
+>    - Do **not** edit a queue script while it runs: bash reads scripts incrementally.
+> 3. **E10 (new, highest priority): corrected strong-turbulence data.** E6 showed $r_0 \le \Delta x$ for $C_n^2 \ge 2.5\times10^{-8}$.
+>    - **Regeneration:** `scripts/paper/regen_highres.py` regenerates those **6 levels** (2.5, 4.4, 6.0, 7.0, 7.5, 8.0 e-8) at $\Delta x = 0.05$ mm (1000² grid, PML 80, `sensor_pool` 20, i.e. the same 1 mm detector pixel), with the **same seed blocks**. Output goes to `data/v2/study50_pilots_hr/`.
+>    - **Assembly:** it then builds `data/v2/study50_pilots_hrmix/manifest.json` (7 original + 6 regenerated levels; see `hrmix_notes.json`).
+>    - **Queue v2 order:** E1 → E5 on the original data, then waits for the hrmix manifest, then runs **E10** (plain / same_real_global / same_real_spatial at the validation-best LR, tag `_10k_hrmix`), then **E2 and E3 on the hrmix data**. E4 stays on the original data, to match the warm-start runs.
+>    - **Paper figures:** the main figures (hero, K, extrapolation) will be built from the `*_hrmix*` runs.
+> 4. Do **not** overwrite `optics_letters/figures/hero/hero_data.json`; queue v2 reads its learning rates from it. `scripts/paper/plot_hero.py` (v3) writes `*_plot_data.json` instead. Please do not replace `plot_hero.py` with older copies (this happened once).
+
 ---
 
 ## 0. Ground rules (read first)
@@ -207,7 +223,7 @@ Plain accuracy **rises** again from about 63 % at $4.4\times10^{-8}$ to about 74
 ## 9. Status (keep updated)
 | ID | Runs | Status | Commit |
 |---|---|---|---|
-| E1 Wave 5 | 141 left (running on 16 GPUs) | ⏳ | |
+| E1 Wave 5 | 30 left (orphaned jobs finishing), then vit attention arms via queue v2 | ⏳ | |
 | E2a fixed K | 300 | ☐ | |
 | E2b variable K + K=0 eval | 100 + eval | ☐ | |
 | E2c pilot identity | 160–400 | ☐ | |
@@ -218,5 +234,7 @@ Plain accuracy **rises** again from about 63 % at $4.4\times10^{-8}$ to about 74
 | E7 ρ sweep | new data | ☐ | |
 | E8 photons | new data | ☐ | |
 | E9 capacity | ~40 | ☐ | |
+| **E10 corrected strong-turbulence data** | 18 shards (GPUs 14-15) + 150 runs | ⏳ generating | |
+| E11 same-$C_n^2$ global control at all LRs (optional, appendix) | ~250 | ☐ | |
 
 

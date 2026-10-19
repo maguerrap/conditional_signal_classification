@@ -50,6 +50,11 @@ def build_parser() -> argparse.ArgumentParser:
     "task, and the natural easy control for the superposition study",
   )
   parser.add_argument("--resolution", type=int, default=None, help="override the solver grid")
+  parser.add_argument("--dx", type=float, default=None,
+                      help="override the transverse grid spacing, metres (keep resolution*dx "
+                           "and sensor_pool*dx fixed to keep the same aperture and detector pixel)")
+  parser.add_argument("--pml-width", type=int, default=None,
+                      help="override the absorbing-boundary width, pixels per side")
   parser.add_argument("--nz", type=int, default=None, help="override the number of z steps")
   parser.add_argument("--pilots", type=int, default=None, help="reference beams per sample")
   parser.add_argument("--sensor-pool", type=int, default=None, help="detector binning")
@@ -247,6 +252,8 @@ def generate_dataset(args) -> int:
     # silently ignored, and the parallel path writes something different from the sequential one.
     for flag, value in (
       ("--resolution", args.resolution),
+      ("--dx", args.dx),
+      ("--pml-width", args.pml_width),
       ("--nz", args.nz),
       ("--pilots", args.pilots),
       ("--sensor-pool", args.sensor_pool),
@@ -355,6 +362,8 @@ def main(argv: list[str] | None = None) -> int:
 
   overrides = {
     "resolution": args.resolution,
+    "dx": args.dx,
+    "pml_width": args.pml_width,
     "nz": args.nz,
     "n_pilots": args.pilots,
     "sensor_pool": args.sensor_pool,
