@@ -214,7 +214,7 @@ Plain accuracy **rises** again from about 63 % at $4.4\times10^{-8}$ to about 74
 | E3 extrapolation | 250 (+best-LR) | ☐ | |
 | E4 20k plain | 100 | ☐ | |
 | E5 shuffled null | eval | ☐ | |
-| E6 turbulence diagnostics | CPU | ☑ | `scripts/paper/turbulence_diagnostics.py` |
+| E6 turbulence diagnostics | CPU | ☑ | `bd65d58` |
 | E7 ρ sweep | new data | ☐ | |
 | E8 photons | new data | ☐ | |
 | E9 capacity | ~40 | ☐ | |
