@@ -21,20 +21,17 @@ import glob
 import json
 from pathlib import Path
 
-import h5py
 import matplotlib.pyplot as plt
 import numpy as np
 
 from scripts.paper.plot_hero import (
-  ARMS,
   BACKBONES,
   CN2,
   ROOT,
   RUNS,
-  _envelope,
-  _latest_run_per_seed,
+  RYTOV_COEF,
+  _latest_finished_run_per_seed,
   _read_run,
-  _rytov_axis,
   set_style,
 )
 
@@ -44,40 +41,57 @@ RESULTS_MD = ROOT / "docs" / "PILOT_HYPOTHESIS_RESULTS.md"
 SEEN_SLICE = slice(0, 10)     # 4.4e-10 .. 6.0e-8 (10 levels)
 HELDOUT_SLICE = slice(10, 13) # HELDOUT_EXTRAP = {7.0e-8, 7.5e-8, 8.0e-8} (3 levels)
 
+EXTRAP_ARMS = [
+  ("plain", "No pilots", "#000000", "-", "o"),
+  ("same_cn2_spatial", r"Pilots, same $C_n^2$ only", "#999999", "--", "s"),
+  ("same_real_global", "Same-realization pilots, FiLM/AdaLN", "#0072B2", "-", "^"),
+  ("same_real_spatial", "Same-realization pilots, concat", "#D55E00", "-", "D"),
+]
+
 
 def select_extrap_curves(min_seeds: int = 5) -> dict:
-  """Select validation-best extrap run per (backbone, arm) across all available extrap_* dirs."""
-  extrap_roots = sorted(glob.glob(str(RUNS / "extrap_per_image_zscore_10k*")))
+  """Select validation-best extrap run per (backbone, arm), preferring hrmix dirs when present."""
+  hrmix_roots = sorted(glob.glob(str(RUNS / "extrap_per_image_zscore_10k_hrmix*")))
+  orig_roots = [
+    p
+    for p in sorted(glob.glob(str(RUNS / "extrap_per_image_zscore_10k*")))
+    if "_hrmix" not in p
+  ]
+  search_groups = [hrmix_roots, orig_roots] if hrmix_roots else [orig_roots]
+
   out: dict = {}
   for bb in BACKBONES:
-    for arm, *_ in ARMS:
+    for arm, *_ in EXTRAP_ARMS:
       best = None
-      for eroot in extrap_roots:
-        eroot_path = Path(eroot)
-        tag = eroot_path.name.replace("extrap_per_image_zscore_10k_", "")
-        arm_dir = eroot_path / bb / arm
-        if not arm_dir.exists():
-          continue
-        recs = [_read_run(r) for r in _latest_run_per_seed(arm_dir)]
-        if len(recs) < min_seeds:
-          continue
-        val = float(np.mean([r["val"] for r in recs]))
-        seen_accs = [float(np.mean(r["acc"][SEEN_SLICE])) for r in recs]
-        held_accs = [float(np.mean(r["acc"][HELDOUT_SLICE])) for r in recs]
-        if best is None or val > best["val"]:
-          best = {
-            "tag": tag,
-            "val": val,
-            "n": len(recs),
-            "acc": np.mean([r["acc"] for r in recs], axis=0),
-            "nll": np.mean([r["nll"] for r in recs], axis=0),
-            "overall_mean": float(np.mean([r["overall"] for r in recs])),
-            "overall_std": float(np.std([r["overall"] for r in recs], ddof=1)),
-            "seen_mean": float(np.mean(seen_accs)),
-            "seen_std": float(np.std(seen_accs, ddof=1)),
-            "heldout_mean": float(np.mean(held_accs)),
-            "heldout_std": float(np.std(held_accs, ddof=1)),
-          }
+      for roots in search_groups:
+        for eroot in roots:
+          eroot_path = Path(eroot)
+          tag = eroot_path.name.replace("extrap_per_image_zscore_10k_", "")
+          arm_dir = eroot_path / bb / arm
+          if not arm_dir.exists():
+            continue
+          recs = [_read_run(r) for r in _latest_finished_run_per_seed(arm_dir)]
+          if len(recs) < min_seeds:
+            continue
+          val = float(np.mean([r["val"] for r in recs]))
+          seen_accs = [float(np.mean(r["acc"][SEEN_SLICE])) for r in recs]
+          held_accs = [float(np.mean(r["acc"][HELDOUT_SLICE])) for r in recs]
+          if best is None or val > best["val"]:
+            best = {
+              "tag": tag,
+              "val": val,
+              "n": len(recs),
+              "acc": np.mean([r["acc"] for r in recs], axis=0),
+              "xent": np.mean([r["xent"] for r in recs], axis=0),
+              "overall_mean": float(np.mean([r["overall"] for r in recs])),
+              "overall_std": float(np.std([r["overall"] for r in recs], ddof=1)),
+              "seen_mean": float(np.mean(seen_accs)),
+              "seen_std": float(np.std(seen_accs, ddof=1)),
+              "heldout_mean": float(np.mean(held_accs)),
+              "heldout_std": float(np.std(held_accs, ddof=1)),
+            }
+        if best is not None:
+          break
       if best is not None:
         out[(bb, arm)] = best
   return out
@@ -86,10 +100,12 @@ def select_extrap_curves(min_seeds: int = 5) -> dict:
 def plot_extrap(curves: dict, out_dir: Path) -> None:
   set_style()
   fig, ax = plt.subplots(figsize=(3.45, 2.45))
-  for arm, label, color, ls, marker in ARMS:
-    if not any((bb, arm) in curves for bb in BACKBONES):
+  for arm, label, color, ls, marker in EXTRAP_ARMS:
+    stack = [curves[(bb, arm)]["acc"] for bb in BACKBONES if (bb, arm) in curves]
+    if not stack:
       continue
-    med, lo, hi = _envelope(curves, arm, "acc")
+    arr = np.asarray(stack)
+    med, lo, hi = np.median(arr, axis=0), arr.min(axis=0), arr.max(axis=0)
     ax.fill_between(CN2, lo, hi, color=color, alpha=0.18, lw=0)
     ax.plot(
       CN2,
@@ -109,7 +125,10 @@ def plot_extrap(curves: dict, out_dir: Path) -> None:
   ax.set_ylim(50, 101)
   ax.set_xlabel(r"$C_n^2$ (m$^{-2/3}$)")
   ax.set_ylabel("Test accuracy (%)")
-  _rytov_axis(ax)
+  top = ax.secondary_xaxis("top", functions=(lambda x: x * RYTOV_COEF, lambda s: s / RYTOV_COEF))
+  top.set_xscale("log")
+  top.set_xlabel(r"Rytov variance $\sigma_R^2$", labelpad=2)
+  top.tick_params(direction="in", which="both", labelsize=6)
   ax.legend(loc="lower left", frameon=False, fontsize=5.8)
   fig.tight_layout()
   out_dir.mkdir(parents=True, exist_ok=True)
@@ -149,9 +168,9 @@ def main() -> int:
     "Backbone & Plain (OOD) & Same-$C_n^2$ Spat.\\ (OOD) & Global (OOD) & Concat (OOD) \\\\",
     "\\hline",
   ]
-  for bb in BACKBONES:
-    cells = [fmt(curves.get((bb, a)), "heldout") for a, *_ in ARMS]
-    tex.append(f"{bb} & " + " & ".join(cells) + " \\\\")
+  for bb, bb_label in BACKBONES.items():
+    cells = [fmt(curves.get((bb, a)), "heldout") for a, *_ in EXTRAP_ARMS]
+    tex.append(f"{bb_label} & " + " & ".join(cells) + " \\\\")
   tex.extend(["\\hline", "\\end{tabular}", ""])
   (TABLES_DIR / "table_extrap.tex").write_text("\n".join(tex))
 
@@ -163,12 +182,12 @@ def main() -> int:
     "| Backbone | `plain` (Seen 10 / Held-Out OOD 3) | `same_cn2_spatial` (Seen 10 / Held-Out OOD 3) | `same_real_global` (Seen 10 / Held-Out OOD 3) | `same_real_spatial` (Seen 10 / Held-Out OOD 3) |",
     "| :--- | :---: | :---: | :---: | :---: |",
   ]
-  for bb in BACKBONES:
+  for bb, bb_label in BACKBONES.items():
     cells = []
-    for a, *_ in ARMS:
+    for a, *_ in EXTRAP_ARMS:
       r = curves.get((bb, a))
       cells.append("—" if r is None else f"{fmt(r, 'seen')} / **{fmt(r, 'heldout')}**")
-    md.append(f"| `{bb}` | " + " | ".join(cells) + " |")
+    md.append(f"| `{bb}` ({bb_label}) | " + " | ".join(cells) + " |")
   md.append("")
   section_text = "\n".join(md)
 

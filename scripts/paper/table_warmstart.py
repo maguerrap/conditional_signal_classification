@@ -23,13 +23,19 @@ from pathlib import Path
 import h5py
 import numpy as np
 
-from scripts.paper.plot_hero import BACKBONES, CN2, ROOT, RUNS, _latest_run_per_seed
+from scripts.paper.plot_hero import (
+  BACKBONES,
+  CN2,
+  ROOT,
+  RUNS,
+  STRONG,
+  _latest_finished_run_per_seed,
+)
 
 HERO_JSON = ROOT / "optics_letters" / "figures" / "hero" / "hero_data.json"
 TEX_OUT = ROOT / "optics_letters" / "figures" / "tables" / "table_warmstart.tex"
 JSON_OUT = ROOT / "optics_letters" / "figures" / "table_warmstart.json"
 RESULTS_MD = ROOT / "docs" / "PILOT_HYPOTHESIS_RESULTS.md"
-STRONG_SLICE = slice(9, 13)
 
 
 def read_run(run: Path) -> dict | None:
@@ -48,13 +54,13 @@ def read_run(run: Path) -> dict | None:
     metric = row["metric"].decode() if isinstance(row["metric"], bytes) else row["metric"]
     if metric == "accuracy":
       acc[i] = float(row["value"]) * 100.0
-  return {"overall": overall, "strong": float(np.mean(acc[STRONG_SLICE]))}
+  return {"overall": overall, "strong": float(np.mean(acc[STRONG]))}
 
 
 def summarize_cell(arm_dir: Path, min_seeds: int = 5) -> dict | None:
   if not arm_dir.exists():
     return None
-  recs = [read_run(r) for r in _latest_run_per_seed(arm_dir)]
+  recs = [read_run(r) for r in _latest_finished_run_per_seed(arm_dir)]
   recs = [r for r in recs if r is not None]
   if len(recs) < min_seeds:
     return None
@@ -80,13 +86,14 @@ def main() -> int:
 
   hero_data = json.loads(HERO_JSON.read_text())
   rows = []
-  for bb in BACKBONES:
+  for bb, bb_label in BACKBONES.items():
     lr_plain = hero_data[f"{bb}/plain"]["lr"]
     lr_glob = hero_data[f"{bb}/same_real_global"]["lr"]
     lr_spat = hero_data[f"{bb}/same_real_spatial"]["lr"]
 
     row = {
       "backbone": bb,
+      "backbone_label": bb_label,
       "plain_10k_lr1e3": summarize_cell(
         RUNS / "all_per_image_zscore_10k_lr1e-3" / bb / "plain", args.min_seeds
       ),
@@ -139,7 +146,7 @@ def main() -> int:
   ]
   for r in rows:
     tex.append(
-      f"{r['backbone']} & "
+      f"{r['backbone_label']} & "
       f"{fmt(r['plain_10k_lr1e3'])} & "
       f"{fmt(r['plain_20k_lr1e3'])} & "
       f"{fmt(r['plain_20k_bestlr'])} & "
@@ -175,7 +182,7 @@ def main() -> int:
     cells = [
       "—" if r[c] is None else f"{fmt(r[c], 'overall')} / {fmt(r[c], 'strong')}" for c in cols
     ]
-    md.append(f"| `{r['backbone']}` | " + " | ".join(cells) + " |")
+    md.append(f"| `{r['backbone']}` ({r['backbone_label']}) | " + " | ".join(cells) + " |")
   md.append("")
   section_text = "\n".join(md)
 

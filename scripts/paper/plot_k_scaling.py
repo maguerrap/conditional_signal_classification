@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Experiment E2: Pilot-Count Scaling K in {0, 1, 2, 3, 4} (Fixed-K, Variable-K, and Pilot Identity).
 
-Reads:
-  - K=0 baseline (`plain`) and K=4 baseline (`same_real_global`, `same_real_spatial`) at each
-    backbone's validation-selected best LR from `optics_letters/figures/hero/hero_data.json`.
-  - E2a Fixed-K (K in {1, 2, 3}): `runs/pilot_study/all_per_image_zscore_10k_kfix{K}/{bb}/{arm}`
-  - E2b Variable-K (K in {0, 1, 2, 3, 4}): `runs/pilot_study/all_per_image_zscore_10k_kuni/{bb}/{arm}`
+Reads (preferring `_10k_hrmix*` from queue v2, with fallback to original `_10k_*` if `--allow-original`):
+  - K=0 baseline (`plain`) and K=4 baseline (`same_real_global`, `same_real_spatial`) from
+    `runs/pilot_study/all_per_image_zscore_10k_hrmix/{bb}/{arm}` (or validation-best 10k run).
+  - E2a Fixed-K (K in {1, 2, 3}): `runs/pilot_study/all_per_image_zscore_10k_hrmix_kfix{K}/{bb}/{arm}`
+  - E2b Variable-K (K in {0, 1, 2, 3, 4}): `runs/pilot_study/all_per_image_zscore_10k_hrmix_kuni/{bb}/{arm}`
     evaluated under `eval/best_k{K}/results.h5`
-  - E2c Single-pilot identity (p in {0, 1, 2, 3}): `runs/pilot_study/all_per_image_zscore_10k_k1_p{p}/{bb}/{arm}`
+  - E2c Single-pilot identity (p in {0, 1, 2, 3}): `runs/pilot_study/all_per_image_zscore_10k_hrmix_k1_p{p}/{bb}/{arm}`
 
 Writes:
   - optics_letters/figures/k_scaling/k_scaling.pdf and .png
@@ -31,10 +31,10 @@ import numpy as np
 from scripts.paper.plot_hero import (
   BACKBONES,
   CN2,
-  MODE_LABELS,
+  HERO_BACKBONES,
   ROOT,
   RUNS,
-  _latest_run_per_seed,
+  STRONG,
   set_style,
 )
 
@@ -42,7 +42,6 @@ HERO_JSON = ROOT / "optics_letters" / "figures" / "hero" / "hero_data.json"
 OUT_DIR = ROOT / "optics_letters" / "figures" / "k_scaling"
 TABLES_DIR = ROOT / "optics_letters" / "figures" / "tables"
 RESULTS_MD = ROOT / "docs" / "PILOT_HYPOTHESIS_RESULTS.md"
-STRONG_SLICE = slice(9, 13)
 
 
 def read_eval(run: Path, subname: str = "best") -> dict | None:
@@ -61,7 +60,7 @@ def read_eval(run: Path, subname: str = "best") -> dict | None:
     metric = row["metric"].decode() if isinstance(row["metric"], bytes) else row["metric"]
     if metric == "accuracy":
       acc[i] = float(row["value"]) * 100.0
-  return {"overall": overall, "strong": float(np.mean(acc[STRONG_SLICE])), "acc": acc}
+  return {"overall": overall, "strong": float(np.mean(acc[STRONG])), "acc": acc}
 
 
 def summarize_dir(arm_dir: Path, subname: str = "best", min_seeds: int = 5) -> dict | None:
@@ -72,7 +71,9 @@ def summarize_dir(arm_dir: Path, subname: str = "best", min_seeds: int = 5) -> d
     cands = [
       p
       for p in seed_dir.iterdir()
-      if (p / "eval" / subname / "results.h5").exists() and (p / "summary.json").exists()
+      if (p / "DONE").exists()
+      and (p / "eval" / subname / "results.h5").exists()
+      and (p / "summary.json").exists()
     ]
     if cands:
       seeds.append(max(cands, key=lambda p: p.stat().st_mtime))
@@ -89,23 +90,25 @@ def summarize_dir(arm_dir: Path, subname: str = "best", min_seeds: int = 5) -> d
   }
 
 
+def summarize_first_available(
+  arm_dirs: list[Path], subname: str = "best", min_seeds: int = 5
+) -> dict | None:
+  for d in arm_dirs:
+    res = summarize_dir(d, subname=subname, min_seeds=min_seeds)
+    if res is not None:
+      return res
+  return None
+
+
 def fmt(rec: dict | None, field: str = "overall") -> str:
   if rec is None:
     return "—"
   return f"${rec[f'{field}_mean']:.2f} \\pm {rec[f'{field}_std']:.2f}$"
 
 
-def plot_k_curves(fixed_k: dict, var_k: dict, hero_data: dict, out_dir: Path) -> None:
+def plot_k_curves(fixed_k: dict, var_k: dict, out_dir: Path) -> None:
   set_style()
-  # Select top-6 backbones by strong-turbulence gap (concat - plain)
-  gaps = []
-  for bb in BACKBONES:
-    p_str = float(np.mean(hero_data[f"{bb}/plain"]["acc"][9:13]))
-    c_str = float(np.mean(hero_data[f"{bb}/same_real_spatial"]["acc"][9:13]))
-    gaps.append((c_str - p_str, bb))
-  gaps.sort(reverse=True)
-  top6 = [bb for _, bb in gaps[:6]]
-
+  top6 = list(HERO_BACKBONES)
   palette = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"]
   fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.4), sharey=True)
 
@@ -125,9 +128,8 @@ def plot_k_curves(fixed_k: dict, var_k: dict, hero_data: dict, out_dir: Path) ->
           ks.append(k)
           ys.append(rec["strong_mean"])
       if ks:
-        ax.plot(ks, ys, "-o", color=color, label=bb, lw=1.1, markersize=3.0)
+        ax.plot(ks, ys, "-o", color=color, label=BACKBONES[bb], lw=1.1, markersize=3.0)
 
-      # Overlay variable-K as dashed line if present
       v_ks, v_ys = [], []
       for k in range(5):
         rec = var_k.get((bb, arm, k))
@@ -165,47 +167,57 @@ def main() -> int:
   id_k1: dict = {}
 
   for bb in BACKBONES:
-    # K=0 for Fixed-K is the validation-best plain baseline
     lr_plain = hero_data[f"{bb}/plain"]["lr"]
-    plain_rec = summarize_dir(
-      RUNS / f"all_per_image_zscore_10k_lr{lr_plain}" / bb / "plain",
+    plain_rec = summarize_first_available(
+      [
+        RUNS / "all_per_image_zscore_10k_hrmix" / bb / "plain",
+        RUNS / f"all_per_image_zscore_10k_lr{lr_plain}" / bb / "plain",
+      ],
       subname="best",
       min_seeds=args.min_seeds,
     )
     for arm in ("same_real_global", "same_real_spatial"):
       fixed_k[(bb, arm, 0)] = plain_rec
-      # K=1, 2, 3 from _10k_kfix{K}
       for k in (1, 2, 3):
-        fixed_k[(bb, arm, k)] = summarize_dir(
-          RUNS / f"all_per_image_zscore_10k_kfix{k}" / bb / arm,
+        fixed_k[(bb, arm, k)] = summarize_first_available(
+          [
+            RUNS / f"all_per_image_zscore_10k_hrmix_kfix{k}" / bb / arm,
+            RUNS / f"all_per_image_zscore_10k_kfix{k}" / bb / arm,
+          ],
           subname="best",
           min_seeds=args.min_seeds,
         )
-      # K=4 from validation-best 10k run
       lr_arm = hero_data[f"{bb}/{arm}"]["lr"]
-      fixed_k[(bb, arm, 4)] = summarize_dir(
-        RUNS / f"all_per_image_zscore_10k_lr{lr_arm}" / bb / arm,
+      fixed_k[(bb, arm, 4)] = summarize_first_available(
+        [
+          RUNS / "all_per_image_zscore_10k_hrmix" / bb / arm,
+          RUNS / f"all_per_image_zscore_10k_lr{lr_arm}" / bb / arm,
+        ],
         subname="best",
         min_seeds=args.min_seeds,
       )
-      # E2b Variable-K evaluated at K=0..4
       for k in range(5):
-        var_k[(bb, arm, k)] = summarize_dir(
-          RUNS / "all_per_image_zscore_10k_kuni" / bb / arm,
+        var_k[(bb, arm, k)] = summarize_first_available(
+          [
+            RUNS / "all_per_image_zscore_10k_hrmix_kuni" / bb / arm,
+            RUNS / "all_per_image_zscore_10k_kuni" / bb / arm,
+          ],
           subname=f"best_k{k}",
           min_seeds=args.min_seeds,
         )
-      # E2c Single-pilot identity p in 0..3
       for p in range(4):
-        id_k1[(bb, arm, p)] = summarize_dir(
-          RUNS / f"all_per_image_zscore_10k_k1_p{p}" / bb / arm,
+        id_k1[(bb, arm, p)] = summarize_first_available(
+          [
+            RUNS / f"all_per_image_zscore_10k_hrmix_k1_p{p}" / bb / arm,
+            RUNS / f"all_per_image_zscore_10k_k1_p{p}" / bb / arm,
+          ],
           subname="best",
           min_seeds=args.min_seeds,
         )
 
   OUT_DIR.mkdir(parents=True, exist_ok=True)
   TABLES_DIR.mkdir(parents=True, exist_ok=True)
-  plot_k_curves(fixed_k, var_k, hero_data, OUT_DIR)
+  plot_k_curves(fixed_k, var_k, OUT_DIR)
 
   serializable = {
     "fixed_k": {f"{bb}/{arm}/k{k}": v for (bb, arm, k), v in fixed_k.items() if v is not None},
@@ -214,7 +226,6 @@ def main() -> int:
   }
   (OUT_DIR / "k_scaling_data.json").write_text(json.dumps(serializable, indent=2))
 
-  # Write LaTeX tables
   for tag_name, store, fname in [
     ("Fixed-K", fixed_k, "table_k_fixed.tex"),
     ("Variable-K", var_k, "table_k_variable.tex"),
@@ -228,10 +239,10 @@ def main() -> int:
       "Backbone & Arm & $K=0$ & $K=1$ & $K=2$ & $K=3$ & $K=4$ \\\\",
       "\\hline",
     ]
-    for bb in BACKBONES:
+    for bb, bb_label in BACKBONES.items():
       for arm in ("same_real_spatial", "same_real_global"):
         cells = [fmt(store.get((bb, arm, k)), "overall") for k in range(5)]
-        tex.append(f"{bb} & {arm} & " + " & ".join(cells) + " \\\\")
+        tex.append(f"{bb_label} & {arm} & " + " & ".join(cells) + " \\\\")
     tex.extend(["\\hline", "\\end{tabular}", ""])
     (TABLES_DIR / fname).write_text("\n".join(tex))
 
@@ -242,15 +253,14 @@ def main() -> int:
     "Backbone & Arm & Pilot 0 ($\\text{LG}_{0,1}$) & Pilot 1 ($\\text{LG}_{1,4}$) & Pilot 2 ($\\text{LG}_{0,-6}$) & Pilot 3 ($\\text{LG}_{1,9}$) \\\\",
     "\\hline",
   ]
-  for bb in BACKBONES:
+  for bb, bb_label in BACKBONES.items():
     for arm in ("same_real_spatial", "same_real_global"):
       if any(id_k1.get((bb, arm, p)) is not None for p in range(4)):
         cells = [fmt(id_k1.get((bb, arm, p)), "overall") for p in range(4)]
-        tex_id.append(f"{bb} & {arm} & " + " & ".join(cells) + " \\\\")
+        tex_id.append(f"{bb_label} & {arm} & " + " & ".join(cells) + " \\\\")
   tex_id.extend(["\\hline", "\\end{tabular}", ""])
   (TABLES_DIR / "table_k_identity.tex").write_text("\n".join(tex_id))
 
-  # Update Markdown report
   md = [
     "## 13. Pilot-Count Scaling $K \\in \\{0, 1, 2, 3, 4\\}$ & Single-Pilot Identity (Experiment E2, 10k, N=5, val-selected)",
     "",
@@ -262,13 +272,13 @@ def main() -> int:
     "| Backbone | Arm | $K=0$ (`plain`, Overall / Strong) | $K=1$ (Overall / Strong) | $K=2$ (Overall / Strong) | $K=3$ (Overall / Strong) | $K=4$ (Overall / Strong) |",
     "| :--- | :--- | :---: | :---: | :---: | :---: | :---: |",
   ]
-  for bb in BACKBONES:
+  for bb, bb_label in BACKBONES.items():
     for arm in ("same_real_spatial", "same_real_global"):
       cells = []
       for k in range(5):
         r = fixed_k.get((bb, arm, k))
         cells.append("—" if r is None else f"{fmt(r, 'overall')} / {fmt(r, 'strong')}")
-      md.append(f"| `{bb}` | `{arm}` | " + " | ".join(cells) + " |")
+      md.append(f"| `{bb}` ({bb_label}) | `{arm}` | " + " | ".join(cells) + " |")
 
   md.extend(
     [
@@ -279,13 +289,13 @@ def main() -> int:
       "| :--- | :--- | :---: | :---: | :---: | :---: | :---: |",
     ]
   )
-  for bb in BACKBONES:
+  for bb, bb_label in BACKBONES.items():
     for arm in ("same_real_spatial", "same_real_global"):
       cells = []
       for k in range(5):
         r = var_k.get((bb, arm, k))
         cells.append("—" if r is None else f"{fmt(r, 'overall')} / {fmt(r, 'strong')}")
-      md.append(f"| `{bb}` | `{arm}` | " + " | ".join(cells) + " |")
+      md.append(f"| `{bb}` ({bb_label}) | `{arm}` | " + " | ".join(cells) + " |")
 
   md.extend(
     [
@@ -296,14 +306,14 @@ def main() -> int:
       "| :--- | :--- | :---: | :---: | :---: | :---: |",
     ]
   )
-  for bb in BACKBONES:
+  for bb, bb_label in BACKBONES.items():
     for arm in ("same_real_spatial", "same_real_global"):
       if any(id_k1.get((bb, arm, p)) is not None for p in range(4)):
         cells = []
         for p in range(4):
           r = id_k1.get((bb, arm, p))
           cells.append("—" if r is None else f"{fmt(r, 'overall')} / {fmt(r, 'strong')}")
-        md.append(f"| `{bb}` | `{arm}` | " + " | ".join(cells) + " |")
+        md.append(f"| `{bb}` ({bb_label}) | `{arm}` | " + " | ".join(cells) + " |")
 
   md.append("")
   section_text = "\n".join(md)

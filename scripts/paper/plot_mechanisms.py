@@ -5,7 +5,7 @@ Reads 10,000-step 5-seed evaluations from `runs/pilot_study/all_per_image_zscore
   - Core & Mechanism arms (all 10 backbones):
       `plain`, `same_cn2_global`, `same_cn2_spatial`,
       `same_real_global` (all stages), `same_real_global_first`, `same_real_global_mid`, `same_real_global_last`,
-      `same_real_lora`, `same_real_bn_adapt` (CNN/ResNet/ShuffleNet), `same_real_spatial` (`channel_concat`)
+      `same_real_lora`, `same_real_bn_adapt`, `same_real_spatial` (`channel_concat`)
   - ViT attention-native arms (`vit`):
       `same_real_xattn_rope`, `same_real_token_concat`, `same_cn2_xattn_rope`
 
@@ -27,9 +27,17 @@ import h5py
 import matplotlib.pyplot as plt
 import numpy as np
 
-from scripts.paper.plot_hero import BACKBONES, CN2, LRS, ROOT, RUNS, _latest_run_per_seed, set_style
+from scripts.paper.plot_hero import (
+  BACKBONES,
+  CN2,
+  LRS,
+  ROOT,
+  RUNS,
+  STRONG,
+  _latest_finished_run_per_seed,
+  set_style,
+)
 
-STRONG_SLICE = slice(9, 13)  # {6.0, 7.0, 7.5, 8.0}e-8
 OUT_DIR = ROOT / "optics_letters" / "figures" / "mechanisms"
 TABLES_DIR = ROOT / "optics_letters" / "figures" / "tables"
 RESULTS_MD = ROOT / "docs" / "PILOT_HYPOTHESIS_RESULTS.md"
@@ -72,7 +80,7 @@ def read_run_metrics(run: Path) -> dict | None:
     metric = row["metric"].decode() if isinstance(row["metric"], bytes) else row["metric"]
     if metric == "accuracy":
       acc[i] = float(row["value"]) * 100.0
-  return {"val": val, "overall": overall, "strong": float(np.mean(acc[STRONG_SLICE])), "acc": acc}
+  return {"val": val, "overall": overall, "strong": float(np.mean(acc[STRONG])), "acc": acc}
 
 
 def select_cell(bb: str, arm: str, lrs: tuple[str, ...] = ("1e-3",), min_seeds: int = 5) -> dict | None:
@@ -81,7 +89,7 @@ def select_cell(bb: str, arm: str, lrs: tuple[str, ...] = ("1e-3",), min_seeds: 
     arm_dir = RUNS / f"all_per_image_zscore_10k_lr{lr}" / bb / arm
     if not arm_dir.exists():
       continue
-    recs = [read_run_metrics(r) for r in _latest_run_per_seed(arm_dir)]
+    recs = [read_run_metrics(r) for r in _latest_finished_run_per_seed(arm_dir)]
     recs = [r for r in recs if r is not None]
     if len(recs) < min_seeds:
       continue
@@ -172,7 +180,6 @@ def main() -> int:
   (OUT_DIR / "mechanisms_data.json").write_text(json.dumps(serializable, indent=2))
   plot_strip(data_lr1e3, OUT_DIR)
 
-  # Write LaTeX mechanism table (lr=1e-3 controlled comparison)
   mech_cols = [
     "plain",
     "same_cn2_global",
@@ -189,13 +196,12 @@ def main() -> int:
     "Backbone & Plain & Same-$C_n^2$ Glob. & Same-$C_n^2$ Spat. & BN-Adapt & LoRA & FiLM/AdaLN & Concat \\\\",
     "\\hline",
   ]
-  for bb in BACKBONES:
+  for bb, bb_label in BACKBONES.items():
     cells = [fmt_cell(data_lr1e3.get((bb, a)), "overall") for a in mech_cols]
-    tex_m.append(f"{bb} & " + " & ".join(cells) + " \\\\")
+    tex_m.append(f"{bb_label} & " + " & ".join(cells) + " \\\\")
   tex_m.extend(["\\hline", "\\end{tabular}", ""])
   (TABLES_DIR / "table_mechanisms.tex").write_text("\n".join(tex_m))
 
-  # Write LaTeX stage table (lr=1e-3 controlled comparison)
   stage_cols = [
     "plain",
     "same_real_global_first",
@@ -211,13 +217,12 @@ def main() -> int:
     "Backbone & Plain & First Stage & Mid Stage & Last Stage & All Stages & Concat \\\\",
     "\\hline",
   ]
-  for bb in BACKBONES:
+  for bb, bb_label in BACKBONES.items():
     cells = [fmt_cell(data_lr1e3.get((bb, a)), "overall") for a in stage_cols]
-    tex_s.append(f"{bb} & " + " & ".join(cells) + " \\\\")
+    tex_s.append(f"{bb_label} & " + " & ".join(cells) + " \\\\")
   tex_s.extend(["\\hline", "\\end{tabular}", ""])
   (TABLES_DIR / "table_stages.tex").write_text("\n".join(tex_s))
 
-  # Update Markdown report
   md = [
     "## 12. Conditioning Mechanisms & Stage-Selective Modulation (Experiment E1, 10k, N=5, lr=1e-3)",
     "",
@@ -228,12 +233,12 @@ def main() -> int:
     "| Backbone | `plain` (Overall / Strong) | `same_cn2_global` (Overall / Strong) | `same_cn2_spatial` (Overall / Strong) | `same_real_bn_adapt` (Overall / Strong) | `same_real_lora` (Overall / Strong) | `same_real_global` (Overall / Strong) | `same_real_spatial` (Overall / Strong) |",
     "| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
   ]
-  for bb in BACKBONES:
+  for bb, bb_label in BACKBONES.items():
     cells = []
     for a in mech_cols:
       r = data_lr1e3.get((bb, a))
       cells.append("—" if r is None else f"{fmt_cell(r, 'overall')} / {fmt_cell(r, 'strong')}")
-    md.append(f"| `{bb}` | " + " | ".join(cells) + " |")
+    md.append(f"| `{bb}` ({bb_label}) | " + " | ".join(cells) + " |")
 
   md.extend(
     [
@@ -244,12 +249,12 @@ def main() -> int:
       "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
     ]
   )
-  for bb in BACKBONES:
+  for bb, bb_label in BACKBONES.items():
     cells = []
     for a in stage_cols:
       r = data_lr1e3.get((bb, a))
       cells.append("—" if r is None else f"{fmt_cell(r, 'overall')} / {fmt_cell(r, 'strong')}")
-    md.append(f"| `{bb}` | " + " | ".join(cells) + " |")
+    md.append(f"| `{bb}` ({bb_label}) | " + " | ".join(cells) + " |")
 
   md.extend(
     [
