@@ -19,6 +19,11 @@
 >    - **Assembly:** it then builds `data/v2/study50_pilots_hrmix/manifest.json` (7 original + 6 regenerated levels; see `hrmix_notes.json`).
 >    - **Queue v2 order:** E1 → E5 on the original data, then waits for the hrmix manifest, then runs **E10** (plain / same_real_global / same_real_spatial at the validation-best LR, tag `_10k_hrmix`), then **E2 and E3 on the hrmix data**. E4 stays on the original data, to match the warm-start runs.
 >    - **Paper figures:** the main figures (hero, K, extrapolation) will be built from the `*_hrmix*` runs.
+>    - **Memmap packs:** no `scripts/pack_memmap.py` step is needed for this study.
+>      - Packs do not store pilot beams: `csc/data/pipeline.py` raises for `scope="same_realization"` with a pack. `configs/data/study50_pilots.py` sets `memmap_dir=None` for every arm, plain included.
+>      - The loader memory-maps the HDF5 shards directly (`HDF5ShardSource._as_fast_view`). That fast path requires contiguous, uncompressed datasets.
+>      - The regenerated shards were written with `--compress none` and have exactly the same layout as the originals (no chunks, same offsets; checked).
+>      - **If packs are ever introduced for this study (e.g. for plain only), they must be rebuilt for `study50_pilots_hrmix`.** A pack is a cache of one shard list.
 > 4. Do **not** overwrite `optics_letters/figures/hero/hero_data.json`; queue v2 reads its learning rates from it. `scripts/paper/plot_hero.py` (v3) writes `*_plot_data.json` instead. Please do not replace `plot_hero.py` with older copies (this happened once).
 
 ---
