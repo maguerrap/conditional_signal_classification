@@ -234,7 +234,7 @@ Plain accuracy **rises** again from about 63 % at $4.4\times10^{-8}$ to about 74
 | E2c pilot identity (`hrmix`) | 160 (queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
 | E3 extrapolation (`hrmix`) | 250 (+best-LR, queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
 | E4 20k plain | 100 (queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
-| E5 shuffled null | 100 best-LR checkpoint evals running on GPUs 14–15 (`table_null.py --run-eval`) | ⏳ | `7322de1` |
+| E5 shuffled null | 100/100 best-LR checkpoint evals completed (`table_null.py`, `table_null.tex`, and Section 11 of `PILOT_HYPOTHESIS_RESULTS.md`) | ☑ | `038f910` |
 | E6 turbulence diagnostics | CPU (`turbulence_diagnostics.py`, `turbulence_diagnostics.tex`, Section 10 of `PILOT_HYPOTHESIS_RESULTS.md`) | ☑ | `bd65d58` |
 | E7 ρ sweep | new data | ☐ | |
 | E8 photons | new data | ☐ | |
