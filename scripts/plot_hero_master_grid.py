@@ -19,6 +19,7 @@ seeds for each backbone in a multi-panel grid (`2x5` for all 10 backbones, `5x2`
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +28,12 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from csc.cn2 import CN2_GRID
+
+HERO_JSON = Path(__file__).resolve().parents[1] / "optics_letters" / "figures" / "hero" / "hero_data.json"
+_HERO_LRS: dict[str, str] = {}
+if HERO_JSON.exists():
+  _raw_hero = json.loads(HERO_JSON.read_text())
+  _HERO_LRS = {k: str(v["lr"]) for k, v in _raw_hero.items() if isinstance(v, dict) and "lr" in v}
 
 BACKBONES_10 = [
   ("FNO-2D (Spectral)", "fno", "#1b9e77"),
@@ -58,9 +65,9 @@ ARM_LABELS = {
 }
 
 
-def _parse_tag_metadata(tag: str, eval_name: str) -> tuple[str, str, str]:
+def _parse_tag_metadata(tag: str, eval_name: str, bb: str = "", arm: str = "") -> tuple[str, str, str]:
   """Return human-readable (lr_label, k_label, regime_label) from directory tag and eval_name."""
-  lr = "1e-3"
+  lr = _HERO_LRS.get(f"{bb}/{arm}", "1e-3")
   for cand in ("1e-4", "3e-4", "5e-4", "1e-3", "3e-3", "5e-3", "1e-2"):
     if f"lr{cand}" in tag:
       lr = cand
@@ -68,6 +75,13 @@ def _parse_tag_metadata(tag: str, eval_name: str) -> tuple[str, str, str]:
 
   if eval_name.startswith("best_k"):
     k_str = f"K={eval_name.replace('best_k', '')}"
+  elif "kfix" in tag:
+    for k_cand in (1, 2, 3, 4):
+      if f"kfix{k_cand}" in tag:
+        k_str = f"K={k_cand}"
+        break
+    else:
+      k_str = "K=4"
   else:
     k_str = "K=4"
 
@@ -75,9 +89,11 @@ def _parse_tag_metadata(tag: str, eval_name: str) -> tuple[str, str, str]:
     regime = "Warm-FT"
   elif "warm_frozen" in tag:
     regime = "Frozen-PEFT"
+  elif "hrmix" in tag:
+    regime = "10k-HRMix"
   elif "10k" in tag:
     regime = "10k-step"
-  elif "k_uniform" in tag:
+  elif "k_uniform" in tag or "kuni" in tag:
     regime = "Unif-K"
   else:
     regime = "Scratch"
@@ -85,7 +101,9 @@ def _parse_tag_metadata(tag: str, eval_name: str) -> tuple[str, str, str]:
   return lr, k_str, regime
 
 
-def collect_all_runs(root: Path) -> dict[tuple[str, str, str, str], dict[str, dict[str, Any]]]:
+def collect_all_runs(
+  root: Path, dataset_mode: str = "hrmix"
+) -> dict[tuple[str, str, str, str], dict[str, dict[str, Any]]]:
   """Scan `runs/pilot_study/` and group runs by `(backbone, tag, arm, eval_name) -> {seed: metrics}`."""
   cn2_keys = [f"scalars/lg15/res50_bin10/test/cn2_{c:.1e}/accuracy" for c in CN2_GRID]
   all_key = "scalars/lg15/res50_bin10/test/all_cn2/accuracy"
@@ -99,7 +117,13 @@ def collect_all_runs(root: Path) -> dict[tuple[str, str, str, str], dict[str, di
     # Exclude out-of-distribution extrapolation holdouts from the all-Cn2 benchmark
     if tag.startswith("extrap") or tag.startswith("interp"):
       continue
+    if dataset_mode == "hrmix" and "hrmix" not in tag:
+      continue
+    if dataset_mode == "orig" and "hrmix" in tag:
+      continue
     eval_name = parts[-2]
+    if eval_name == "best_shuffled":
+      continue
     seed_part = parts[3]
     try:
       with h5py.File(h5_path, "r") as f:
@@ -120,7 +144,7 @@ def collect_all_runs(root: Path) -> dict[tuple[str, str, str, str], dict[str, di
 
 def select_best_per_backbone(
   records: dict[tuple[str, str, str, str], dict[str, dict[str, Any]]],
-  min_seeds: int = 2,
+  min_seeds: int = 5,
 ) -> dict[str, dict[str, Any]]:
   """Select Best Plain, Best Global Modulation (FiLM/AdaLN), and Best Overall Conditioning per backbone."""
   selected: dict[str, dict[str, Any]] = {}
@@ -128,7 +152,6 @@ def select_best_per_backbone(
     bb_items = [
       (k, v) for k, v in records.items() if k[0] == bb and len(v) >= min_seeds
     ]
-    # Prefer 5-seed runs when within 0.5% of a 2-seed run, or pick highest mean test accuracy
     plains = [(k, v) for k, v in bb_items if k[2] == "plain" and k[3] == "best"]
     conds_all = [(k, v) for k, v in bb_items if k[2] != "plain"]
     conds_global = [
@@ -141,7 +164,8 @@ def select_best_per_backbone(
       (b_name, tag, arm, eval_name), seed_map = item
       accs = np.array([d["acc"] for d in seed_map.values()], dtype=np.float64)
       curves = np.stack([d["curve"] for d in seed_map.values()], axis=0)
-      lr, k_str, regime = _parse_tag_metadata(tag, eval_name)
+      lr, k_str, regime = _parse_tag_metadata(tag, eval_name, b_name, arm)
+      ddof = 1 if len(accs) > 1 else 0
       return {
         "backbone": b_name,
         "tag": tag,
@@ -149,11 +173,11 @@ def select_best_per_backbone(
         "eval_name": eval_name,
         "n_seeds": len(seed_map),
         "mean_acc": float(np.mean(accs)),
-        "std_acc": float(np.std(accs)),
+        "std_acc": float(np.std(accs, ddof=ddof)),
         "mean_curve": np.mean(curves, axis=0),
-        "std_curve": np.std(curves, axis=0),
+        "std_curve": np.std(curves, axis=0, ddof=ddof),
         "strong_mean": float(np.mean(curves[:, -4:])),
-        "strong_std": float(np.std(np.mean(curves[:, -4:], axis=1))),
+        "strong_std": float(np.std(np.mean(curves[:, -4:], axis=1), ddof=ddof)),
         "lr": lr,
         "k_str": k_str,
         "regime": regime,
@@ -308,9 +332,12 @@ def render_grid(
     ax.set_xscale("log")
     ax.set_xlim(x_cn2[0] * 0.75, x_cn2[-1] * 1.25)
 
-    # Dynamic y-limits per subplot so curves stay above the bottom-left summary box (y_axes >= 0.33)
-    min_val = min(float(np.min(y_p - s_p)), float(np.min(y_c - s_c)))
-    target_ymin = (min_val - 34.5) / 0.66
+    # Bottom-left badge occupies x_axes <= 0.62 (first 7 Cn2 levels where curves are >= 80%).
+    # Check minimum curve value in the left 7 Cn2 levels so the badge never overlaps data,
+    # and also ensure the right-hand strong-turbulence plain drop (~25%) fits cleanly.
+    min_left = float(np.min((y_p - s_p)[:7]))
+    min_all = min(float(np.min(y_p - s_p)), float(np.min(y_c - s_c)))
+    target_ymin = min((min_left - 34.5) / 0.66, min_all - 4.0)
     ymin = max(15.0, 5.0 * np.floor(target_ymin / 5.0))
     ax.set_ylim(ymin, 102.5)
 
@@ -407,6 +434,12 @@ def main() -> int:
   parser.add_argument("--root", default="runs/pilot_study")
   parser.add_argument("--fig-dir", default="figures/pilot_study")
   parser.add_argument(
+    "--dataset",
+    default="hrmix",
+    choices=("hrmix", "orig", "all"),
+    help="Use corrected high-resolution dataset ('hrmix', default), original ('orig'), or 'all'.",
+  )
+  parser.add_argument(
     "--artifact-dir",
     default="/home/lzepedanunez_google_com/.gemini/antigravity/brain/3be0917e-7d5c-4250-b689-02b6688504c5",
   )
@@ -416,8 +449,8 @@ def main() -> int:
   fig_dir = Path(args.fig_dir)
   art_dir = Path(args.artifact_dir)
 
-  records = collect_all_runs(root)
-  selected = select_best_per_backbone(records, min_seeds=2)
+  records = collect_all_runs(root, dataset_mode=args.dataset)
+  selected = select_best_per_backbone(records, min_seeds=5)
 
   print("\n=== SUMMARY OF SELECTED BEST PLAIN vs. BEST CONDITIONED PER BACKBONE ===")
   for label, bb, _ in BACKBONES_10:
