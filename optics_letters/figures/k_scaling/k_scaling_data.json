@@ -14,6 +14,13 @@
       "strong_mean": 56.0,
       "strong_std": 1.254990039801114
     },
+    "cnn/same_real_global/k2": {
+      "n": 5,
+      "overall_mean": 82.36307692307693,
+      "overall_std": 0.3009168544966939,
+      "strong_mean": 65.23333333333332,
+      "strong_std": 0.8822320178577383
+    },
     "cnn/same_real_global/k4": {
       "n": 5,
       "overall_mean": 87.32717948717948,
@@ -62,6 +69,13 @@
       "overall_std": 1.7361924530582875,
       "strong_mean": 49.82666666666667,
       "strong_std": 2.977079105432034
+    },
+    "resnet/same_real_global/k2": {
+      "n": 5,
+      "overall_mean": 80.5476923076923,
+      "overall_std": 1.0640154428345492,
+      "strong_mean": 61.67333333333333,
+      "strong_std": 2.3519967876017356
     },
     "resnet/same_real_global/k4": {
       "n": 5,
@@ -112,6 +126,13 @@
       "strong_mean": 55.34000000000001,
       "strong_std": 1.0310189135025642
     },
+    "convnext/same_real_global/k2": {
+      "n": 5,
+      "overall_mean": 82.26461538461538,
+      "overall_std": 0.4255112560906304,
+      "strong_mean": 64.41333333333334,
+      "strong_std": 0.8341995498014158
+    },
     "convnext/same_real_global/k4": {
       "n": 5,
       "overall_mean": 85.99589743589743,
@@ -160,6 +181,13 @@
       "overall_std": 0.6846874061799704,
       "strong_mean": 57.81333333333333,
       "strong_std": 1.5074997696701495
+    },
+    "shufflenet/same_real_global/k2": {
+      "n": 5,
+      "overall_mean": 84.43487179487178,
+      "overall_std": 0.5991710249668012,
+      "strong_mean": 66.87333333333333,
+      "strong_std": 0.7800997087267466
     },
     "shufflenet/same_real_global/k4": {
       "n": 5,
@@ -210,6 +238,13 @@
       "strong_mean": 49.64666666666667,
       "strong_std": 0.9173028095696895
     },
+    "fno/same_real_global/k2": {
+      "n": 5,
+      "overall_mean": 81.47897435897437,
+      "overall_std": 0.2725581927622318,
+      "strong_mean": 59.84666666666667,
+      "strong_std": 0.4226897995772643
+    },
     "fno/same_real_global/k4": {
       "n": 5,
       "overall_mean": 86.30974358974359,
@@ -258,6 +293,13 @@
       "overall_std": 0.4671116503423971,
       "strong_mean": 56.56666666666668,
       "strong_std": 0.5587684871413409
+    },
+    "mixer/same_real_global/k2": {
+      "n": 5,
+      "overall_mean": 83.14461538461539,
+      "overall_std": 0.7460295957875493,
+      "strong_mean": 64.49333333333334,
+      "strong_std": 1.0285912696499042
     },
     "mixer/same_real_global/k4": {
       "n": 5,
@@ -308,6 +350,13 @@
       "strong_mean": 53.75333333333333,
       "strong_std": 0.621646559102876
     },
+    "vit/same_real_global/k2": {
+      "n": 5,
+      "overall_mean": 81.3497435897436,
+      "overall_std": 0.831895406362415,
+      "strong_mean": 62.32000000000001,
+      "strong_std": 1.1322543883774532
+    },
     "vit/same_real_global/k4": {
       "n": 5,
       "overall_mean": 85.75179487179487,
@@ -356,6 +405,13 @@
       "overall_std": 0.2083086770419494,
       "strong_mean": 55.03333333333334,
       "strong_std": 1.0036046144883035
+    },
+    "swin/same_real_global/k2": {
+      "n": 5,
+      "overall_mean": 83.10974358974359,
+      "overall_std": 0.2978246795960058,
+      "strong_mean": 64.58,
+      "strong_std": 0.8751507806594775
     },
     "swin/same_real_global/k4": {
       "n": 5,
@@ -406,6 +462,13 @@
       "strong_mean": 53.746666666666655,
       "strong_std": 1.6649324310613904
     },
+    "funnel_vit/same_real_global/k2": {
+      "n": 5,
+      "overall_mean": 81.5446153846154,
+      "overall_std": 0.84210687220857,
+      "strong_mean": 63.08,
+      "strong_std": 1.284436755071179
+    },
     "funnel_vit/same_real_global/k4": {
       "n": 5,
       "overall_mean": 86.0,
@@ -455,6 +518,13 @@
       "strong_mean": 54.213333333333345,
       "strong_std": 1.0243154895940154
     },
+    "vmamba/same_real_global/k2": {
+      "n": 5,
+      "overall_mean": 80.62358974358975,
+      "overall_std": 0.8086124185247886,
+      "strong_mean": 62.27333333333333,
+      "strong_std": 0.6525164961729162
+    },
     "vmamba/same_real_global/k4": {
       "n": 5,
       "overall_mean": 85.04820512820513,
@@ -475,6 +545,13 @@
       "overall_std": 0.8599007633523407,
       "strong_mean": 59.9,
       "strong_std": 1.162373051610845
+    },
+    "vmamba/same_real_spatial/k2": {
+      "n": 5,
+      "overall_mean": 90.96410256410256,
+      "overall_std": 0.5980023725762607,
+      "strong_mean": 82.64666666666668,
+      "strong_std": 0.68418645931582
     },
     "vmamba/same_real_spatial/k4": {
       "n": 5,

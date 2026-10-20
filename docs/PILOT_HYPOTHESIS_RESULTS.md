@@ -747,6 +747,8 @@ Following the Experiment E6 finding that $r_0 / \Delta x \le 1.00$ for the top 6
 
 ---
 
+---
+
 ## 13. Pilot-Count Scaling $K \in \{0, 1, 2, 3, 4\}$ & Single-Pilot Identity (Experiment E2, 10k, N=5, val-selected)
 
 > [!IMPORTANT]
@@ -757,25 +759,25 @@ Following the Experiment E6 finding that $r_0 / \Delta x \le 1.00$ for the top 6
 | Backbone | Arm | $K=0$ (`plain`, Overall / Strong) | $K=1$ (Overall / Strong) | $K=2$ (Overall / Strong) | $K=3$ (Overall / Strong) | $K=4$ (Overall / Strong) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
 | `cnn` (CNN-3) | `same_real_spatial` | $68.84 \pm 0.54$ / $36.67 \pm 0.99$ | $87.26 \pm 0.55$ / $74.55 \pm 1.49$ | $96.76 \pm 0.19$ / $92.67 \pm 0.53$ | — | $99.33 \pm 0.15$ / $98.47 \pm 0.26$ |
-| `cnn` (CNN-3) | `same_real_global` | $68.84 \pm 0.54$ / $36.67 \pm 0.99$ | $76.33 \pm 0.39$ / $56.00 \pm 1.25$ | — | — | $87.33 \pm 0.52$ / $73.39 \pm 1.05$ |
+| `cnn` (CNN-3) | `same_real_global` | $68.84 \pm 0.54$ / $36.67 \pm 0.99$ | $76.33 \pm 0.39$ / $56.00 \pm 1.25$ | $82.36 \pm 0.30$ / $65.23 \pm 0.88$ | — | $87.33 \pm 0.52$ / $73.39 \pm 1.05$ |
 | `resnet` (ResNet-18 (GN)) | `same_real_spatial` | $69.28 \pm 1.06$ / $38.55 \pm 1.16$ | $89.88 \pm 0.29$ / $79.21 \pm 0.70$ | $97.76 \pm 0.17$ / $94.56 \pm 0.41$ | — | $99.61 \pm 0.06$ / $99.05 \pm 0.09$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_global` | $69.28 \pm 1.06$ / $38.55 \pm 1.16$ | $72.58 \pm 1.74$ / $49.83 \pm 2.98$ | — | — | $87.25 \pm 2.67$ / $71.93 \pm 5.49$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_global` | $69.28 \pm 1.06$ / $38.55 \pm 1.16$ | $72.58 \pm 1.74$ / $49.83 \pm 2.98$ | $80.55 \pm 1.06$ / $61.67 \pm 2.35$ | — | $87.25 \pm 2.67$ / $71.93 \pm 5.49$ |
 | `convnext` (ConvNeXt-F) | `same_real_spatial` | $67.98 \pm 0.60$ / $37.89 \pm 0.91$ | $82.78 \pm 0.40$ / $66.07 \pm 1.68$ | $93.66 \pm 0.22$ / $86.01 \pm 0.22$ | — | $98.91 \pm 0.06$ / $97.41 \pm 0.17$ |
-| `convnext` (ConvNeXt-F) | `same_real_global` | $67.98 \pm 0.60$ / $37.89 \pm 0.91$ | $76.44 \pm 0.51$ / $55.34 \pm 1.03$ | — | — | $86.00 \pm 1.18$ / $72.21 \pm 1.60$ |
+| `convnext` (ConvNeXt-F) | `same_real_global` | $67.98 \pm 0.60$ / $37.89 \pm 0.91$ | $76.44 \pm 0.51$ / $55.34 \pm 1.03$ | $82.26 \pm 0.43$ / $64.41 \pm 0.83$ | — | $86.00 \pm 1.18$ / $72.21 \pm 1.60$ |
 | `shufflenet` (ShuffleNet-V2) | `same_real_spatial` | $68.68 \pm 0.81$ / $36.96 \pm 1.23$ | $87.79 \pm 1.19$ / $75.83 \pm 1.71$ | $96.54 \pm 0.39$ / $92.26 \pm 0.93$ | — | $99.30 \pm 0.05$ / $98.35 \pm 0.17$ |
-| `shufflenet` (ShuffleNet-V2) | `same_real_global` | $68.68 \pm 0.81$ / $36.96 \pm 1.23$ | $78.33 \pm 0.68$ / $57.81 \pm 1.51$ | — | — | $89.20 \pm 0.65$ / $76.45 \pm 1.00$ |
+| `shufflenet` (ShuffleNet-V2) | `same_real_global` | $68.68 \pm 0.81$ / $36.96 \pm 1.23$ | $78.33 \pm 0.68$ / $57.81 \pm 1.51$ | $84.43 \pm 0.60$ / $66.87 \pm 0.78$ | — | $89.20 \pm 0.65$ / $76.45 \pm 1.00$ |
 | `fno` (FNO-2D) | `same_real_spatial` | $71.14 \pm 0.34$ / $38.01 \pm 0.86$ | $88.01 \pm 0.46$ / $72.98 \pm 1.26$ | $96.38 \pm 0.13$ / $91.03 \pm 0.35$ | — | $99.38 \pm 0.04$ / $98.51 \pm 0.16$ |
-| `fno` (FNO-2D) | `same_real_global` | $71.14 \pm 0.34$ / $38.01 \pm 0.86$ | $76.18 \pm 0.15$ / $49.65 \pm 0.92$ | — | — | $86.31 \pm 0.26$ / $68.17 \pm 0.86$ |
+| `fno` (FNO-2D) | `same_real_global` | $71.14 \pm 0.34$ / $38.01 \pm 0.86$ | $76.18 \pm 0.15$ / $49.65 \pm 0.92$ | $81.48 \pm 0.27$ / $59.85 \pm 0.42$ | — | $86.31 \pm 0.26$ / $68.17 \pm 0.86$ |
 | `mixer` (MLP-Mixer) | `same_real_spatial` | $68.70 \pm 0.46$ / $37.04 \pm 0.34$ | $83.14 \pm 0.32$ / $66.29 \pm 0.46$ | $94.19 \pm 0.10$ / $87.25 \pm 0.38$ | — | $98.21 \pm 0.35$ / $96.51 \pm 0.64$ |
-| `mixer` (MLP-Mixer) | `same_real_global` | $68.70 \pm 0.46$ / $37.04 \pm 0.34$ | $77.62 \pm 0.47$ / $56.57 \pm 0.56$ | — | — | $87.76 \pm 0.65$ / $73.36 \pm 1.37$ |
+| `mixer` (MLP-Mixer) | `same_real_global` | $68.70 \pm 0.46$ / $37.04 \pm 0.34$ | $77.62 \pm 0.47$ / $56.57 \pm 0.56$ | $83.14 \pm 0.75$ / $64.49 \pm 1.03$ | — | $87.76 \pm 0.65$ / $73.36 \pm 1.37$ |
 | `vit` (ViT-Tiny) | `same_real_spatial` | $65.37 \pm 0.68$ / $33.52 \pm 1.08$ | $77.67 \pm 0.45$ / $58.91 \pm 0.94$ | $91.47 \pm 0.76$ / $84.15 \pm 0.92$ | — | $97.43 \pm 0.25$ / $96.68 \pm 0.54$ |
-| `vit` (ViT-Tiny) | `same_real_global` | $65.37 \pm 0.68$ / $33.52 \pm 1.08$ | $75.43 \pm 0.65$ / $53.75 \pm 0.62$ | — | — | $85.75 \pm 1.08$ / $70.89 \pm 2.01$ |
+| `vit` (ViT-Tiny) | `same_real_global` | $65.37 \pm 0.68$ / $33.52 \pm 1.08$ | $75.43 \pm 0.65$ / $53.75 \pm 0.62$ | $81.35 \pm 0.83$ / $62.32 \pm 1.13$ | — | $85.75 \pm 1.08$ / $70.89 \pm 2.01$ |
 | `swin` (Swin-Tiny) | `same_real_spatial` | $65.19 \pm 0.42$ / $32.19 \pm 0.66$ | $78.85 \pm 0.44$ / $60.45 \pm 1.92$ | $91.18 \pm 1.00$ / $83.11 \pm 1.32$ | — | $95.69 \pm 0.32$ / $93.96 \pm 0.27$ |
-| `swin` (Swin-Tiny) | `same_real_global` | $65.19 \pm 0.42$ / $32.19 \pm 0.66$ | $76.88 \pm 0.21$ / $55.03 \pm 1.00$ | — | — | $87.52 \pm 0.35$ / $73.69 \pm 0.46$ |
+| `swin` (Swin-Tiny) | `same_real_global` | $65.19 \pm 0.42$ / $32.19 \pm 0.66$ | $76.88 \pm 0.21$ / $55.03 \pm 1.00$ | $83.11 \pm 0.30$ / $64.58 \pm 0.88$ | — | $87.52 \pm 0.35$ / $73.69 \pm 0.46$ |
 | `funnel_vit` (Funnel-ViT) | `same_real_spatial` | $65.81 \pm 0.48$ / $32.77 \pm 1.03$ | $77.79 \pm 0.73$ / $58.88 \pm 1.17$ | $91.68 \pm 0.33$ / $84.52 \pm 0.58$ | — | $97.35 \pm 0.37$ / $96.46 \pm 0.36$ |
-| `funnel_vit` (Funnel-ViT) | `same_real_global` | $65.81 \pm 0.48$ / $32.77 \pm 1.03$ | $74.64 \pm 0.95$ / $53.75 \pm 1.66$ | — | — | $86.00 \pm 1.39$ / $71.45 \pm 2.81$ |
-| `vmamba` (VMamba) | `same_real_spatial` | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | $78.33 \pm 0.86$ / $59.90 \pm 1.16$ | — | — | $96.25 \pm 0.39$ / $94.69 \pm 0.36$ |
-| `vmamba` (VMamba) | `same_real_global` | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | $74.97 \pm 0.57$ / $54.21 \pm 1.02$ | — | — | $85.05 \pm 0.67$ / $70.25 \pm 1.21$ |
+| `funnel_vit` (Funnel-ViT) | `same_real_global` | $65.81 \pm 0.48$ / $32.77 \pm 1.03$ | $74.64 \pm 0.95$ / $53.75 \pm 1.66$ | $81.54 \pm 0.84$ / $63.08 \pm 1.28$ | — | $86.00 \pm 1.39$ / $71.45 \pm 2.81$ |
+| `vmamba` (VMamba) | `same_real_spatial` | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | $78.33 \pm 0.86$ / $59.90 \pm 1.16$ | $90.96 \pm 0.60$ / $82.65 \pm 0.68$ | — | $96.25 \pm 0.39$ / $94.69 \pm 0.36$ |
+| `vmamba` (VMamba) | `same_real_global` | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | $74.97 \pm 0.57$ / $54.21 \pm 1.02$ | $80.62 \pm 0.81$ / $62.27 \pm 0.65$ | — | $85.05 \pm 0.67$ / $70.25 \pm 1.21$ |
 
 ### 13.2 Variable-$K$ Models Evaluated at $K \in \{0, 1, 2, 3, 4\}$ (`k_train=uniform`, 10k steps, $N=5$ seeds, val-selected LR)
 
@@ -806,7 +808,6 @@ Following the Experiment E6 finding that $r_0 / \Delta x \le 1.00$ for the top 6
 
 | Backbone | Arm | Pilot 0: $\text{LG}_{0,1}$ (Overall / Strong) | Pilot 1: $\text{LG}_{1,4}$ (Overall / Strong) | Pilot 2: $\text{LG}_{0,-6}$ (Overall / Strong) | Pilot 3: $\text{LG}_{1,9}$ (Overall / Strong) |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-
 ---
 
 ## 11. Shuffled-Pilot Null Test (Experiment E5, 10k, N=5, val-selected)
@@ -825,3 +826,4 @@ To verify that the gains of `same_real_global` (`FiLM` / `AdaLN-Zero`) and `same
 | `swin` (Swin-Tiny) | $79.19 \pm 0.33$ / $69.66 \pm 0.50$ | **$93.86 \pm 0.53$** / **$91.73 \pm 0.78$** | $71.51 \pm 0.57$ / $55.43 \pm 1.01$ | **$97.08 \pm 0.47$** / **$96.43 \pm 0.20$** | $43.02 \pm 2.53$ / $29.84 \pm 2.86$ |
 | `funnel_vit` (Funnel-ViT) | $79.86 \pm 0.31$ / $70.11 \pm 0.67$ | **$92.77 \pm 0.58$** / **$90.45 \pm 1.05$** | $71.67 \pm 0.64$ / $55.41 \pm 0.51$ | **$98.02 \pm 0.38$** / **$97.85 \pm 0.23$** | $35.32 \pm 0.60$ / $22.71 \pm 1.68$ |
 | `vmamba` (VMamba) | $78.27 \pm 0.25$ / $67.63 \pm 0.55$ | **$91.10 \pm 1.14$** / **$87.15 \pm 1.58$** | $71.33 \pm 0.43$ / $54.93 \pm 0.94$ | **$97.89 \pm 0.47$** / **$97.45 \pm 0.68$** | $44.16 \pm 2.17$ / $29.63 \pm 2.69$ |
+

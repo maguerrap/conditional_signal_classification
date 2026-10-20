@@ -473,24 +473,27 @@ def _resolve_warmstart_ckpt(warmstart_spec: str, backbone: str, seed: int) -> st
   return str(direct)
 
 
-def get_sweep() -> list[ExperimentConfig]:
-  scenario = os.environ.get("CSC_PILOT_SCENARIO", "all")
-  norm_kind = os.environ.get("CSC_PILOT_NORM", "per_image_zscore")
-  steps = int(os.environ.get("CSC_PILOT_STEPS", "2000"))
-  k_train = os.environ.get("CSC_PILOT_K_TRAIN", "fixed")
-  k_max = int(os.environ.get("CSC_PILOT_K_MAX", str(K_MAX)))
-  init_scale = float(os.environ.get("CSC_PILOT_INIT_SCALE", "0.02"))
-  warmstart_spec = os.environ.get("CSC_PILOT_WARMSTART_ROOT", "").strip()
-  freeze_backbone = os.environ.get("CSC_PILOT_FREEZE_BACKBONE", "0").strip().lower() in (
+def _get_single_sweep(env_overrides: dict[str, str] | None = None) -> list[ExperimentConfig]:
+  env = dict(os.environ)
+  if env_overrides:
+    env.update(env_overrides)
+  scenario = env.get("CSC_PILOT_SCENARIO", "all")
+  norm_kind = env.get("CSC_PILOT_NORM", "per_image_zscore")
+  steps = int(env.get("CSC_PILOT_STEPS", "2000"))
+  k_train = env.get("CSC_PILOT_K_TRAIN", "fixed")
+  k_max = int(env.get("CSC_PILOT_K_MAX", str(K_MAX)))
+  init_scale = float(env.get("CSC_PILOT_INIT_SCALE", "0.02"))
+  warmstart_spec = env.get("CSC_PILOT_WARMSTART_ROOT", "").strip()
+  freeze_backbone = env.get("CSC_PILOT_FREEZE_BACKBONE", "0").strip().lower() in (
     "1",
     "true",
     "yes",
   )
-  seeds = tuple(int(s) for s in os.environ.get("CSC_PILOT_SEEDS", "0,1,2").split(","))
+  seeds = tuple(int(s) for s in env.get("CSC_PILOT_SEEDS", "0,1,2").split(","))
   backbones = tuple(
-    os.environ.get("CSC_PILOT_BACKBONES", ",".join(DEFAULT_BACKBONES)).split(",")
+    env.get("CSC_PILOT_BACKBONES", ",".join(DEFAULT_BACKBONES)).split(",")
   )
-  arms = tuple(os.environ.get("CSC_PILOT_ARMS", ",".join(DEFAULT_ARMS)).split(","))
+  arms = tuple(env.get("CSC_PILOT_ARMS", ",".join(DEFAULT_ARMS)).split(","))
 
   module = load_module(CONFIG_ROOT / "data" / "study50_pilots.py")
   base_data: DataConfig = module.get_config()
@@ -499,7 +502,7 @@ def get_sweep() -> list[ExperimentConfig]:
 
   # Clean detector noise only (no random rotation/shift unless requested) so spatial pilot
   # alignment matches the physical single-camera optical setup.
-  augment_mode = os.environ.get("CSC_PILOT_AUGMENT", "detector")
+  augment_mode = env.get("CSC_PILOT_AUGMENT", "detector")
   if augment_mode == "none":
     augment = AugmentConfig()
   elif augment_mode == "detector":
@@ -513,67 +516,201 @@ def get_sweep() -> list[ExperimentConfig]:
     val_dataset=val_view,
     normalise=NormaliseConfig(kind=norm_kind),
     augment=augment,
-    workers=int(os.environ.get("CSC_PILOT_WORKERS", "0")),
+    workers=int(env.get("CSC_PILOT_WORKERS", "0")),
     prefetch=4,
   )
 
   test_datasets = (*module.PER_CN2_TEST, extra_test)
   evaluation = EvalConfig(datasets=test_datasets, save_predictions=False, bootstrap=200)
-  peak_lr = float(os.environ.get("CSC_PILOT_LR", "1e-3"))
-  warmup_steps = int(os.environ.get("CSC_PILOT_WARMUP", str(max(100, steps // 20))))
-  optim = OptimConfig(
-    name="adamw",
-    weight_decay=1e-4,
-    grad_clip_norm=1.0,
-    schedule=CosineSchedule(
-      peak=peak_lr,
-      warmup_steps=warmup_steps,
-      warmup_init_frac=1e-2,
-      end_frac=0.01,
-    ),
-  )
+  lr_env = env.get("CSC_PILOT_LR", "1e-3").strip()
+  hero_lrs: dict[str, str] = {}
+  if lr_env.lower() == "best":
+    import json
 
-  suffix = os.environ.get("CSC_PILOT_TAG_SUFFIX", "")
-  pilot_subset_env = os.environ.get("CSC_PILOT_SUBSET", "").strip()
-  pilot_subset = (
-    tuple(int(x) for x in pilot_subset_env.split(",") if x.strip())
-    if pilot_subset_env
-    else None
-  )
-  tag = f"{scenario}_{norm_kind}{suffix}"
+    hero_json = CONFIG_ROOT.parent / "optics_letters" / "figures" / "hero" / "hero_data.json"
+    hero_data = json.loads(hero_json.read_text())
+    hero_lrs = {k: str(v["lr"]) for k, v in hero_data.items() if isinstance(v, dict) and "lr" in v}
+
+  warmup_steps = int(env.get("CSC_PILOT_WARMUP", str(max(100, steps // 20))))
+
+  def _make_optim(backbone: str, arm: str) -> OptimConfig:
+    if lr_env.lower() == "best":
+      key = f"{backbone}/{arm}"
+      if key not in hero_lrs:
+        raise KeyError(f"Missing best LR in hero_data.json for {key!r}")
+      peak_lr = float(hero_lrs[key])
+    else:
+      peak_lr = float(lr_env)
+    return OptimConfig(
+      name="adamw",
+      weight_decay=1e-4,
+      grad_clip_norm=1.0,
+      schedule=CosineSchedule(
+        peak=peak_lr,
+        warmup_steps=warmup_steps,
+        warmup_init_frac=1e-2,
+        end_frac=0.01,
+      ),
+    )
+
+  suffix = env.get("CSC_PILOT_TAG_SUFFIX", "")
+  pilot_subset_env = env.get("CSC_PILOT_SUBSET", "").strip()
+  pilot_subsets_multi = env.get("CSC_PILOT_SUBSETS", "").strip()
+  if pilot_subsets_multi:
+    subset_specs: list[tuple[str, tuple[int, ...] | None]] = [
+      (f"_p{int(p.strip())}", (int(p.strip()),))
+      for p in pilot_subsets_multi.split(",")
+      if p.strip()
+    ]
+  else:
+    pilot_subset = (
+      tuple(int(x) for x in pilot_subset_env.split(",") if x.strip())
+      if pilot_subset_env
+      else None
+    )
+    subset_specs = [("", pilot_subset)]
+
   jobs: list[ExperimentConfig] = []
-  for seed in seeds:
-    for backbone in backbones:
-      base_model = _build_backbone(backbone, RESOLUTION)
-      base_model.validate_for_input(RESOLUTION, RESOLUTION)
-      pretrained_ckpt = _resolve_warmstart_ckpt(warmstart_spec, backbone, seed)
-      for arm in arms:
-        cond = _conditioning_for_arm(
-          backbone, arm, k_train=k_train, k_max=k_max, init_scale=init_scale
-        )
-        if pilot_subset is not None and cond.enabled:
-          cond = dataclasses.replace(cond, pilot_subset=pilot_subset)
-        jobs.append(
-          ExperimentConfig(
-            name=f"pilot_study/{tag}/{backbone}/{arm}/seed{seed}",
-            model=dataclasses.replace(base_model, conditioning=cond),
-            data=data,
-            train=TrainConfig(
-              num_epochs=None,
-              num_steps=steps,
-              batch_size=64,
-              seed=seed,
-              log_every_steps=200,
-              eval_every_steps=int(os.environ.get("CSC_PILOT_EVAL_EVERY", "500")),
-              checkpoint_every_steps=steps,
-              best_metric="val/accuracy",
-              best_metric_mode="max",
-              pretrained_checkpoint=pretrained_ckpt if arm != "plain" else None,
-              freeze_backbone=freeze_backbone if arm != "plain" else False,
-            ),
-            optim=optim,
-            eval=evaluation,
-            tags=("pilot_study", tag, scenario, norm_kind, backbone, arm, f"seed{seed}"),
+  for sub_sfx, cur_subset in subset_specs:
+    tag = f"{scenario}_{norm_kind}{suffix}{sub_sfx}"
+    for seed in seeds:
+      for backbone in backbones:
+        base_model = _build_backbone(backbone, RESOLUTION)
+        base_model.validate_for_input(RESOLUTION, RESOLUTION)
+        pretrained_ckpt = _resolve_warmstart_ckpt(warmstart_spec, backbone, seed)
+        for arm in arms:
+          cond = _conditioning_for_arm(
+            backbone, arm, k_train=k_train, k_max=k_max, init_scale=init_scale
           )
-        )
+          if cur_subset is not None and cond.enabled:
+            cond = dataclasses.replace(cond, pilot_subset=cur_subset)
+          jobs.append(
+            ExperimentConfig(
+              name=f"pilot_study/{tag}/{backbone}/{arm}/seed{seed}",
+              model=dataclasses.replace(base_model, conditioning=cond),
+              data=data,
+              train=TrainConfig(
+                num_epochs=None,
+                num_steps=steps,
+                batch_size=64,
+                seed=seed,
+                log_every_steps=200,
+                eval_every_steps=int(env.get("CSC_PILOT_EVAL_EVERY", "500")),
+                checkpoint_every_steps=steps,
+                best_metric="val/accuracy",
+                best_metric_mode="max",
+                pretrained_checkpoint=pretrained_ckpt if arm != "plain" else None,
+                freeze_backbone=freeze_backbone if arm != "plain" else False,
+              ),
+              optim=_make_optim(backbone, arm),
+              eval=evaluation,
+              tags=("pilot_study", tag, scenario, norm_kind, backbone, arm, f"seed{seed}"),
+            )
+          )
   return jobs
+
+
+def get_sweep() -> list[ExperimentConfig]:
+  multi = os.environ.get("CSC_PILOT_MULTI_QUEUE", "").strip().lower()
+  bb10 = ",".join(DEFAULT_BACKBONES)
+  bb4 = "resnet,vit,fno,vmamba"
+  base_10k = {
+    "CSC_PILOT_STEPS": "10000",
+    "CSC_PILOT_WARMUP": "500",
+    "CSC_PILOT_SEEDS": "0,1,2,3,4",
+  }
+  if multi == "hrmix_all":
+    blocks: list[dict[str, str]] = [
+      # E2a: Fixed-K in {1, 2, 3} across all 10 backbones x 2 arms
+      *(
+        {
+          **base_10k,
+          "CSC_PILOT_SCENARIO": "all",
+          "CSC_PILOT_K_MAX": str(k),
+          "CSC_PILOT_K_TRAIN": "fixed",
+          "CSC_PILOT_LR": "best",
+          "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_kfix{k}",
+          "CSC_PILOT_BACKBONES": bb10,
+          "CSC_PILOT_ARMS": "same_real_spatial,same_real_global",
+          "CSC_PILOT_SUBSET": "",
+          "CSC_PILOT_SUBSETS": "",
+        }
+        for k in (1, 2, 3)
+      ),
+      # E2b: Variable-K (k_train=uniform) across all 10 backbones x 2 arms
+      {
+        **base_10k,
+        "CSC_PILOT_SCENARIO": "all",
+        "CSC_PILOT_K_MAX": "4",
+        "CSC_PILOT_K_TRAIN": "uniform",
+        "CSC_PILOT_LR": "best",
+        "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_kuni",
+        "CSC_PILOT_BACKBONES": bb10,
+        "CSC_PILOT_ARMS": "same_real_spatial,same_real_global",
+        "CSC_PILOT_SUBSET": "",
+        "CSC_PILOT_SUBSETS": "",
+      },
+      # E2c: Single-pilot identity (K=1, p in 0,1,2,3) across 4 backbones x 2 arms
+      {
+        **base_10k,
+        "CSC_PILOT_SCENARIO": "all",
+        "CSC_PILOT_K_MAX": "1",
+        "CSC_PILOT_K_TRAIN": "fixed",
+        "CSC_PILOT_LR": "best",
+        "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_k1",
+        "CSC_PILOT_BACKBONES": bb4,
+        "CSC_PILOT_ARMS": "same_real_spatial,same_real_global",
+        "CSC_PILOT_SUBSET": "",
+        "CSC_PILOT_SUBSETS": "0,1,2,3",
+      },
+      # E3a: Extrapolation to unseen strong turbulence at lr=1e-3 (5 arms x 10 backbones)
+      {
+        **base_10k,
+        "CSC_PILOT_SCENARIO": "extrap",
+        "CSC_PILOT_K_MAX": "4",
+        "CSC_PILOT_K_TRAIN": "fixed",
+        "CSC_PILOT_LR": "1e-3",
+        "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_lr1e-3",
+        "CSC_PILOT_BACKBONES": bb10,
+        "CSC_PILOT_ARMS": "plain,same_cn2_global,same_cn2_spatial,same_real_global,same_real_spatial",
+        "CSC_PILOT_SUBSET": "",
+        "CSC_PILOT_SUBSETS": "",
+      },
+      # E3b: Extrapolation to unseen strong turbulence at best-LR (plain & same_real_spatial)
+      {
+        **base_10k,
+        "CSC_PILOT_SCENARIO": "extrap",
+        "CSC_PILOT_K_MAX": "4",
+        "CSC_PILOT_K_TRAIN": "fixed",
+        "CSC_PILOT_LR": "best",
+        "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_bestlr",
+        "CSC_PILOT_BACKBONES": bb10,
+        "CSC_PILOT_ARMS": "plain,same_real_spatial",
+        "CSC_PILOT_SUBSET": "",
+        "CSC_PILOT_SUBSETS": "",
+      },
+    ]
+    out: list[ExperimentConfig] = []
+    for b in blocks:
+      out.extend(_get_single_sweep(b))
+    return out
+
+  if multi == "e4_all":
+    base_20k = {
+      "CSC_PILOT_STEPS": "20000",
+      "CSC_PILOT_WARMUP": "1000",
+      "CSC_PILOT_SEEDS": "0,1,2,3,4",
+      "CSC_PILOT_SCENARIO": "all",
+      "CSC_PILOT_K_MAX": "4",
+      "CSC_PILOT_K_TRAIN": "fixed",
+      "CSC_PILOT_BACKBONES": bb10,
+      "CSC_PILOT_ARMS": "plain",
+      "CSC_PILOT_SUBSET": "",
+      "CSC_PILOT_SUBSETS": "",
+    }
+    return [
+      *_get_single_sweep({**base_20k, "CSC_PILOT_LR": "1e-3", "CSC_PILOT_TAG_SUFFIX": "_20k_lr1e-3"}),
+      *_get_single_sweep({**base_20k, "CSC_PILOT_LR": "best", "CSC_PILOT_TAG_SUFFIX": "_20k_bestlr"}),
+    ]
+
+  return _get_single_sweep()

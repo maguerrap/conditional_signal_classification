@@ -196,7 +196,10 @@ def main() -> int:
   md_text = RESULTS_MD.read_text()
   marker = "## 14. Out-of-Distribution Extrapolation"
   if marker in md_text:
-    md_text = md_text[: md_text.index(marker)].rstrip() + "\n\n---\n\n" + section_text
+    start_idx = md_text.index(marker)
+    next_sep = md_text.find("\n---\n\n## ", start_idx + len(marker))
+    tail = md_text[next_sep:] if next_sep != -1 else ""
+    md_text = md_text[:start_idx].rstrip() + "\n\n" + section_text.rstrip() + tail + "\n"
   else:
     md_text = md_text.rstrip() + "\n\n---\n\n" + section_text
   RESULTS_MD.write_text(md_text)
