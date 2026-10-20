@@ -228,18 +228,18 @@ Plain accuracy **rises** again from about 63 % at $4.4\times10^{-8}$ to about 74
 ## 9. Status (keep updated)
 | ID | Runs | Status | Commit |
 |---|---|---|---|
-| E1 Wave 5 | 30 left (orphaned jobs finishing), then vit attention arms via queue v2 (`PID 2476098`) | ⏳ | `9b3cc7c` |
-| E2a fixed K (`hrmix`) | 300 (queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
+| E1 Wave 5 | 515/515 runs completed (`lr=1e-3`, all 10 backbones + ViT `xattn_rope`/`token_concat`); `plot_mechanisms.py`, `table_mechanisms.tex`, `table_stages.tex`, and Section 12 of `PILOT_HYPOTHESIS_RESULTS.md` generated | ☑ | `7322de1` |
+| E2a fixed K (`hrmix`) | 145/300 completed ($K=1$: 100/100 ☑; $K=2$: 45/100 running on GPUs 0–13 in `run_p0_queue_v2.sh`; `plot_k_scaling.py` & `table_k_fixed.tex` generated for $K=0,1,2,4$) | ⏳ | `7322de1` |
 | E2b variable K + K=0 eval (`hrmix`) | 100 + eval (queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
 | E2c pilot identity (`hrmix`) | 160 (queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
 | E3 extrapolation (`hrmix`) | 250 (+best-LR, queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
 | E4 20k plain | 100 (queued in `run_p0_queue_v2.sh`) | ☐ | `9b3cc7c` |
-| E5 shuffled null | eval (next in `run_p0_queue_v2.sh` right after E1) | ☐ | `9b3cc7c` |
-| E6 turbulence diagnostics | CPU | ☑ | `bd65d58` |
+| E5 shuffled null | 100 best-LR checkpoint evals running on GPUs 14–15 (`table_null.py --run-eval`) | ⏳ | `7322de1` |
+| E6 turbulence diagnostics | CPU (`turbulence_diagnostics.py`, `turbulence_diagnostics.tex`, Section 10 of `PILOT_HYPOTHESIS_RESULTS.md`) | ☑ | `bd65d58` |
 | E7 ρ sweep | new data | ☐ | |
 | E8 photons | new data | ☐ | |
 | E9 capacity | ~40 | ☐ | |
-| **E10 corrected strong-turbulence data** | **18/18 shards generated & `study50_pilots_hrmix/manifest.json` assembled ☑**; 150 runs queued next in `run_p0_queue_v2.sh` | ⏳ | `454d82d` |
+| **E10 corrected strong-turbulence data** | **18/18 shards generated & `study50_pilots_hrmix/manifest.json` assembled ☑**; **150/150 runs completed ☑** (`plain`, `same_real_global`, `same_real_spatial`); `table_hrmix.py`, `table_hrmix.tex`, and Section 16 of `PILOT_HYPOTHESIS_RESULTS.md` generated | ☑ | `7322de1` |
 | E11 same-$C_n^2$ global control at all LRs (optional, appendix) | ~250 | ☐ | |
 
 
