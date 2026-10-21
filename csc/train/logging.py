@@ -61,7 +61,11 @@ class CurveWriter:
   def __init__(self, path: str | Path, *, attrs: dict[str, Any] | None = None) -> None:
     self.path = Path(path)
     self.path.parent.mkdir(parents=True, exist_ok=True)
-    self._file = h5py.File(self.path, "a", libver="latest")
+    try:
+      self._file = h5py.File(self.path, "a", libver="latest")
+    except OSError:
+      self.path.unlink(missing_ok=True)
+      self._file = h5py.File(self.path, "w", libver="latest")
     if attrs:
       write_attrs(self._file, attrs)
     self._counts: dict[str, int] = {}

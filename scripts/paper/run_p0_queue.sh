@@ -84,3 +84,4 @@ CSC_PILOT_LR=1e-3 CSC_PILOT_TAG_SUFFIX=_20k_lr1e-3 CSC_PILOT_BACKBONES=$BB10 CSC
 run_best_lr plain _20k_bestlr
 export CSC_PILOT_STEPS=10000 CSC_PILOT_WARMUP=500
 JAX_PLATFORMS=cpu $PY scripts/paper/table_warmstart.py
+
