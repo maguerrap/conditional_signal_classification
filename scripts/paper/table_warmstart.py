@@ -109,15 +109,15 @@ def main() -> int:
         RUNS / "all_per_image_zscore_20k_bestlr" / bb / "plain", args.min_seeds
       ),
       "warm_frozen_global": summarize_cell(
-        RUNS / "all_per_image_zscore_warm_frozen_10k_lr1e-3" / bb / "same_real_global",
+        RUNS / "all_per_image_zscore_10k_warm_frozen" / bb / "same_real_global",
         args.min_seeds,
       ),
       "warm_finetune_global": summarize_cell(
-        RUNS / "all_per_image_zscore_warm_finetune_10k_lr1e-3" / bb / "same_real_global",
+        RUNS / "all_per_image_zscore_10k_warm_finetune" / bb / "same_real_global",
         args.min_seeds,
       ),
       "warm_finetune_spatial": summarize_cell(
-        RUNS / "all_per_image_zscore_warm_finetune_10k_lr1e-3" / bb / "same_real_spatial",
+        RUNS / "all_per_image_zscore_10k_warm_finetune" / bb / "same_real_spatial",
         args.min_seeds,
       ),
       "scratch_10k_global_lr1e3": summarize_cell(
