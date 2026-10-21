@@ -229,11 +229,11 @@ Plain accuracy **rises** again from about 63 % at $4.4\times10^{-8}$ to about 74
 | ID | Runs | Status | Commit |
 |---|---|---|---|
 | E1 Wave 5 | 515/515 runs completed (`lr=1e-3`, all 10 backbones + ViT `xattn_rope`/`token_concat`); `plot_mechanisms.py`, `table_mechanisms.tex`, `table_stages.tex`, and Section 12 of `PILOT_HYPOTHESIS_RESULTS.md` generated | ☑ | `7322de1` |
-| E2a fixed K (`hrmix`) | 300/300 completed ($K=1$: 100/100 ☑; $K=2$: 100/100 ☑; $K=3$: 100/100 ☑; plus $K=0,4$ from E10 = 500/500 total cells ☑; `plot_k_scaling.py`, `k_scaling.pdf`, `table_k_fixed.tex`, and Section 13.1 of `PILOT_HYPOTHESIS_RESULTS.md` generated) | ☑ | `7541fbd` |
-| E2b variable K + K=0 eval (`hrmix`) | 100/100 models trained & $K=4$ evaluated ☑ (`table_k_variable.tex`); $K=0,1,2,3$ inference evals queued automatically after `hrmix_all` in `run_p0_queue_v3.sh` | ⏳ | `7541fbd` |
-| E2c pilot identity (`hrmix`) | 160/160 runs completed across all 4 LG modes $p \in \{0,1,2,3\}$ $\times$ 4 backbones $\times$ 2 arms $\times$ 5 seeds ☑ (`table_k_identity.tex` and Section 13.3 of `PILOT_HYPOTHESIS_RESULTS.md` generated) | ☑ | `7541fbd` |
-| E3 extrapolation (`hrmix`) | 250 + 100 best-LR (in progress: 32 jobs actively running across all 16 GPUs in `run_p0_queue_v3.sh`) | ⏳ | `7541fbd` |
-| E4 20k plain | 100 (queued in unified 32-slot `run_p0_queue_v3.sh`) | ☐ | `686986a` |
+| E2a fixed K (`hrmix`) | 300/300 completed ($K=1$: 100/100 ☑; $K=2$: 100/100 ☑; $K=3$: 100/100 ☑; plus $K=0,4$ from E10 = 500/500 total cells ☑; `plot_k_scaling.py`, `k_scaling.pdf`, `table_k_fixed.tex`, and Section 13.1 of `PILOT_HYPOTHESIS_RESULTS.md` generated) | ☑ | `c7e111e` |
+| E2b variable K + K=0 eval (`hrmix`) | 100/100 models trained & 500/500 evaluations across $K \in \{0,1,2,3,4\}$ completed ☑ (`k_scaling.pdf`, `table_k_variable.tex`, and Section 13.2 of `PILOT_HYPOTHESIS_RESULTS.md` generated) | ☑ | `c7e111e` |
+| E2c pilot identity (`hrmix`) | 160/160 runs completed across all 4 LG modes $p \in \{0,1,2,3\}$ $\times$ 4 backbones $\times$ 2 arms $\times$ 5 seeds ☑ (`table_k_identity.tex` and Section 13.3 of `PILOT_HYPOTHESIS_RESULTS.md` generated) | ☑ | `c7e111e` |
+| E3 extrapolation (`hrmix`) | 350/350 runs completed (250 at `lr=1e-3` + 100 at `best-LR`) ☑ (`plot_extrap.py`, `extrap.pdf`, `table_extrap.tex`, and Section 14 of `PILOT_HYPOTHESIS_RESULTS.md` generated) | ☑ | `c7e111e` |
+| E4 20k plain | 32/100 completed, 32 actively running across all 16 GPUs (`0–15`) in `run_p0_queue_v3.sh` (~1 hour remaining) | ⏳ | `c7e111e` |
 | E5 shuffled null | 100/100 best-LR checkpoint evals completed (`table_null.py`, `table_null.tex`, and Section 11 of `PILOT_HYPOTHESIS_RESULTS.md`) | ☑ | `038f910` |
 | E6 turbulence diagnostics | CPU (`turbulence_diagnostics.py`, `turbulence_diagnostics.tex`, Section 10 of `PILOT_HYPOTHESIS_RESULTS.md`) | ☑ | `bd65d58` |
 | E7 ρ sweep | new data | ☐ | |

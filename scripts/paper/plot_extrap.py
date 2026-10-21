@@ -22,6 +22,7 @@ import json
 import sys
 from pathlib import Path
 
+import h5py
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -33,9 +34,30 @@ from scripts.paper.plot_hero import (
   RUNS,
   RYTOV_COEF,
   _latest_finished_run_per_seed,
-  _read_run,
   set_style,
 )
+
+
+def _read_extrap_run(run: Path) -> dict:
+  val = json.loads((run / "summary.json").read_text())["best_value"] * 100
+  acc, xent = np.full(len(CN2), np.nan), np.full(len(CN2), np.nan)
+  with h5py.File(run / "eval" / "best" / "results.h5", "r") as f:
+    table = f["table"][:]
+    all_key = "scalars/lg15/res50_bin10/test/all_cn2/accuracy"
+    overall = float(f[all_key][()]) * 100 if all_key in f else None
+  for row in table:
+    ds = row["dataset"].decode() if isinstance(row["dataset"], bytes) else row["dataset"]
+    if "/cn2_" not in ds or "extrap_only" in ds or "interp_only" in ds:
+      continue
+    i = int(np.argmin(np.abs(np.log(CN2) - np.log(row["cn2"]))))
+    metric = row["metric"].decode() if isinstance(row["metric"], bytes) else row["metric"]
+    if metric == "accuracy":
+      acc[i] = row["value"] * 100
+    elif metric == "nll":
+      xent[i] = row["value"] / np.log(2)
+  if overall is None:
+    overall = float(np.nanmean(acc))
+  return {"val": val, "acc": acc, "xent": xent, "overall": overall}
 
 OUT_DIR = ROOT / "optics_letters" / "figures" / "extrap"
 TABLES_DIR = ROOT / "optics_letters" / "figures" / "tables"
@@ -72,7 +94,7 @@ def select_extrap_curves(min_seeds: int = 5) -> dict:
           arm_dir = eroot_path / bb / arm
           if not arm_dir.exists():
             continue
-          recs = [_read_run(r) for r in _latest_finished_run_per_seed(arm_dir)]
+          recs = [_read_extrap_run(r) for r in _latest_finished_run_per_seed(arm_dir)]
           if len(recs) < min_seeds:
             continue
           val = float(np.mean([r["val"] for r in recs]))
@@ -121,10 +143,10 @@ def plot_extrap(curves: dict, out_dir: Path) -> None:
     )
   ax.axvspan(6.5e-8, 1.0e-7, color="#FFE6CC", alpha=0.55, zorder=0, lw=0)
   ax.axvline(6.5e-8, color="#D55E00", ls="--", lw=0.7)
-  ax.text(6.7e-8, 58, "Held-out OOD\n(unseen $C_n^2$)", fontsize=5.5, color="#B24700")
+  ax.text(6.1e-8, 56, "Held-out OOD $\\rightarrow$\n(unseen $C_n^2$)", fontsize=5.2, color="#B24700", ha="right")
   ax.set_xscale("log")
   ax.set_xlim(3.5e-10, 1.0e-7)
-  ax.set_ylim(50, 101)
+  ax.set_ylim(24, 102)
   ax.set_xlabel(r"$C_n^2$ (m$^{-2/3}$)")
   ax.set_ylabel("Test accuracy (%)")
   top = ax.secondary_xaxis("top", functions=(lambda x: x * RYTOV_COEF, lambda s: s / RYTOV_COEF))

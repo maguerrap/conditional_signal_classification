@@ -133,7 +133,7 @@ def plot_k_curves(fixed_k: dict, var_k: dict, out_dir: Path) -> None:
         ax.plot(ks, ys, "-o", color=color, label=BACKBONES[bb], lw=1.1, markersize=3.0)
 
       v_ks, v_ys = [], []
-      for k in range(5):
+      for k in range(1, 5):
         rec = var_k.get((bb, arm, k))
         if rec is not None:
           v_ks.append(k)
@@ -145,7 +145,7 @@ def plot_k_curves(fixed_k: dict, var_k: dict, out_dir: Path) -> None:
     ax.set_xlabel("Number of pilots $K$ ($K=0$: plain baseline)")
     ax.set_xticks([0, 1, 2, 3, 4])
     ax.set_xlim(-0.15, 4.15)
-    ax.set_ylim(50, 101)
+    ax.set_ylim(28, 101.5)
     ax.grid(True, color="0.9", lw=0.4)
     if ax_idx == 0:
       ax.set_ylabel(r"Strong-turbulence test accuracy (%)")
