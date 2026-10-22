@@ -506,6 +506,32 @@ The results (Fig.~\ref{fig:warmstart}, Table~\ref{tab:warmstart}) lead to three 
 \resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_warmstart.tex}}
 \end{table*}
 
+\subsection{Capacity Control: Larger Unconditioned Models}\label{sec:capacity}
+
+The pilot-conditioned networks have slightly more parameters than their unconditioned counterparts (the set encoder and the FiLM/AdaLN-Zero projections). To rule out that their advantage is simply a matter of model size, we trained a larger version of every unconditioned network on the corrected data. All channel and embedding widths were doubled, together with the classifier-head widths and the number of attention heads where applicable. Depth, patch sizes and the number of Fourier modes were left unchanged. This gives $3.5$--$4.0\times$ the parameters of the base model (Table~\ref{tab:capacity}). Because larger networks may need a different learning rate, each large model was trained at the validation-selected learning rate of its base model and at the two neighbouring grid values. The final learning rate was selected on the validation set. As for all other results, five seeds were trained for 10{,}000 steps each.
+
+Figure~\ref{fig:capacity} and Table~\ref{tab:capacity} show that size is not what limits the unconditioned networks:
+\begin{itemize}
+    \item \textbf{Quadrupling the parameters does not help.} Under strong turbulence, the large unconditioned networks are within $-1.0$ to $+2.5$ percentage points of the base networks. For seven backbones the difference is within the seed-to-seed spread. The three transformer backbones (ViT, Swin, Funnel-ViT) gain a small but consistent 1.2--2.5 points. Pilot conditioning improves the same base networks by $+30$ to $+42$ points (FiLM/AdaLN-Zero) and by $+60$ to $+64$ points (channel concatenation), so even the largest capacity gain is less than a tenth of the smallest pilot gain.
+    \item \textbf{Accuracy does not depend on parameter count.} Across ten architecture families and parameter counts between $0.12$\,M and $37.9$\,M, every unconditioned network reaches 32--39\% under strong turbulence [Fig.~\ref{fig:capacity}(a)]. The best large unconditioned network (39.0\%) is far below the smallest pilot-conditioned network.
+    \item \textbf{The largest gain comes with no extra parameters.} Channel concatenation only widens the first layer by the pilot channels. For example, it adds 2{,}304 parameters to ResNet-18 (0.08\%), yet reaches at least 94\% under strong turbulence for every backbone. Doubling the training budget of the unconditioned networks also changes their accuracy little (Sec.~\ref{sec:warmstart}).
+\end{itemize}
+Model size, training budget and architecture do not close the gap. The missing ingredient is the information about the channel that the pilots carry, not the capacity of the network.
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/capacity/capacity.pdf}
+    \caption{Capacity control on the corrected data: test accuracy under strong turbulence ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$). (a)~Accuracy versus number of trainable parameters (mean over five seeds). Arrows connect each base unconditioned network (black circles) to its large version with doubled widths (open gray squares, $3.5$--$4.0\times$ the parameters, learning rate selected on validation among three values). Blue triangles and orange diamonds show pilot conditioning with the set encoder + FiLM/AdaLN-Zero and with channel concatenation, at base size. (b)~The same data per backbone (mean $\pm$ standard deviation over five seeds), sorted by the accuracy of the base unconditioned network.}
+    \label{fig:capacity}
+\end{figure*}
+
+\begin{table*}[!htbp]
+\centering
+\caption{Numerical values for Fig.~\ref{fig:capacity}: number of trainable parameters and strong-turbulence test accuracy (\%, mean $\pm$ standard deviation over five seeds, corrected data) for the base and large unconditioned networks and for the two pilot-conditioned variants at base size. $\eta_\mathrm{large}$ is the validation-selected learning rate of the large network.}
+\label{tab:capacity}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_capacity.tex}}
+\end{table*}
+
 \paragraph{Number of pilots.} Figure~\ref{fig:k_scaling} shows the strong-turbulence accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$) as a function of the number of pilots $K$. For channel concatenation, the pilots are used in a fixed mode order, so $K=1$ means that only the $\mathrm{LG}_{0,1}$ pilot is available; most of the gain is obtained with the first two pilots. The global (set-encoder) conditioning improves more slowly with $K$.
 
 \begin{figure*}[!htbp]
