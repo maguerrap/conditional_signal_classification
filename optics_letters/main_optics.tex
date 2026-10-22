@@ -481,6 +481,15 @@ All results below are test accuracies (750 test samples per $C_n^2$ level, 9{,}7
 \resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_hrmix.tex}}
 \end{table*}
 
+\paragraph{Confusion matrices.} Figure~\ref{fig:confusion} shows the confusion matrices of ShuffleNet-V2 at the strongest turbulence level, $C_n^2=8.0\times10^{-8}\,\mathrm{m}^{-2/3}$. Each of the 15 symbols is a 4-bit on/off word over the modes $(\mathrm{LG}_{0,1},\mathrm{LG}_{1,4},\mathrm{LG}_{0,-6},\mathrm{LG}_{1,9})$, so a classification error can also be counted as bit errors. Without pilots, the errors are spread over many symbols. The bit error rate is 26.6\%, and it is highest for $\mathrm{LG}_{1,4}$ (35.6\%) and $\mathrm{LG}_{0,-6}$ (34.0\%), compared with 17.9\% and 18.9\% for $\mathrm{LG}_{0,1}$ and $\mathrm{LG}_{1,9}$. FiLM/AdaLN-Zero conditioning concentrates the mass on the diagonal and lowers the bit error rate to 8.4\%. The remaining errors are mostly on $\mathrm{LG}_{1,4}$ and $\mathrm{LG}_{0,-6}$. Channel concatenation is nearly diagonal, with a bit error rate of 0.7\%, and 96\% of its remaining errors flip a single mode.
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/confusion/confusion_shufflenet.pdf}
+    \caption{Row-normalized test confusion matrices of ShuffleNet-V2 at the strongest turbulence level, $C_n^2=8.0\times10^{-8}\,\mathrm{m}^{-2/3}$ (corrected data). Counts are summed over five training seeds (250 test samples per transmitted symbol). Symbols are labeled by their on/off pattern over $(\mathrm{LG}_{0,1},\mathrm{LG}_{1,4},\mathrm{LG}_{0,-6},\mathrm{LG}_{1,9})$. (a)~No pilots. (b)~$K=4$ same-realization pilots through a set encoder and FiLM/AdaLN-Zero. (c)~The same pilots concatenated as input channels. Accuracies: mean $\pm$ standard deviation over seeds.}
+    \label{fig:confusion}
+\end{figure*}
+
 \subsection{Warm Start: Adding Pilots to a Pre-Trained Receiver}\label{sec:warmstart}
 
 A practical question is whether pilot conditioning has to be built into a receiver from the start, or whether it can be added to an existing, already trained classifier. We therefore compare the three training paradigms described in Sec.~\ref{sec:NN_results_supp}. Pilots are either attached to the 10{,}000-step unconditioned network with its backbone frozen, or attached and the whole network fine-tuned for a further 10{,}000 steps (warm start), or the conditioned network is trained from scratch. Because warm start uses twice the training budget, we also trained the unconditioned networks for 20{,}000 steps as a compute-matched control.
