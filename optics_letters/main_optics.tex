@@ -117,7 +117,14 @@ To overcome this, we augment the spatial classification backbone with an externa
     \item \textbf{Primary Spatial Backbone:} A feature extractor that processes the target turbulent intensity image $A_Z\in \mathbb{R}^{H \times W}$ to predict the transmitted mode label $\ell \in \{1, \dots, 15\}$.
     \item \textbf{Conditioning Pipeline:} Sits alongside and interacts directly with the backbone's intermediate layers. Auxiliary pilot calibration frames $\mathcal{R} = \{(A_Z^{\text{ref}}, \ell^{\text{ref}})_k\}_{k=1}^K$ (or direct $C_n^2$ readings) are first processed by a \textbf{Reference Encoder} (e.g., DeepSets~\cite{Zaheer2017}, Set Transformer~\cite{lee2019set}, or Perceiver Resampler) to generate a compact context vector $\mathbf{z}$. This vector is then injected into the spatial backbone via targeted \textbf{Conditioning Mechanisms}—such as affine feature modulation (FiLM~\cite{FiLM_paper2018}, AdaLN-Zero~\cite{peebles2023dit}), cross-attention fusion, or dynamic parameter generators~\cite{hu2022lora}.
 \end{enumerate}
-By conditioning internal feature maps on $\mathbf{z}$, the network dynamically recalibrates its spatial operations to match the specific turbulence regime $n$ present during inference.
+By conditioning internal feature maps on $\mathbf{z}$, the network dynamically recalibrates its spatial operations to match the specific turbulence regime $n$ present during inference. The pipeline is sketched in Fig.~\ref{fig:pipeline_architecture}.
+
+\begin{figure*}[!htb]
+    \centering
+    \includegraphics[width=0.95\linewidth]{optics_letters/pipeline_architecture.png}
+    \caption{Conditional classification with pilot beams. A pilot beam with known label ($A_0^{\mathrm{ref}}, \ell^{\mathrm{ref}}$) and the signal beam $A_0$ propagate through the same realization of the turbulent medium $(\delta n, C_n^2)$. The reference encoder $h_\phi$ maps the received pilots and their labels to a context vector $\mathbf{z}$, which conditions the spatial backbone $f_\theta$ that classifies the received signal $A_Z$ into one of 15 modes.}
+    \label{fig:pipeline_architecture}
+\end{figure*}
 
 
 
@@ -393,13 +400,6 @@ Following the setup discussed in the previous section we show the different $15$
 \section{Conditional Turbulent Signal Classification: Neural Networks Architecture \& Results}\label{sec:NN_results_supp}
 
 \subsection{Network Architecture and Training Protocol}
-
-\begin{figure*}[!htbp]
-    \centering
-    \includegraphics[width=0.95\linewidth]{optics_letters/pipeline_architecture.png}
-    \caption{Diagram of conditional modulation for signal classification.}
-    \label{fig:pipeline_architecture}
-\end{figure*}
 
 
 Every model maps the target intensity $A_Z\in\mathbb{R}^{50\times50}$ (and, when conditioned, $K\le4$ pilot intensities recorded through the same turbulence realization) to 15 class logits. The network decomposes into three components:
