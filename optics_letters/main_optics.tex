@@ -59,7 +59,7 @@ If the refractive-index fluctuations $\delta n(\mathbf{x})$ along the path were 
 
 We formalize the receiver as a classifier conditioned on $K$ pilots $\mathcal{R}$ and show that pilots can only reduce the conditional entropy of the transmitted symbol, $H(\ell\mid A_Z,\mathcal{R})\le H(\ell\mid A_Z)$. We implement this in two ways (Fig.~\ref{fig:pipeline_architecture}). The first concatenates the pilots with the signal as input channels. Because the pilots and the signal cross the same refractive-index realization, their distortions are spatially co-located, and concatenation keeps this common geometry so that the network can compare them pixel by pixel. The second compresses the pilots with a set encoder~\cite{Zaheer2017} into a vector that modulates the network through FiLM/AdaLN-Zero~\cite{FiLM_paper2018,peebles2023dit}. We evaluate both on ten backbones, from convolutional networks to vision transformers, neural operators and state-space models, for $C_n^2$ from $4.4\times10^{-10}$ to $8\times10^{-8}\,\mathrm{m}^{-2/3}$. The simulated channel follows a laboratory water-tank experiment (Sec.~\ref{sec:sim_setup}).
 
-Under strong turbulence, every unconditioned network falls to 32--39\% accuracy (15 symbols, chance 6.7\%), whereas four concatenated pilots restore 94--99\% (Fig.~\ref{fig:hero_results}). The gain comes from realization-specific information. Pilots drawn from a different realization with the same $C_n^2$ give no benefit, mismatched pilots hurt, and quadrupling network size or doubling training changes unconditioned accuracy by at most 2.5 points. Pilot conditioning is thus a lightweight, software-only complement to adaptive optics for structured-light links.
+Under strong turbulence, every unconditioned network falls to 32--39\% accuracy (15 symbols, chance 6.7\%), whereas four concatenated pilots restore 94--99\% (Fig.~\ref{fig:hero_results}). The gain comes from realization-specific information. Pilots drawn from a different realization with the same $C_n^2$ give no benefit, mismatched pilots hurt, and quadrupling network size or doubling training changes unconditioned accuracy by at most 2.5 points; the benefit also persists under partial pilot--symbol channel decorrelation and when the pilots share a fixed total photon budget with the signal (Secs.~\ref{sec:rho}--\ref{sec:photons}). Pilot conditioning is thus a lightweight, software-only complement to adaptive optics for structured-light links.
 
 
 \section{Turbulent Signal Classification}
@@ -538,6 +538,58 @@ Model size, training budget and architecture do not close the gap. The missing i
 \caption{Overall test accuracy (\%, original data) with matched pilots and with pilots shuffled across samples (each sample receives the pilots of a different turbulence realization), compared with the unconditioned model.}
 \label{tab:null}
 \resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_null.tex}}
+\end{table*}
+
+\subsection{Partial Channel Decorrelation}\label{sec:rho}
+
+In a practical link, the pilot beams and the data symbol may be separated by a time lag comparable to the medium coherence time, by a small wavelength offset, or by a slight angular offset, so that the pilots traverse a refractive-index realization $\delta n_p$ that is only partially correlated with the symbol's realization $\delta n$. To determine how much channel coherence pilot conditioning requires, we propagate the pilots through
+\begin{equation}\label{eq:rho_mixing}
+    \delta n_p(\mathbf{x}) = \rho\,\delta n(\mathbf{x}) + \sqrt{1 - \rho^2}\,\delta n'(\mathbf{x})\,, \qquad \rho \in [0, 1]\,,
+\end{equation}
+where $\delta n(\mathbf{x})$ is the turbulent volume of the transmitted symbol and $\delta n'(\mathbf{x})$ is an independent von K\'arm\'an realization drawn at the same structure constant $C_n^2$ on the corrected grid. Here $\rho=1$ recovers the matched channel and $\rho=0$ corresponds to completely independent realizations sharing only $C_n^2$. We first evaluate the networks trained at $\rho=1$ across test sets generated with $\rho\in\{0, 0.25, 0.5, 0.75, 0.9, 0.95, 1\}$ without retraining (zero-shot), and then retrain the conditioned networks directly at $\rho\in\{0.5, 0.9\}$ on four representative backbones (ResNet-18, ViT-Tiny, FNO-2D and VMamba).
+
+The results (Fig.~\ref{fig:rho}, Table~\ref{tab:rho}) show two distinct regimes:
+\begin{itemize}
+    \item \textbf{Zero-shot sensitivity vs.\ graceful global fallback.} When trained exclusively at $\rho=1$, channel concatenation assumes exact pixelwise alignment between the pilots and the symbol. Under zero-shot decorrelation, its strong-turbulence accuracy drops to 46.8--58.0\% at $\rho=0.95$ and 39.9--46.9\% at $\rho=0.9$, and falls below the unconditioned baseline for $\rho\le 0.75$ (reaching 13.4--22.8\% at $\rho=0$, consistent with the shuffled-pilot null test in Table~\ref{tab:null}). By contrast, global conditioning (set encoder + FiLM/AdaLN-Zero) degrades smoothly across the entire range and approaches the unconditioned baseline (31.6--35.1\%) as $\rho\to 0$.
+    \item \textbf{Retraining restores spatial conditioning under moderate decorrelation.} When the receiver is trained at the operating correlation $\rho$, channel concatenation learns to weight the pilot channels according to their reliability. At $\rho=0.9$, retraining raises strong-turbulence accuracy from 39.9--44.5\% (zero-shot) to 71.9--82.1\% (86.3--92.4\% overall across all 13 $C_n^2$ levels). Even at $\rho=0.5$—where more than $86\%$ of the variance of $\delta n_p$ comes from the independent realization $\delta n'$—retraining lifts channel concatenation from 19.9--25.1\% to 45.6--49.8\% under strong turbulence (72.0--74.9\% overall), exceeding both the unconditioned networks (33.5--38.6\%) and global conditioning (43.1--46.1\%).
+\end{itemize}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/rho/rho_coherence.pdf}
+    \caption{Strong-turbulence test accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$, corrected data) versus the pilot--symbol channel correlation $\rho$ in \eqref{eq:rho_mixing} for (a)~channel concatenation and (b)~set encoder + FiLM/AdaLN-Zero. Solid curves with filled circles: models trained at $\rho=1$ and evaluated zero-shot at each $\rho$. Open diamonds at $\rho\in\{0.5, 0.9\}$: models retrained directly at that $\rho$ (ResNet-18, ViT-Tiny, FNO-2D; VMamba in Table~\ref{tab:rho}). Gray band and dashed line: range and mean of the unconditioned ($K=0$) networks. Mean over five seeds.}
+    \label{fig:rho}
+\end{figure*}
+
+\begin{table*}[!htbp]
+\centering
+\caption{Numerical values for Fig.~\ref{fig:rho}: strong-turbulence test accuracy (\%, mean $\pm$ standard deviation over five seeds, corrected data) across pilot--symbol correlation $\rho\in\{0, 0.25, 0.5, 0.75, 0.9, 0.95, 1\}$ for models trained at $\rho=1$ (zero-shot) and for models retrained at $\rho\in\{0.5, 0.9\}$ (retr.).}
+\label{tab:rho}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_rho.tex}}
+\end{table*}
+
+\subsection{Photon Budget and Detector Noise}\label{sec:photons}
+
+Sending $K$ pilot beams alongside the data symbol either requires $1+K$ times the optical energy (if each frame receives the same photon count $N_{\mathrm{phot}}$) or reduces the photons available per frame by a factor of $1+K$ (if the total energy across the symbol and pilots is held fixed at $N_{\mathrm{phot}}$). To test whether pilot conditioning remains advantageous when shot and read noise are significant—and when the pilots must share the link's total photon budget—we evaluate and retrain the receivers on the corrected dataset across $N_{\mathrm{phot}}\in\{10^2, 3\times 10^2, 10^3, 3\times 10^3, 10^4, 10^6\}$ photons plus Gaussian read noise ($\sigma_{\mathrm{read}}=0.02$). We compare two allocation rules: (i)~\emph{per-frame budget}, where the symbol and each of the $K=4$ pilots receive $N_{\mathrm{phot}}$ photons, and (ii)~\emph{equal-total budget}, where each of the $1+K=5$ frames receives $N_{\mathrm{phot}}/5$ photons so that the conditioned receiver uses the exact same total photon budget $N_{\mathrm{phot}}$ as the unconditioned ($K=0$) receiver.
+
+Figure~\ref{fig:photons} and Table~\ref{tab:photons} summarize the results on ResNet-18, ViT-Tiny, FNO-2D and VMamba:
+\begin{itemize}
+    \item \textbf{Noise-matched training extends spatial conditioning to low photon counts.} Models trained at $10^6$ photons and evaluated zero-shot lose accuracy below $10^4$ photons because shot noise corrupts the high-frequency speckle structure. Retraining at the target photon level restores robustness: at $N_{\mathrm{phot}}=10^3$ photons per frame, strong-turbulence accuracy increases from 33.5--45.6\% (zero-shot) to 77.3--86.9\% (90.1--94.2\% overall), and at $3\times 10^2$ photons per frame it reaches 56.6--64.7\% (79.3--84.0\% overall).
+    \item \textbf{Sharing a fixed total photon budget with pilots beats putting all photons into the symbol.} Under the equal-total budget ($N_{\mathrm{phot}}/5$ photons per frame for $K=4$), retrained channel concatenation matches or exceeds the unconditioned receiver from $N_{\mathrm{phot}}=3\times 10^2$ total photons upward (34.0--36.5\% at $60$ photons per frame on ResNet-18, ViT-Tiny and FNO-2D) and outperforms it by $+26$ to $+35$ percentage points at $N_{\mathrm{phot}}=10^3$ total photons (49.4--57.3\% at $200$ photons per frame vs.\ 22.1--26.8\% without pilots at $10^3$ photons) and by $+51$ to $+58$ points at $N_{\mathrm{phot}}=10^4$ total photons (84.9--93.0\% at $2{,}000$ photons per frame vs.\ 31.7--37.7\% without pilots). Diverting four-fifths of the photon budget into pilot modes therefore yields far lower symbol uncertainty than concentrating all photons into an uncalibrated signal beam.
+\end{itemize}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/photons/photon_budget.pdf}
+    \caption{Strong-turbulence test accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$, corrected data) versus photon budget $N_{\mathrm{phot}}$ (with Gaussian read noise $\sigma_{\mathrm{read}}=0.02$) for (a)~ResNet-18 (GN), (b)~ViT-Tiny, (c)~FNO-2D and (d)~VMamba. Solid lines: per-frame photon budget ($N_{\mathrm{phot}}$ photons for the symbol and for each pilot). Dashed lines with open markers: equal-total photon budget ($N_{\mathrm{phot}}/5$ photons for the symbol and for each of the $K=4$ pilots, matching the total photon budget of the unconditioned $K=0$ model). Thin curves: models trained at $10^6$ photons and evaluated zero-shot; thick orange curves: channel-concatenation models retrained at each photon budget and allocation regime. Mean over five seeds.}
+    \label{fig:photons}
+\end{figure*}
+
+\begin{table*}[!htbp]
+\centering
+\caption{Numerical values for Fig.~\ref{fig:photons}: strong-turbulence test accuracy (\%, mean $\pm$ standard deviation over five seeds, corrected data) across photon budgets $N_{\mathrm{phot}}\in\{10^2, 3\times 10^2, 10^3, 3\times 10^3, 10^4, 10^6\}$ under per-frame and equal-total ($N_{\mathrm{phot}}/5$ per frame) photon allocations.}
+\label{tab:photons}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_photons.tex}}
 \end{table*}
 
 \end{document}
