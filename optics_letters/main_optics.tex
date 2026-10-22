@@ -481,11 +481,27 @@ All results below are test accuracies (750 test samples per $C_n^2$ level, 9{,}7
 \resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_hrmix.tex}}
 \end{table*}
 
-\paragraph{Training paradigms and compute-matched control.} Table~\ref{tab:warmstart} compares conditioning trained from scratch with conditioning added to a pre-trained unconditioned backbone (frozen or fine-tuned). Because warm-start fine-tuning uses $10{,}000+10{,}000$ steps, unconditioned models trained for 20{,}000 steps are included as a compute-matched control; doubling the training budget improves the unconditioned models by at most a few points and does not approach any conditioned variant.
+\subsection{Warm Start: Adding Pilots to a Pre-Trained Receiver}\label{sec:warmstart}
+
+A practical question is whether pilot conditioning has to be built into a receiver from the start, or whether it can be added to an existing, already trained classifier. We therefore compare the three training paradigms described in Sec.~\ref{sec:NN_results_supp}. Pilots are either attached to the 10{,}000-step unconditioned network with its backbone frozen, or attached and the whole network fine-tuned for a further 10{,}000 steps (warm start), or the conditioned network is trained from scratch. Because warm start uses twice the training budget, we also trained the unconditioned networks for 20{,}000 steps as a compute-matched control.
+
+The results (Fig.~\ref{fig:warmstart}, Table~\ref{tab:warmstart}) lead to three conclusions:
+\begin{itemize}
+    \item \textbf{More training does not replace the pilots.} Doubling the training budget of the unconditioned networks changes their accuracy by only $-0.8$ to $+2.7$ percentage points, whereas pilot conditioning trained from scratch or by warm-start fine-tuning is 7 to 20 points higher than the best unconditioned network.
+    \item \textbf{Global conditioning can be retrofitted.} With a frozen pre-trained backbone, training only the pilot encoder and the FiLM/AdaLN-Zero layers already reaches 87--93\%. Warm-start fine-tuning reaches 91--96\%, on par with training from scratch (91--95\%).
+    \item \textbf{Spatial conditioning needs the backbone to adapt.} For channel concatenation, only the widened input layer is trainable when the backbone is frozen, which limits the accuracy to 84--96\%. Warm-start fine-tuning (98.6--99.7\%) recovers the from-scratch performance (97.1--99.8\%) and exceeds it for the five patch- or token-based backbones.
+\end{itemize}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/warmstart/warmstart.pdf}
+    \caption{Overall test accuracy (all 13 $C_n^2$ levels, original data, 9{,}750 test samples; mean $\pm$ standard deviation over five seeds) for each backbone under different training regimes: (a) set encoder + FiLM/AdaLN-Zero, (b) channel concatenation. Black circles and gray squares: unconditioned networks trained for 10{,}000 and 20{,}000 steps (compute-matched to warm start), at the validation-selected learning rate. Blue: pilot conditioning added to the pre-trained 10{,}000-step unconditioned network with its backbone frozen. Green: the same, with all parameters fine-tuned for 10{,}000 further steps. Orange: pilot-conditioned network trained from scratch for 10{,}000 steps. Backbones are sorted by the accuracy of the unconditioned network.}
+    \label{fig:warmstart}
+\end{figure*}
 
 \begin{table*}[!htbp]
 \centering
-\caption{Overall test accuracy (\%, all 13 levels, original data) for unconditioned models trained for 10{,}000 and 20{,}000 steps (at $\eta=10^{-3}$ and at the best learning rate), global conditioning with a frozen pre-trained backbone (Warm-Frozen), warm-start fine-tuning (Warm-FT) and training from scratch, and channel concatenation with warm-start fine-tuning and from scratch.}
+\caption{Numerical values for Fig.~\ref{fig:warmstart}: overall test accuracy (\%, all 13 levels, original data) for unconditioned models trained for 10{,}000 and 20{,}000 steps (at $\eta=10^{-3}$ and at the best learning rate), global conditioning with a frozen pre-trained backbone (Warm-Frozen), warm-start fine-tuning (Warm-FT) and training from scratch, and channel concatenation with warm-start fine-tuning and from scratch.}
 \label{tab:warmstart}
 \resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_warmstart.tex}}
 \end{table*}
