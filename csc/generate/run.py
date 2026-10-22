@@ -72,6 +72,7 @@ def generate_shard(
   seed_start: int,
   progress: Callable[[int, int], None] | None = None,
   compression: str | None = None,
+  copy_symbol_from: str | Path | None = None,
 ) -> Path:
   """Generate and write one ``(split, cn2)`` shard.
 
@@ -99,6 +100,19 @@ def generate_shard(
   total = n_realizations * num_classes
   done = 0
 
+  ref_symbols = ref_seeds = ref_coeffs = None
+  if copy_symbol_from is not None:
+    import h5py
+
+    with h5py.File(copy_symbol_from, "r") as ref_f:
+      ref_symbols = ref_f["psi_symbol"][:]
+      ref_seeds = ref_f["seeds"][:]
+      ref_coeffs = ref_f["coeffs"][:]
+    if ref_symbols.shape[:2] != (n_realizations, num_classes):
+      raise ValueError(
+        f"copy_symbol_from shape {ref_symbols.shape[:2]} != {(n_realizations, num_classes)}"
+      )
+
   # Rows go to disk as they are produced, so the write overlaps the propagation instead of
   # following it.  The `with` matters because of that: a solve that dies partway now has a file
   # open, and the shard has to be released -- under its `.partial` name -- rather than leaked.
@@ -114,17 +128,23 @@ def generate_shard(
   ) as writer:
     for row in range(n_realizations):
       for class_index in range(num_classes):
-        seed = sample_seed(seed_start, row, class_index, num_classes)
-        # The coefficient jitter is drawn from the medium seed, so the whole sample -- field
-        # and transmitter alike -- is reproducible from the one number stored on disk.
-        rng = np.random.default_rng(seed)
-        coefficients = transmit_coefficients(
-          alphabet.coefficients[class_index],
-          config.coeff_amp_sigma,
-          config.coeff_phase_sigma,
-          rng,
-        )
-        symbol, pilots = propagator.run_binned(coefficients, cn2, seed)
+        if ref_symbols is not None:
+          seed = int(ref_seeds[row, class_index])
+          coefficients = ref_coeffs[row, class_index]
+          symbol = ref_symbols[row, class_index]
+          pilots = propagator.run_pilots_only_binned(cn2, seed)
+        else:
+          seed = sample_seed(seed_start, row, class_index, num_classes)
+          # The coefficient jitter is drawn from the medium seed, so the whole sample -- field
+          # and transmitter alike -- is reproducible from the one number stored on disk.
+          rng = np.random.default_rng(seed)
+          coefficients = transmit_coefficients(
+            alphabet.coefficients[class_index],
+            config.coeff_amp_sigma,
+            config.coeff_phase_sigma,
+            rng,
+          )
+          symbol, pilots = propagator.run_binned(coefficients, cn2, seed)
         writer.set(
           row,
           class_index,

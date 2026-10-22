@@ -71,6 +71,18 @@ def build_parser() -> argparse.ArgumentParser:
     help="RNG seed for --shuffle-pilots derangement",
   )
   parser.add_argument(
+    "--photons",
+    type=float,
+    default=None,
+    help="evaluate with Poisson shot noise at this photon count per frame (E8)",
+  )
+  parser.add_argument(
+    "--read-sigma",
+    type=float,
+    default=0.02,
+    help="Gaussian read noise sigma when --photons is specified (default: 0.02)",
+  )
+  parser.add_argument(
     "--register",
     action="append",
     default=None,
@@ -187,6 +199,26 @@ def main(argv: list[str] | None = None) -> int:
           conditioning=dataclasses.replace(config.model.conditioning, **cond_kwargs),
         ),
       )
+
+  if args.photons is not None:
+    import dataclasses
+
+    config = dataclasses.replace(
+      config,
+      data=dataclasses.replace(
+        config.data,
+        eval_detector_noise=True,
+        augment=dataclasses.replace(
+          config.data.augment,
+          roll_deg=(0.0, 0.0),
+          rotate_deg=None,
+          shift_px=(0.0, 0.0),
+          crop_frac=None,
+          shot_noise_photons=float(args.photons),
+          read_sigma=float(args.read_sigma),
+        ),
+      ),
+    )
 
   manifest = DatasetManifest.load(args.manifest)
 

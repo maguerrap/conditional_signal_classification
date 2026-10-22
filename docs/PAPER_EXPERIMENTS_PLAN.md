@@ -236,8 +236,8 @@ Plain accuracy **rises** again from about 63 % at $4.4\times10^{-8}$ to about 74
 | E4 20k plain | 100/100 runs completed (50 at `lr=1e-3` + 50 at `best-LR`) ☑ (`table_warmstart.py`, `table_warmstart.tex`, and Section 15 of `PILOT_HYPOTHESIS_RESULTS.md` generated) | ☑ | `8e8b37a` |
 | E5 shuffled null | 100/100 best-LR checkpoint evals completed (`table_null.py`, `table_null.tex`, and Section 11 of `PILOT_HYPOTHESIS_RESULTS.md`) | ☑ | `038f910` |
 | E6 turbulence diagnostics | CPU (`turbulence_diagnostics.py`, `turbulence_diagnostics.tex`, Section 10 of `PILOT_HYPOTHESIS_RESULTS.md`) | ☑ | `bd65d58` |
-| E7 ρ sweep | new data | ☐ | |
-| E8 photons | new data | ☐ | |
+| E7 ρ sweep | **E7a (78/78 test shards for $\rho \in \{0, 0.25, 0.5, 0.75, 0.9, 0.95\}$ + 600/600 zero-shot evals + `rho_coherence.pdf` + `table_rho.tex` + Section 17.1 of `PILOT_HYPOTHESIS_RESULTS.md`) complete ☑**; E7b (52 train/val shards + 80 retrained runs at $\rho \in \{0.5, 0.9\}$) running | ⏳ E7a ☑ / E7b running (`run_e7_e8_queue.sh`) | |
+| E8 photons | **E8a (1,250/1,250 zero-shot evals across $\{10^2, 3\times 10^2, 10^3, 3\times 10^3, 10^4\}$ per-frame & equal-total-photon + `photon_budget.pdf` + `table_photons.tex` + Section 18.1 of `PILOT_HYPOTHESIS_RESULTS.md`) complete ☑**; E8b (500 retrained runs) queued | ⏳ E8a ☑ / E8b running (`run_e7_e8_queue.sh`) | |
 | E9 capacity | ~40 | ☐ | |
 | **E10 corrected strong-turbulence data** | **18/18 shards generated & `study50_pilots_hrmix/manifest.json` assembled ☑**; **150/150 runs completed ☑** (`plain`, `same_real_global`, `same_real_spatial`); `table_hrmix.py`, `table_hrmix.tex`, and Section 16 of `PILOT_HYPOTHESIS_RESULTS.md` generated | ☑ | `7322de1` |
 | E11 same-$C_n^2$ global control at all LRs (optional, appendix) | ~250 | ☐ | |

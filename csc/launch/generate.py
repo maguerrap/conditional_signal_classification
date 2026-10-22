@@ -58,6 +58,18 @@ def build_parser() -> argparse.ArgumentParser:
   parser.add_argument("--nz", type=int, default=None, help="override the number of z steps")
   parser.add_argument("--pilots", type=int, default=None, help="reference beams per sample")
   parser.add_argument("--sensor-pool", type=int, default=None, help="detector binning")
+  parser.add_argument(
+    "--pilot-rho",
+    type=float,
+    default=None,
+    help="turbulence correlation rho in [0, 1] between symbol medium and pilot medium (E7)",
+  )
+  parser.add_argument(
+    "--copy-symbol-from",
+    type=str,
+    default=None,
+    help="existing reference shard to copy psi_symbol, seeds and coeffs from (only propagates pilots)",
+  )
   parser.add_argument("--amp-sigma", type=float, default=None, help="transmitter amplitude jitter")
   parser.add_argument("--phase-sigma", type=float, default=None, help="transmitter phase jitter")
   parser.add_argument(
@@ -257,6 +269,7 @@ def generate_dataset(args) -> int:
       ("--nz", args.nz),
       ("--pilots", args.pilots),
       ("--sensor-pool", args.sensor_pool),
+      ("--pilot-rho", args.pilot_rho),
       ("--amp-sigma", args.amp_sigma),
       ("--phase-sigma", args.phase_sigma),
       ("--compress", args.compress),
@@ -367,6 +380,7 @@ def main(argv: list[str] | None = None) -> int:
     "nz": args.nz,
     "n_pilots": args.pilots,
     "sensor_pool": args.sensor_pool,
+    "pilot_rho": args.pilot_rho,
     "coeff_amp_sigma": args.amp_sigma,
     "coeff_phase_sigma": args.phase_sigma,
   }
@@ -394,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
       f"{args.realizations} realizations x {num_classes} {config.symbols.kind} classes, "
       f"seeds [{seed_start}, {seed_start + n_seeds}) | "
       f"grid {config.resolution}^2 x {config.nz} -> {config.output_resolution}^2, "
-      f"{config.n_pilots} pilots",
+      f"{config.n_pilots} pilots (rho={config.pilot_rho:g})",
       flush=True,
     )
 
@@ -407,6 +421,7 @@ def main(argv: list[str] | None = None) -> int:
     seed_start=seed_start,
     progress=None if args.quiet else report_progress(out.stem),
     compression=None if args.compress == "none" else args.compress,
+    copy_symbol_from=args.copy_symbol_from,
   )
   size_mb = path.stat().st_size / 1e6
   print(f"wrote {path} ({size_mb:.1f} MB)", flush=True)

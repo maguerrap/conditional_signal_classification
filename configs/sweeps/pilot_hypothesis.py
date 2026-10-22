@@ -196,6 +196,31 @@ def _build_backbone(name: str, resolution: int = RESOLUTION) -> ModelConfig:
   raise ValueError(f"Unknown backbone {name!r}")
 
 
+#: Capacity control ("large" models, CSC_PILOT_SIZE=large): every backbone widened by ~2x,
+#: i.e. roughly 4x the parameters, with depth, patching and resolution unchanged. Opt-in only;
+#: the default ("base") configs -- and therefore the hashes of all existing runs -- are unchanged.
+_LARGE_OVERRIDES = {
+  "cnn": dict(channels=(64, 128, 256), mlp_hidden=(256, 128)),
+  "resnet": dict(channels=(128, 256, 512), stem_features=128),
+  "convnext": dict(channels=(96, 192, 384)),
+  "shufflenet": dict(stem_features=48, stage_features=(96, 192, 384), final_features=512),
+  "fno": dict(width=128, mlp_hidden=(256, 128)),
+  "mixer": dict(dim=384),
+  "vit": dict(dim=384, num_heads=6),
+  "swin": dict(dim=192, num_heads=(6, 12)),
+  "funnel_vit": dict(dim=384, num_heads=6),
+  "vmamba": dict(dim=128, mlp_hidden=(256, 128)),
+}
+
+
+def _scale_backbone(cfg: ModelConfig, name: str, size: str) -> ModelConfig:
+  if size == "base":
+    return cfg
+  if size != "large":
+    raise ValueError(f"unknown CSC_PILOT_SIZE {size!r}; expected 'base' or 'large'")
+  return dataclasses.replace(cfg, **_LARGE_OVERRIDES[name])
+
+
 def _conditioning_for_arm(
   backbone: str,
   arm: str,
@@ -554,6 +579,13 @@ def _get_single_sweep(env_overrides: dict[str, str] | None = None) -> list[Exper
     )
 
   suffix = env.get("CSC_PILOT_TAG_SUFFIX", "")
+  photons_env = env.get("CSC_PILOT_PHOTONS", "").strip()
+  equal_photons = env.get("CSC_PILOT_EQUAL_PHOTONS", "0").strip().lower() in (
+    "1",
+    "true",
+    "yes",
+  )
+  read_sigma = float(env.get("CSC_PILOT_READ_SIGMA", "0.02"))
   pilot_subset_env = env.get("CSC_PILOT_SUBSET", "").strip()
   pilot_subsets_multi = env.get("CSC_PILOT_SUBSETS", "").strip()
   if pilot_subsets_multi:
@@ -575,7 +607,9 @@ def _get_single_sweep(env_overrides: dict[str, str] | None = None) -> list[Exper
     tag = f"{scenario}_{norm_kind}{suffix}{sub_sfx}"
     for seed in seeds:
       for backbone in backbones:
-        base_model = _build_backbone(backbone, RESOLUTION)
+        base_model = _scale_backbone(
+          _build_backbone(backbone, RESOLUTION), backbone, os.environ.get("CSC_PILOT_SIZE", "base")
+        )
         base_model.validate_for_input(RESOLUTION, RESOLUTION)
         pretrained_ckpt = _resolve_warmstart_ckpt(warmstart_spec, backbone, seed)
         for arm in arms:
@@ -584,11 +618,30 @@ def _get_single_sweep(env_overrides: dict[str, str] | None = None) -> list[Exper
           )
           if cur_subset is not None and cond.enabled:
             cond = dataclasses.replace(cond, pilot_subset=cur_subset)
+          if photons_env:
+            base_photons = float(photons_env)
+            eff_photons = (
+              base_photons / (1.0 + k_max) if (equal_photons and cond.enabled) else base_photons
+            )
+            cur_data = dataclasses.replace(
+              data,
+              eval_detector_noise=True,
+              augment=AugmentConfig(
+                roll_deg=(0.0, 0.0),
+                rotate_deg=None,
+                shift_px=(0.0, 0.0),
+                crop_frac=None,
+                shot_noise_photons=eff_photons,
+                read_sigma=read_sigma,
+              ),
+            )
+          else:
+            cur_data = data
           jobs.append(
             ExperimentConfig(
               name=f"pilot_study/{tag}/{backbone}/{arm}/seed{seed}",
               model=dataclasses.replace(base_model, conditioning=cond),
-              data=data,
+              data=cur_data,
               train=TrainConfig(
                 num_epochs=None,
                 num_steps=steps,
@@ -712,5 +765,84 @@ def get_sweep() -> list[ExperimentConfig]:
       *_get_single_sweep({**base_20k, "CSC_PILOT_LR": "1e-3", "CSC_PILOT_TAG_SUFFIX": "_20k_lr1e-3"}),
       *_get_single_sweep({**base_20k, "CSC_PILOT_LR": "best", "CSC_PILOT_TAG_SUFFIX": "_20k_bestlr"}),
     ]
+
+  if multi == "e8_all":
+    photon_levels = ("1e2", "3e2", "1e3", "3e3", "1e4")
+    e8_blocks: list[dict[str, str]] = [
+      # Priority 1: plain + same_real_spatial (per-frame & equal-total-photon) across 4 backbones
+      *(
+        {
+          **base_10k,
+          "CSC_PILOT_SCENARIO": "all",
+          "CSC_PILOT_K_MAX": "4",
+          "CSC_PILOT_K_TRAIN": "fixed",
+          "CSC_PILOT_LR": "best",
+          "CSC_PILOT_PHOTONS": p,
+          "CSC_PILOT_EQUAL_PHOTONS": "0",
+          "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_phot{p}",
+          "CSC_PILOT_BACKBONES": bb4,
+          "CSC_PILOT_ARMS": "plain,same_real_spatial",
+          "CSC_PILOT_SUBSET": "",
+          "CSC_PILOT_SUBSETS": "",
+        }
+        for p in photon_levels
+      ),
+      *(
+        {
+          **base_10k,
+          "CSC_PILOT_SCENARIO": "all",
+          "CSC_PILOT_K_MAX": "4",
+          "CSC_PILOT_K_TRAIN": "fixed",
+          "CSC_PILOT_LR": "best",
+          "CSC_PILOT_PHOTONS": p,
+          "CSC_PILOT_EQUAL_PHOTONS": "1",
+          "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_eqphot{p}",
+          "CSC_PILOT_BACKBONES": bb4,
+          "CSC_PILOT_ARMS": "same_real_spatial",
+          "CSC_PILOT_SUBSET": "",
+          "CSC_PILOT_SUBSETS": "",
+        }
+        for p in photon_levels
+      ),
+      # Priority 2: same_real_global (per-frame & equal-total-photon) across 4 backbones
+      *(
+        {
+          **base_10k,
+          "CSC_PILOT_SCENARIO": "all",
+          "CSC_PILOT_K_MAX": "4",
+          "CSC_PILOT_K_TRAIN": "fixed",
+          "CSC_PILOT_LR": "best",
+          "CSC_PILOT_PHOTONS": p,
+          "CSC_PILOT_EQUAL_PHOTONS": "0",
+          "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_phot{p}",
+          "CSC_PILOT_BACKBONES": bb4,
+          "CSC_PILOT_ARMS": "same_real_global",
+          "CSC_PILOT_SUBSET": "",
+          "CSC_PILOT_SUBSETS": "",
+        }
+        for p in photon_levels
+      ),
+      *(
+        {
+          **base_10k,
+          "CSC_PILOT_SCENARIO": "all",
+          "CSC_PILOT_K_MAX": "4",
+          "CSC_PILOT_K_TRAIN": "fixed",
+          "CSC_PILOT_LR": "best",
+          "CSC_PILOT_PHOTONS": p,
+          "CSC_PILOT_EQUAL_PHOTONS": "1",
+          "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_eqphot{p}",
+          "CSC_PILOT_BACKBONES": bb4,
+          "CSC_PILOT_ARMS": "same_real_global",
+          "CSC_PILOT_SUBSET": "",
+          "CSC_PILOT_SUBSETS": "",
+        }
+        for p in photon_levels
+      ),
+    ]
+    out_e8: list[ExperimentConfig] = []
+    for b in e8_blocks:
+      out_e8.extend(_get_single_sweep(b))
+    return out_e8
 
   return _get_single_sweep()

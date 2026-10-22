@@ -256,7 +256,7 @@ def build_pipeline(
   # --- sensor pitch, then the detector, then the fixed mapping to network units --------------
   if not prepacked:
     dataset = dataset.map(Resize(resolution if resolution != source.resolution else None))
-  if training and not config.augment.is_identity:
+  if (training or config.eval_detector_noise) and not config.augment.is_identity:
     dataset = dataset.random_map(Augment(config.augment), seed=seed + 2)
 
   # The references drop to their own grid only after the frame transform and the detector noise:

@@ -252,6 +252,9 @@ class DataConfig:
   #: to name one wrong, so :meth:`for_eval` derives them.  A view with no pack under this root is
   #: an error rather than a silent fall back to the shards, which reads the same numbers an order
   #: of magnitude slower.
+  #: Apply detector noise (shot_noise_photons, read_sigma, etc., without frame transforms) during
+  #: validation and test evaluation as well as training (used in Experiment E8).
+  eval_detector_noise: bool = False
   memmap_root: str | None = None
 
   def __post_init__(self) -> None:
@@ -313,6 +316,24 @@ class DataConfig:
             memmap_dir = str(cand_dir)
             break
 
+    eval_augment = (
+      AugmentConfig.none()
+      if not self.eval_detector_noise
+      else AugmentConfig(
+        roll_deg=(0.0, 0.0),
+        rotate_deg=None,
+        shift_px=(0.0, 0.0),
+        crop_frac=None,
+        shot_noise_photons=self.augment.shot_noise_photons,
+        read_sigma=self.augment.read_sigma,
+        dark_offset=self.augment.dark_offset,
+        gain_sigma=self.augment.gain_sigma,
+        hot_pixel_rate=self.augment.hot_pixel_rate,
+        full_well=self.augment.full_well,
+        adc_bits=self.augment.adc_bits,
+        psf_sigma_px=self.augment.psf_sigma_px,
+      )
+    )
     return dataclasses.replace(
       self,
       dataset=dataset,
@@ -320,7 +341,7 @@ class DataConfig:
       memmap_dir=memmap_dir,
       val_memmap_dir=None,
       memmap_root=None,
-      augment=AugmentConfig.none(),
+      augment=eval_augment,
       sampling="all_classes",
       shuffle=False,
       drop_remainder=False,

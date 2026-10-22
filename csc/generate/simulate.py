@@ -121,10 +121,12 @@ class Propagator:
 
     # One compiled propagation, mapped over the stack of initial fields that share a medium.
     self._propagate = jax.jit(jax.vmap(propagate_one, in_axes=(0, None)))
+    self._propagate_one = jax.jit(propagate_one)
 
     n_pilots = config.n_pilots
     num_modes = config.num_modes
     pool = config.sensor_pool
+    pilot_rho = float(config.pilot_rho)
     turbulence = config.turbulence
     sim_config = self.sim_config
     basis = self.basis
@@ -136,30 +138,74 @@ class Propagator:
       inten = (jnp.abs(field) ** 2).reshape(*lead, h // pool, pool, w // pool, pool)
       return jnp.sqrt(inten.mean(axis=(-3, -1))).astype(jnp.complex64)
 
+    def _pilot_volume(cn2: float, seed: jnp.ndarray, volume: jnp.ndarray | None = None) -> jnp.ndarray:
+      seed_indep = seed ^ jnp.uint32(0x9E3779B9)
+      if pilot_rho <= 0.0:
+        return build_volume(sim_config, cn2, turbulence, seed_indep)
+      if volume is None:
+        volume = build_volume(sim_config, cn2, turbulence, seed)
+      if pilot_rho >= 1.0:
+        return volume
+      volume_indep = build_volume(sim_config, cn2, turbulence, seed_indep)
+      rho_c = jnp.asarray(pilot_rho, dtype=volume.dtype)
+      s_c = jnp.asarray((1.0 - pilot_rho * pilot_rho) ** 0.5, dtype=volume.dtype)
+      return rho_c * volume + s_c * volume_indep
+
     @jax.jit
     def _run_jitted(coefficients: jnp.ndarray, cn2: float, seed: jnp.ndarray):
       volume = build_volume(sim_config, cn2, turbulence, seed)
       symbol_0 = superpose(basis, coefficients)
-      initial = jnp.concatenate([symbol_0[None], basis[:n_pilots]], axis=0)
-      propagated = self._propagate(initial, volume)
-      return propagated[0], propagated[1:]
+      if pilot_rho >= 1.0 or n_pilots == 0:
+        initial = jnp.concatenate([symbol_0[None], basis[:n_pilots]], axis=0)
+        propagated = self._propagate(initial, volume)
+        return propagated[0], propagated[1:]
+      vol_p = _pilot_volume(cn2, seed, volume)
+      symbol = self._propagate_one(symbol_0, volume)
+      pilots = self._propagate(basis[:n_pilots], vol_p)
+      return symbol, pilots
 
     @jax.jit
     def _run_binned_jitted(coefficients: jnp.ndarray, cn2: float, seed: jnp.ndarray):
       volume = build_volume(sim_config, cn2, turbulence, seed)
-      if n_pilots == num_modes:
-        # All basis modes are propagated as pilots; the symbol is their linear superposition.
-        pilots = self._propagate(basis, volume)
-        symbol = superpose(pilots, coefficients)
+      if pilot_rho >= 1.0:
+        if n_pilots == num_modes:
+          # All basis modes are propagated as pilots; the symbol is their linear superposition.
+          pilots = self._propagate(basis, volume)
+          symbol = superpose(pilots, coefficients)
+        else:
+          symbol_0 = superpose(basis, coefficients)
+          initial = jnp.concatenate([symbol_0[None], basis[:n_pilots]], axis=0)
+          propagated = self._propagate(initial, volume)
+          symbol, pilots = propagated[0], propagated[1:]
       else:
         symbol_0 = superpose(basis, coefficients)
-        initial = jnp.concatenate([symbol_0[None], basis[:n_pilots]], axis=0)
-        propagated = self._propagate(initial, volume)
-        symbol, pilots = propagated[0], propagated[1:]
+        symbol = self._propagate_one(symbol_0, volume)
+        vol_p = _pilot_volume(cn2, seed, volume)
+        pilots = self._propagate(basis[:n_pilots], vol_p)
       return _bin_gpu(symbol), _bin_gpu(pilots)
+
+    @jax.jit
+    def _run_pilots_only_binned_jitted(cn2: float, seed: jnp.ndarray):
+      vol_p = _pilot_volume(cn2, seed, None)
+      pilots = self._propagate(basis[:n_pilots], vol_p)
+      return _bin_gpu(pilots)
+
+    @jax.jit
+    def _build_one_vol(cn2: float, seed: jnp.ndarray):
+      return build_volume(sim_config, cn2, turbulence, seed)
+
+    @jax.jit
+    def _prop_pilots_from_pair(v0: jnp.ndarray, v1: jnp.ndarray, rho: jnp.ndarray):
+      rho_c = rho.astype(v0.dtype)
+      s_c = jnp.sqrt(jnp.maximum(1.0 - rho_c * rho_c, 0.0)).astype(v0.dtype)
+      vol_p = rho_c * v0 + s_c * v1
+      return _bin_gpu(self._propagate(basis[:n_pilots], vol_p))
 
     self._run_jitted = _run_jitted
     self._run_binned_jitted = _run_binned_jitted
+    self._run_pilots_only_binned_jitted = _run_pilots_only_binned_jitted
+    self._build_one_vol = _build_one_vol
+    self._prop_pilots_from_pair = _prop_pilots_from_pair
 
   def run(self, coefficients: np.ndarray, cn2: float, seed: int) -> tuple[np.ndarray, np.ndarray]:
     """Propagate one symbol and its pilots through a freshly drawn medium.
@@ -191,3 +237,26 @@ class Propagator:
       jnp.asarray(seed, dtype=jnp.uint32),
     )
     return np.asarray(symbol), np.asarray(pilots)
+
+  def run_pilots_only_binned(self, cn2: float, seed: int) -> np.ndarray:
+    """Propagate only the pilot basis modes through the (possibly decorrelated) medium and bin on device."""
+    pilots = self._run_pilots_only_binned_jitted(
+      float(cn2),
+      jnp.asarray(seed, dtype=jnp.uint32),
+    )
+    return np.asarray(pilots)
+
+  def run_pilots_multi_rho_binned(
+    self, cn2: float, seed: int, rhos: tuple[float, ...] | list[float]
+  ) -> list[np.ndarray]:
+    """Build (delta_n, delta_n_indep) once per sample on GPU and propagate pilots for all rhos."""
+    v0 = self._build_one_vol(float(cn2), jnp.asarray(seed, dtype=jnp.uint32))
+    v1 = self._build_one_vol(float(cn2), jnp.asarray(seed ^ 0x9E3779B9, dtype=jnp.uint32))
+    out: list[np.ndarray] = []
+    for r in rhos:
+      p_dev = self._prop_pilots_from_pair(v0, v1, jnp.asarray(r, dtype=jnp.float32))
+      out.append(np.asarray(p_dev))
+      p_dev.delete()
+    v0.delete()
+    v1.delete()
+    return out

@@ -186,6 +186,7 @@ class ShardWriter:
       "power": self.config.beam.power,
       "L0": self.config.turbulence.L0,
       "l0": self.config.turbulence.l0,
+      "pilot_rho": self.config.pilot_rho,
       "synthetic": False,
     }
 

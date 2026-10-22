@@ -81,6 +81,7 @@ class GenerateConfig:
   # -- what to write -----------------------------------------------------
   n_pilots: int = 0
   sensor_pool: int = 1
+  pilot_rho: float = 1.0
 
   def __post_init__(self) -> None:
     """Check the grid, the alphabet and the aperture against each other.
@@ -94,6 +95,8 @@ class GenerateConfig:
       raise ValueError(f"resolution must be >= 8, got {self.resolution}")
     if self.nz < 1:
       raise ValueError(f"nz must be >= 1, got {self.nz}")
+    if not 0.0 <= self.pilot_rho <= 1.0:
+      raise ValueError(f"pilot_rho must be in [0, 1], got {self.pilot_rho}")
     if self.alphabet is not None and tuple(self.alphabet.modes) != tuple(self.modes):
       raise ValueError(
         f"the alphabet describes modes {self.alphabet.modes} but the config generates "

@@ -232,7 +232,10 @@ def canonical_json(obj: Any) -> str:
 #: When such a field is at its default it is left out of the hash, so adding an opt-in option does
 #: not rename every existing run (which made ``csc-sweep --resume`` retrain finished work).
 #: Add a field here ONLY if its default value means "behave exactly as before the field existed".
-HASH_TRANSPARENT_DEFAULTS: dict[str, Any] = {"pilot_subset": None}
+HASH_TRANSPARENT_DEFAULTS: dict[str, Any] = {
+  "pilot_subset": None,
+  "eval_detector_noise": False,
+}
 
 
 def _drop_transparent_defaults(data: Any) -> Any:
