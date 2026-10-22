@@ -119,12 +119,6 @@ To overcome this, we augment the spatial classification backbone with an externa
 \end{enumerate}
 By conditioning internal feature maps on $\mathbf{z}$, the network dynamically recalibrates its spatial operations to match the specific turbulence regime $n$ present during inference.
 
-\begin{figure*}[!htb]
-    \centering
-    \fbox{\includegraphics[width=0.95\linewidth]{optics_letters/pipeline_architecture.png}}
-    \caption{Diagram of conditional modulation for signal classification.}
-    \label{fig:pipeline_architecture}
-\end{figure*}
 
 
 \subsection{Mathematical Formulation}
@@ -187,12 +181,15 @@ To solve~\eqref{eq:pwe_letter}, we must define the refractive index fluctuations
 
 \begin{figure*}[!htb]
     \centering
-    \fbox{\includegraphics[width=0.95\linewidth]{optics_letters/heros_results.png}}
-    \caption{Hero Benchmark: Mode classification accuracy across 8 spatial backbones as a function of turbulence strength $C_n^2 \in [4.4\times 10^{-10}, 8\times 10^{-8}]\,\text{m}^{-2/3}$. Unconditioned baseline models (dashed black) collapse severely under strong scintillation ($C_n^2 > 10^{-8}\,\text{m}^{-2/3}$). Unconditioned capacity scaling (~5$\times$ parameter expansion, grey shaded) yields minimal recovery. Injecting $K=4$ pilot calibration frames via reference conditioning (solid colored lines) restores high accuracy across all regimes, matching or outperforming direct scalar $C_n^2$ oracle knowledge (dotted grey).}
+    \includegraphics[width=\textwidth]{optics_letters/figures/hero/hero_hrmix.pdf}
+    \caption{Test accuracy versus turbulence strength $C_n^2$ (top axis: plane-wave Rytov variance $\sigma_R^2$) for six representative backbones. Black: no pilots. Blue: $K=4$ pilots recorded through the same turbulence realization, injected through a set encoder and FiLM/AdaLN-Zero. Orange: the same pilots concatenated with the target as input channels. Lines and bands: mean $\pm$ standard deviation over five training seeds (750 test samples per level); learning rates selected on validation data. The shaded region marks strong turbulence, $C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$, and the annotation gives the corresponding gain of channel concatenation over the unconditioned model. The other four backbones are shown in Fig.~\ref{fig:supp_acc_all}.}
     \label{fig:hero_results}
 \end{figure*}
 
 \section{Results}
+
+\textcolor{red}{\textbf{[TO BE REWRITTEN.]} The paragraphs of this section still describe the previous study (capacity scaling, $C_n^2$ oracle, old accuracy values) and do not match Fig.~\ref{fig:hero_results}, which shows the current results; see Sec.~\ref{sec:appendix_results} for all current figures and tables.}
+
 
 To systematically evaluate our conditional classification framework across non-stationary propagation channels, we simulated beam propagation across refractive-index structure constants $C_n^2 \in [4.4\times 10^{-10}, 8\times 10^{-8}]\,\text{m}^{-2/3}$. Auxiliary reference contexts were constructed using $K \in \{1, 2, 3, 4\}$ pilot beams sharing the identical medium state $n$. Across our modular search space, model performance was evaluated across three core dimensions: capacity scaling versus explicit conditioning, reference calibration versus true physical $C_n^2$ oracle knowledge, and optimization dynamics across adaptation paradigms.
 
@@ -382,20 +379,28 @@ Following the setup discussed in the previous section we show the different $15$
 \begin{figure*}[!htbp]
     \centering
     \includegraphics[width=\linewidth]{optics_letters/figures/laguerre_gaussian_all_initials.png}
-    \caption{All $15$ non-trivial initial LG beams before going through turbulent media.}
+    \caption{Intensity of all $15$ non-trivial initial LG superpositions at $z=0$, before propagation (no turbulence).}
     \label{fig:initial_beams}
 \end{figure*}
 
 \begin{figure*}[!htbp]
     \centering
     \includegraphics[width=\linewidth]{optics_letters/figures/laguerre_gaussian_all_finals.png}
-    \caption{All $15$ non-trivial initial LG beams after going through turbulent media.}
+    \caption{Intensity of all $15$ non-trivial LG superpositions after propagation through one realization of the turbulent medium with $C_n^2 = 4.4\times10^{-10}\,\mathrm{m}^{-2/3}$ (Rytov variance $\sigma_R^2\approx0.6$, the weakest level of the study).}
     \label{fig:final_beams}
 \end{figure*}
 
 \section{Conditional Turbulent Signal Classification: Neural Networks Architecture \& Results}\label{sec:NN_results_supp}
 
 \subsection{Network Architecture and Training Protocol}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=0.95\linewidth]{optics_letters/pipeline_architecture.png}
+    \caption{Diagram of conditional modulation for signal classification.}
+    \label{fig:pipeline_architecture}
+\end{figure*}
+
 
 Every model maps the target intensity $A_Z\in\mathbb{R}^{50\times50}$ (and, when conditioned, $K\le4$ pilot intensities recorded through the same turbulence realization) to 15 class logits. The network decomposes into three components:
 \begin{enumerate}
@@ -449,66 +454,76 @@ VMamba~\cite{liu2024vmamba,gu2024mamba} & $5\times5$ patches ($10\times10$ token
     \item \textbf{Warm-Start Fine-Tuning:} The same pre-trained backbone is used as initialization, the conditioning layers are initialized at the identity, and all parameters ($f_\theta$, $h_\phi$, modulation) are fine-tuned end-to-end for a further 10{,}000 steps at $\eta=10^{-3}$.
 \end{enumerate}
 
-In Figure~\ref{fig:training_paradigms} we can see that the fine-tuning tends to be the best one followed closely by the scratch conditioned.
+\subsection{Results}\label{sec:appendix_results}
 
-\begin{figure*}[!htb]
-    \centering
-    \includegraphics[width=\linewidth]{optics_letters/figures/peft_study/peft_turbulence_breakdown_8x1_lr_3e-4.png}\
-    \caption{Performance of the training paradigms across different turbulence levels for a fixed learning rate.}
-    \label{fig:training_paradigms}
-\end{figure*}
+All results below are test accuracies (750 test samples per $C_n^2$ level, 9{,}750 over all levels), mean $\pm$ sample standard deviation over five training seeds, with the learning rate selected on the validation split. Unless stated otherwise they are computed on the corrected dataset, in which the six strongest turbulence levels ($C_n^2\ge2.5\times10^{-8}\,\mathrm{m}^{-2/3}$) were regenerated on a twice finer transverse grid so that the Fried parameter is resolved ($r_0\ge\Delta x$) at every level.
 
-\subsection{Hyperparameter Sensitivity}
-
-Optimization dynamics revealed high sensitivity to the learning rate $\eta$. When training affine modulation layers (\texttt{FiLM}, \texttt{AdaLN}) or parameter generators (\texttt{HyperNet-LoRA}) end-to-end with the wrong learning rate may give sub-optimal results.
-
-In fact, as shown in Figure~\ref{fig:lr_all}, choosing the correct learning rate can be crucial on the success of the conditioning. For instance, for Modal projection a smaller learning rate ($\eta = 3\times 10^{-4}$) gives better results; it is sometimes the only way to get a positive feedback from the conditioning. However, there are some scenarios in which a bigger learning rate can be beneficial, like ShuffleNet.
+\paragraph{All backbones.} Figure~\ref{fig:supp_acc_all} extends the main-text figure to all ten backbones and Fig.~\ref{fig:supp_xent_all} shows the corresponding test cross-entropy, an upper bound on the conditional entropy of the transmitted symbol given the receiver input. Table~\ref{tab:hrmix} compares the strong-turbulence accuracy on the original and the corrected data.
 
 \begin{figure*}[!htbp]
     \centering
-    \includegraphics[width=0.85\linewidth]{optics_letters/best_conditioned_8x3_grid.png}\
-    \caption{Comparison across different learning rates $\eta$ of different backbone architectures with the best performing conditioned variant.}
-    \label{fig:lr_all}
+    \includegraphics[width=\textwidth]{optics_letters/figures/supplement/supp_acc_all_hrmix.pdf}
+    \caption{Test accuracy versus $C_n^2$ (top axis: Rytov variance) for all ten backbones, ordered by the strong-turbulence gain of channel-concatenated pilots (annotated). Black: no pilots; blue: same-realization pilots through a set encoder and FiLM/AdaLN-Zero; orange: same-realization pilots concatenated as input channels; dotted green: training-free pilot template decoder. Lines and bands: mean $\pm$ standard deviation over five seeds. Shaded region: strong turbulence, $C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$.}
+    \label{fig:supp_acc_all}
 \end{figure*}
-
-
-
-\subsection{Comparison with different networks capacities}
-
-One could question if increasing the size of the backbone unconditional architecture could outperform any form of conditioning. However, in Figure~\ref{fig:capacity} we show that the best performing conditional variant tends to outperform any size of unconditional architectures.
 
 \begin{figure*}[!htbp]
     \centering
-    \includegraphics[width=0.85\linewidth]{optics_letters/master_benchmark_8x3.png}
-    \caption{Comparison across different learning rates $\eta$ of different networks capacities with the best performing conditioned variant.}
-    \label{fig:capacity}
+    \includegraphics[width=\textwidth]{optics_letters/figures/supplement/supp_xent_all_hrmix.pdf}
+    \caption{Test cross-entropy (bits per symbol), an upper bound on $H(\ell\mid A_Z)$ without pilots and on $H(\ell\mid A_Z,\mathcal{R})$ with pilots, for the same models as in Fig.~\ref{fig:supp_acc_all}. The prior entropy of the 15 equiprobable symbols is $\log_2 15\approx3.91$ bits.}
+    \label{fig:supp_xent_all}
 \end{figure*}
 
+\begin{table*}[!htbp]
+\centering
+\caption{Strong-turbulence test accuracy (\%, $C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$, 3{,}000 samples) on the original data and on the corrected (``HRMix'') data. On the original data, the strongest levels were under-resolved ($r_0<\Delta x$) and the unconditioned accuracy artificially recovered at the strongest turbulence. The corrected data remove this artifact; the pilot-conditioned models are essentially unaffected.}
+\label{tab:hrmix}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_hrmix.tex}}
+\end{table*}
 
-\subsection{Pilot Set Size Dynamics ($K \in \{1, 2, 3, 4\}$)}
+\paragraph{Training paradigms and compute-matched control.} Table~\ref{tab:warmstart} compares conditioning trained from scratch with conditioning added to a pre-trained unconditioned backbone (frozen or fine-tuned). Because warm-start fine-tuning uses $10{,}000+10{,}000$ steps, unconditioned models trained for 20{,}000 steps are included as a compute-matched control; doubling the training budget improves the unconditioned models by at most a few points and does not approach any conditioned variant.
 
-We evaluated performance across varying numbers of pilot reference beams $K \in \{1, 2, 3, 4\}$ collected within the same temporal turbulence realization $n(\mathbf{x})$.
+\begin{table*}[!htbp]
+\centering
+\caption{Overall test accuracy (\%, all 13 levels, original data) for unconditioned models trained for 10{,}000 and 20{,}000 steps (at $\eta=10^{-3}$ and at the best learning rate), global conditioning with a frozen pre-trained backbone (Warm-Frozen), warm-start fine-tuning (Warm-FT) and training from scratch, and channel concatenation with warm-start fine-tuning and from scratch.}
+\label{tab:warmstart}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_warmstart.tex}}
+\end{table*}
+
+\paragraph{Number of pilots.} Figure~\ref{fig:k_scaling} shows the strong-turbulence accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$) as a function of the number of pilots $K$. For channel concatenation, the pilots are used in a fixed mode order, so $K=1$ means that only the $\mathrm{LG}_{0,1}$ pilot is available; most of the gain is obtained with the first two pilots. The global (set-encoder) conditioning improves more slowly with $K$.
 
 \begin{figure*}[!htbp]
     \centering
-    \includegraphics[width=0.85\linewidth]{optics_letters/pilot_scaling_8arch_3lr.png}\
-    \caption{Comparison of performance of different architectures depending on the number pilot beams used $K\in \{0,1,2,3,4\}$ for different learning rates.}
-    \label{fig:pilot_beams_accuracy}
+    \includegraphics[width=\textwidth]{optics_letters/figures/k_scaling/k_scaling.pdf}
+    \caption{Strong-turbulence test accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$) versus the number of pilots $K$ for six backbones, with channel concatenation (left) and set encoder + FiLM/AdaLN-Zero (right). Solid lines: a separate model trained for each $K$; dashed lines: a single model trained with a random $K\in\{1,\dots,4\}$ and evaluated at each $K$. $K=0$ is the separately trained unconditioned model. Mean over five seeds.}
+    \label{fig:k_scaling}
 \end{figure*}
 
+\paragraph{Conditioning mechanisms.} Figure~\ref{fig:mechanisms} compares the conditioning mechanisms of Sec.~\ref{sec:NN_results_supp}. Channel concatenation is the best mechanism on every backbone. FiLM/AdaLN-Zero performs about equally well whether it is applied at every stage or only at the first, middle or last stage; the low-rank adapter is weaker; pilots carrying only the turbulence statistics (same $C_n^2$, different realization) and the parameter-free BN-adapt control perform at the level of the unconditioned models.
 
-Figure~\ref{fig:pilot_beams_accuracy} details classification accuracy as a function of the pilot count K across all evaluated architectures. While increasing $K$ yields marginal performance gains, classification accuracy exhibits a significantly higher sensitivity to the learning rate $\eta$ than to the size of the calibration set.
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{optics_letters/figures/mechanisms/mechanisms.pdf}
+    \caption{Strong-turbulence test accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$) per conditioning mechanism; one dot per backbone (mean over five seeds), vertical bar: median over backbones. This ablation was run on the original data at $\eta=10^{-3}$, so absolute strong-turbulence values are not directly comparable with Figs.~\ref{fig:hero_results}--\ref{fig:k_scaling}; the ranking of the mechanisms is the quantity of interest.}
+    \label{fig:mechanisms}
+\end{figure}
 
+\paragraph{Extrapolation to unseen turbulence.} To test whether the pilots let a model operate in a turbulence regime it has never seen, we trained on the ten weakest levels only and evaluated on all 13 (Fig.~\ref{fig:extrap}).
 
-\subsection{Comparative Breakdown Across Architectural Classes}
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{optics_letters/figures/extrap/extrap.pdf}
+    \caption{Test accuracy versus $C_n^2$ for models trained only on the ten weakest levels; the three strongest levels, $C_n^2\in\{7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$ (shaded), are unseen during training. Lines: median over the ten backbones (each the mean over five seeds); bands: minimum to maximum over backbones.}
+    \label{fig:extrap}
+\end{figure}
 
-Figure~\ref{fig:lr_all} also summarizes performance across different architectures. Below are the main take-away messages:
-\begin{itemize}
-    \item \textbf{Convolutional Models (\texttt{ResNet-18}, \texttt{CNN-6}, \texttt{ShuffleNet-V2}):} Standard convolutional architectures demonstrate exceptional stability under affine feature modulation (\texttt{FiLM}), maintaining high classification accuracy ($\sim 90\%$--$97\%$) even under severe scintillation ($C_n^2 > 10^{-8}\,\text{m}^{-2/3}$). Because spatial convolution kernels are static and locally constrained, CNNs lack inherent input-dependent weight adaptation. Injecting the context vector $\mathbf{z}$ via \texttt{FiLM} dynamically rescales and shifts feature channels, allowing the network to recalibrate spatial filter sensitivities to the instantaneous turbulence scale. For \texttt{ShuffleNet-V2}, optimal performance requires higher adaptation learning rates ($\eta$) to force its lightweight depthwise separable layers out of local minima. However, because depthwise convolutions operate on individual channels independently without cross-channel mixing, the intermediate feature representations are more constrained, resulting in smaller relative conditioning gains compared to heavily parameterized backbones like \texttt{ResNet-18} and \texttt{CNN-6}.
+\paragraph{Null test.} If the conditioned models exploit the pilots that share the target's turbulence realization, replacing them by the pilots of another sample should destroy the benefit. Table~\ref{tab:null} shows that this is the case: with shuffled pilots, the channel-concatenation models fall below the unconditioned models.
 
-    \item \textbf{Vision Transformers (\texttt{Vision Transformer}, \texttt{Hierarchical Transformer}):} Similar to convolutional backbones, conditioning Vision Transformers via Adaptive Layer Normalization (\texttt{AdaLN}) yields dramatic performance improvements under severe turbulence. However, the optimization dynamics of ViTs exhibit notable sensitivity to the learning rate $\eta$. At overly conservative learning rates, the modulation parameters adapt insufficiently during training, resulting in negligible gains over the baseline. Conversely, as the learning rate increases, the unconditional baseline suffers rapid performance degradation due to gradient instability from high-variance speckle patterns. In contrast, the \texttt{AdaLN}-conditioned model maintains consistently high accuracy across higher learning rates, demonstrating that conditional modulation not only counteracts non-stationary turbulence but also stabilizes transformer optimization dynamics against hyperparameter variation.
-
-    \item \textbf{Domain-Specific Projections (\texttt{Modal Projection}):} Parameterized linear layers initialized with analytic Laguerre-Gaussian (LG) basis functions $U_{j,\ell}(r, \theta, 0)$ perform effectively under weak turbulence ($C_n^2 < 10^{-9}\,\text{m}^{-2/3}$), where phase perturbations remain small and transverse modal orthogonality is largely preserved. However, performance degrades sharply under severe scintillation ($C_n^2 = 8\times 10^{-8}\,\text{m}^{-2/3}$), dropping below $60\%$ accuracy ($51.3\%$). In strong turbulence, wave propagation enters the non-linear speckle regime, inducing severe phase branch cuts and substantial power transfer into orthogonal modes (inter-mode crosstalk). Because fixed linear projections rely on static spatial overlap integrals, they cannot untangle non-linear mode coupling or re-distribute scattered energy without dynamic, non-linear feature adaptation.
-\end{itemize}
+\begin{table*}[!htbp]
+\centering
+\caption{Overall test accuracy (\%, original data) with matched pilots and with pilots shuffled across samples (each sample receives the pilots of a different turbulence realization), compared with the unconditioned model.}
+\label{tab:null}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_null.tex}}
+\end{table*}
 
 \end{document}
