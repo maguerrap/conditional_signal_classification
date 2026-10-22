@@ -486,7 +486,7 @@ All results below are test accuracies (750 test samples per $C_n^2$ level, 9{,}7
 \begin{figure*}[!htbp]
     \centering
     \includegraphics[width=\textwidth]{optics_letters/figures/confusion/confusion_shufflenet.pdf}
-    \caption{Row-normalized test confusion matrices of ShuffleNet-V2 at the strongest turbulence level, $C_n^2=8.0\times10^{-8}\,\mathrm{m}^{-2/3}$ (corrected data). Counts are summed over five training seeds (250 test samples per transmitted symbol). Symbols are labeled by their on/off pattern over $(\mathrm{LG}_{0,1},\mathrm{LG}_{1,4},\mathrm{LG}_{0,-6},\mathrm{LG}_{1,9})$. (a)~No pilots. (b)~$K=4$ same-realization pilots through a set encoder and FiLM/AdaLN-Zero. (c)~The same pilots concatenated as input channels. Accuracies: mean $\pm$ standard deviation over seeds.}
+    \caption{Row-normalized test confusion matrices of ShuffleNet-V2 at the strongest turbulence level, $C_n^2=8.0\times10^{-8}\,\mathrm{m}^{-2/3}$ (corrected data). Counts are summed over five training seeds (250 test samples per transmitted symbol). Symbols are labeled by their on/off pattern over $(\mathrm{LG}_{0,1},\mathrm{LG}_{1,4},\mathrm{LG}_{0,-6},\mathrm{LG}_{1,9})$. (a)~No pilots (accuracy $34.3\pm1.3\%$). (b)~$K=4$ same-realization pilots through a set encoder and FiLM/AdaLN-Zero ($74.4\pm1.3\%$). (c)~The same pilots concatenated as input channels ($97.3\pm0.3\%$). Accuracies: mean $\pm$ standard deviation over seeds.}
     \label{fig:confusion}
 \end{figure*}
 
@@ -546,7 +546,7 @@ Model size, training budget and architecture do not close the gap. The missing i
 \begin{figure*}[!htbp]
     \centering
     \includegraphics[width=\textwidth]{optics_letters/figures/k_scaling/k_scaling.pdf}
-    \caption{Strong-turbulence test accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$) versus the number of pilots $K$ for six backbones, with channel concatenation (left) and set encoder + FiLM/AdaLN-Zero (right). Solid lines: a separate model trained for each $K$; dashed lines: a single model trained with a random $K\in\{1,\dots,4\}$ and evaluated at each $K$. $K=0$ is the separately trained unconditioned model. Mean over five seeds.}
+    \caption{Strong-turbulence test accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$) versus the number of pilots $K$ for six backbones, with (a)~channel concatenation and (b)~set encoder + FiLM/AdaLN-Zero. Solid lines: a separate model trained for each $K$; dashed lines: a single model trained with a random $K\in\{1,\dots,4\}$ and evaluated at each $K$. $K=0$ is the separately trained unconditioned model. Mean over five seeds.}
     \label{fig:k_scaling}
 \end{figure*}
 

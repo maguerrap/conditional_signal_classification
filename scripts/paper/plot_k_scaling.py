@@ -141,7 +141,7 @@ def plot_k_curves(fixed_k: dict, var_k: dict, out_dir: Path) -> None:
       if v_ks:
         ax.plot(v_ks, v_ys, "--s", color=color, alpha=0.65, lw=0.8, markersize=2.2)
 
-    ax.set_title(title)
+    ax.set_title(f"({'ab'[ax_idx]})", fontsize=7, fontweight="bold", loc="left")
     ax.set_xlabel("Number of pilots $K$ ($K=0$: plain baseline)")
     ax.set_xticks([0, 1, 2, 3, 4])
     ax.set_xlim(-0.15, 4.15)

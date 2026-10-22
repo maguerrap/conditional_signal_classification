@@ -57,9 +57,9 @@ def main() -> None:
   labels = data["plain"]["labels"]
 
   set_style()
-  fig = plt.figure(figsize=(7.0, 2.6))
+  fig = plt.figure(figsize=(7.0, 2.5))
   gs = fig.add_gridspec(1, 4, width_ratios=[1, 1, 1, 0.05], wspace=0.12, left=0.075, right=0.94,
-                        bottom=0.2, top=0.87)
+                        bottom=0.2, top=0.93)
   ticks = np.arange(len(labels))
   im = None
   summary = {}
@@ -78,8 +78,7 @@ def main() -> None:
     if k == 0:
       ax.set_ylabel("Transmitted symbol", fontsize=6, labelpad=2)
     acc = d["acc"]
-    ax.set_title(f"({'abc'[k]}) {title}\naccuracy {acc.mean():.1f} $\\pm$ {acc.std(ddof=1):.1f}%",
-                 fontsize=6, loc="left")
+    ax.set_title(f"({'abc'[k]})", fontsize=7, fontweight="bold", loc="left")
     summary[arm] = {"row_norm": norm.tolist(), "counts": d["counts"].tolist(), "acc_per_seed": acc.tolist(),
                     "n_seeds": d["n_seeds"]}
   cax = fig.add_subplot(gs[3])

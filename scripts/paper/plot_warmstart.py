@@ -69,7 +69,7 @@ def plot(data: dict) -> None:
   fig.subplots_adjust(left=0.135, right=0.99, bottom=0.14, top=0.80, wspace=0.06)
   offsets = np.linspace(-0.28, 0.28, len(REGIMES))
   for ax, arm, title in zip(axes, ("same_real_global", "same_real_spatial"),
-                            ("(a) Set encoder + FiLM/AdaLN-Zero", "(b) Channel concatenation")):
+                            ("(a)", "(b)")):
     for (key, label, color, marker), dy in zip(REGIMES, offsets):
       for i, bb in enumerate(order):
         v = data[(bb, arm)][key]
@@ -118,3 +118,4 @@ def main() -> None:
 
 if __name__ == "__main__":
   main()
+
