@@ -74,7 +74,7 @@ def panel_concat(ax, sig, pil):
   for k in range(4):
     thumb(ax, pil[k], x0 + 0.72 * k, y0 - 0.12, 0.5, edge=C_PIL, lw=0.8)
     ax.text(x0 + 0.72 * k + 0.25, y0 - 0.2, MODES[k], ha="center", va="top", fontsize=5.5, color=C_PIL)
-  ax.text(x0 + 1.3, y0 - 0.42, r"pilots $A_Z^{\mathrm{ref},k}$ (fixed mode order)", ha="center", va="top",
+  ax.text(x0 + 1.3, y0 - 0.42, r"pilots $A_Z^{\mathrm{ref},k}$: slot $k$ = mode $k$ (label)", ha="center", va="top",
           fontsize=6.5, color=C_PIL)
   # stacked tensor
   sx, sy = 3.55, 0.55
@@ -101,13 +101,22 @@ def panel_film(ax, sig, pil):
     y = 1.75 - 0.42 * k
     thumb(ax, pil[k], 0.25, y, 0.36, edge=C_PIL, lw=0.7)
     ax.text(0.68, y + 0.18, MODES[k], ha="left", va="center", fontsize=5.3, color=C_PIL)
-    arrow(ax, 1.17, y + 0.18, 1.45, y + 0.18, color=C_PIL, lw=0.6)
-  box(ax, 1.47, 0.5, 0.95, 1.65, "shared\nCNN\n+ mode-label\nembedding", fs=5.6, fc="#DCEBF6", ec=C_ENC)
-  arrow(ax, 2.44, 1.32, 2.72, 1.32, color=C_ENC)
-  box(ax, 2.74, 0.95, 0.85, 0.75, "pool\nmean, max,\nstd", fs=5.6, fc="#DCEBF6", ec=C_ENC)
-  arrow(ax, 3.61, 1.32, 3.86, 1.32, color=C_ENC)
+    arrow(ax, 1.05, y + 0.18, 1.23, y + 0.18, color=C_PIL, lw=0.6)
+  box(ax, 1.25, 0.5, 0.62, 1.65, "shared\nCNN", fs=5.8, fc="#DCEBF6", ec=C_ENC)
+  # mode label k -> learned embedding e(k), concatenated with the CNN feature, fused by an MLP
+  arrow(ax, 1.89, 1.32, 2.06, 1.32, color=C_ENC)
+  ax.add_patch(plt.Circle((2.16, 1.32), 0.09, fc="white", ec=C_ENC, lw=0.8, zorder=3))
+  ax.text(2.16, 1.32, r"$\oplus$", ha="center", va="center", fontsize=6.5, color=C_ENC, zorder=4)
+  box(ax, 1.93, 0.42, 0.46, 0.34, r"$e(k)$", fs=6.2, fc="white", ec=C_PIL, color=C_PIL, lw=0.8)
+  ax.text(2.16, 0.37, "mode label $k$", ha="center", va="top", fontsize=5.3, color=C_PIL)
+  arrow(ax, 2.16, 0.78, 2.16, 1.22, color=C_PIL, lw=0.7)
+  arrow(ax, 2.26, 1.32, 2.42, 1.32, color=C_ENC)
+  box(ax, 2.44, 1.1, 0.42, 0.45, "MLP", fs=5.8, fc="#DCEBF6", ec=C_ENC)
+  arrow(ax, 2.88, 1.32, 3.0, 1.32, color=C_ENC)
+  box(ax, 3.02, 0.95, 0.66, 0.75, "pool\nmean,\nmax, std", fs=5.6, fc="#DCEBF6", ec=C_ENC)
+  arrow(ax, 3.7, 1.32, 3.86, 1.32, color=C_ENC)
   box(ax, 3.88, 1.1, 0.45, 0.45, r"$\mathbf{z}$", fs=7.5, fc="white", ec=C_ENC, lw=0.9)
-  ax.text(2.4, 0.38, r"set encoder $h_\phi$", ha="center", va="top", fontsize=6.5, color=C_ENC)
+  ax.text(3.35, 0.72, r"set encoder $h_\phi$", ha="center", va="top", fontsize=6.5, color=C_ENC)
   # signal -> stages with FiLM -> head
   thumb(ax, sig, 4.75, 0.28, 0.62, edge=C_SIG, lw=0.8)
   ax.text(5.06, 0.2, r"signal $A_Z$", ha="center", va="top", fontsize=6.5)
