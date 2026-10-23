@@ -75,7 +75,7 @@ A conditioned receiver also sees $K\le4$ pilots $\mathcal{R}=\{A_Z^{\mathrm{ref}
 \end{itemize}
 In a link, the pilots could be multiplexed with the signal in time, wavelength or polarization and shared by all symbols within the channel coherence time.
 
-\paragraph{Why pilots help.} Without pilots, the receiver must average over all realizations compatible with $A_Z$, $p(s\mid A_Z)=\int p(s\mid A_Z,\delta n)\,p(\delta n\mid A_Z)\,\mathrm{d}\delta n$. Pilots that crossed the same realization sharpen $p(\delta n\mid A_Z,\mathcal{R})$ and hence the posterior over $s$. In terms of entropy, $H(s\mid A_Z)-H(s\mid A_Z,\mathcal{R})=I(s;\mathcal{R}\mid A_Z)\ge0$: pilots cannot increase the uncertainty about the symbol, with equality only if $s$ and $\mathcal{R}$ are conditionally independent given $A_Z$. This bound holds for any $\mathcal{R}$. The empirical questions are how large $I(s;\mathcal{R}\mid A_Z)$ is when the pilots share $\delta n$ with the signal, and how much of it a receiver extracts. The test cross-entropy of a trained receiver is an upper bound on these conditional entropies (Supplement 1, Fig.~\ref{fig:supp_xent_all}).
+\paragraph{Why pilots help.} Without pilots, the receiver must average over all realizations compatible with $A_Z$, $p(s\mid A_Z)=\int p(s\mid A_Z,\delta n)\,p(\delta n\mid A_Z)\,\mathrm{d}\delta n$. Pilots that crossed the same realization sharpen $p(\delta n\mid A_Z,\mathcal{R})$ and hence the posterior over $s$. In terms of entropy, $H(s\mid A_Z)-H(s\mid A_Z,\mathcal{R})=I(s;\mathcal{R}\mid A_Z)\ge0$: pilots cannot increase the uncertainty about the symbol, with equality only if $s$ and $\mathcal{R}$ are conditionally independent given $A_Z$. This bound holds for any $\mathcal{R}$ (Theorem~\ref{thm:pilots} and proof in Supplement 1, Sec.~\ref{sec:theory_supp}). The empirical questions are how large $I(s;\mathcal{R}\mid A_Z)$ is when the pilots share $\delta n$ with the signal, and how much of it a receiver extracts. The test cross-entropy of a trained receiver is an upper bound on these conditional entropies (Supplement 1, Fig.~\ref{fig:supp_xent_all}).
 
 \section{Simulation and Training}\label{sec:sim_setup}
 
@@ -133,6 +133,48 @@ Pilot beams that cross the same turbulence realization as a structured-light sig
 \setcounter{figure}{0}\renewcommand{\thefigure}{S\arabic{figure}}
 \setcounter{table}{0}\renewcommand{\thetable}{S\arabic{table}}
 \setcounter{equation}{0}\renewcommand{\theequation}{S\arabic{equation}}
+
+\section{Information-Theoretic Formulation}\label{sec:theory_supp}
+
+We denote the transmitted symbol by $s\in\{1,\dots,15\}$, the received signal intensity by $A_Z$ and the refractive-index fluctuations of the path by $\delta n$, a realization of a random field whose statistics are set by $C_n^2$. A forward operator $\mathcal{G}_{\delta n}$ maps the transmitted field of symbol $s$ through the medium $\delta n$ to the received intensity. Detector noise and the transmitter jitter make $A_Z$ random given $(s,\delta n)$, with likelihood $p(A_Z\mid s,\delta n)$.
+
+The symbol and the medium are independent \emph{a priori}, so
+\begin{equation}\label{eq:a_priori}
+    p(s,A_Z,\delta n) = p(s)\,p(\delta n)\,p(A_Z \mid s,\delta n)\,.
+\end{equation}
+A receiver that sees only $A_Z$ has to marginalize over all realizations,
+\begin{equation}\label{eq:marginal}
+    p(s \mid A_Z) = \int p(s \mid A_Z,\delta n)\,p(\delta n\mid A_Z)\,\mathrm{d}\delta n\,.
+\end{equation}
+Pilots $\mathcal{R}=\{A_Z^{\mathrm{ref},k}\}_{k=1}^{K}$ are received intensities of known modes $k$ that crossed the same realization $\delta n$. Given $\delta n$, they are independent of the symbol:
+\begin{equation}
+    p(s,\mathcal{R},A_Z,\delta n) = p(s)\,p(\delta n)\,p(A_Z \mid s,\delta n)\prod_{k=1}^{K}p(A_Z^{\mathrm{ref},k} \mid k,\delta n)\,.
+\end{equation}
+The pilot-conditioned posterior is then
+\begin{equation}\label{eq:posterior}
+    p(s \mid A_Z,\mathcal{R}) = \int p(s \mid A_Z,\delta n)\,p(\delta n\mid A_Z,\mathcal{R})\,\mathrm{d}\delta n\,.
+\end{equation}
+It has the same form as Eq.~\eqref{eq:marginal}, but with the posterior over the medium sharpened by the pilots. The set encoder $h_\phi$ in the main text plays the role of a summary of $p(\delta n\mid A_Z,\mathcal{R})$, and the conditioned backbone plays the role of $p(s\mid A_Z,\delta n)$. Channel concatenation learns the composition of the two directly.
+
+\begin{theorem}[Pilots cannot increase the uncertainty about the symbol]\label{thm:pilots}
+Let $\mathbf{e}_s\in\{0,1\}^{15}$ be the one-hot encoding of $s$. For any pilots $\mathcal{R}$,
+\begin{equation}
+    H(s\mid A_Z,\mathcal{R}) \le H(s\mid A_Z)
+    \quad\text{and}\quad
+    \mathbb{E}_{\mathcal{R}\mid A_Z}\!\left[\operatorname{tr}\operatorname{Cov}(\mathbf{e}_s\mid A_Z,\mathcal{R})\right] \le \operatorname{tr}\operatorname{Cov}(\mathbf{e}_s\mid A_Z)\,.
+\end{equation}
+Equality holds in the entropy bound if and only if $s$ and $\mathcal{R}$ are conditionally independent given $A_Z$.
+\end{theorem}
+
+\begin{proof}
+For the entropy, $H(s\mid A_Z)-H(s\mid A_Z,\mathcal{R}) = I(s;\mathcal{R}\mid A_Z)\ge0$, with equality if and only if $p(s\mid A_Z,\mathcal{R})=p(s\mid A_Z)$, that is, under conditional independence. For the covariance, the law of total covariance gives
+\[
+\operatorname{Cov}(\mathbf{e}_s\mid A_Z) = \mathbb{E}_{\mathcal{R}\mid A_Z}\!\left[\operatorname{Cov}(\mathbf{e}_s\mid A_Z,\mathcal{R})\right] + \operatorname{Cov}_{\mathcal{R}\mid A_Z}\!\left(\mathbb{E}[\mathbf{e}_s\mid A_Z,\mathcal{R}]\right).
+\]
+The second term is positive semidefinite, so its trace is non-negative, and dropping it gives the inequality.
+\end{proof}
+
+Because $\operatorname{tr}\operatorname{Cov}(\mathbf{e}_s\mid\cdot)=1-\sum_{s'}p(s'\mid\cdot)^2$, the covariance bound states that pilots cannot, on average, increase the Gini impurity of the symbol posterior. Both bounds hold for \emph{any} $\mathcal{R}$, including pilots that are useless. The content of the paper is empirical: how large $I(s;\mathcal{R}\mid A_Z)$ is when the pilots share $\delta n$ with the signal, and how much of it a trained receiver extracts. The test cross-entropy of a receiver upper-bounds $H(s\mid A_Z)$ or $H(s\mid A_Z,\mathcal{R})$ (Fig.~\ref{fig:supp_xent_all}). Its drop when pilots are added is therefore an empirical proxy for, though not a bound on, $I(s;\mathcal{R}\mid A_Z)$.
 
 \section{Conditional Turbulent Signal Classification: Paraxial Wave Equation}\label{sec:pwe_supp}
 

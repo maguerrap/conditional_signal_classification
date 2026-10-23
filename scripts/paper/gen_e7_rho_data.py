@@ -37,7 +37,7 @@ PY = "/home/lzepedanunez_google_com/anaconda3/envs/jax/bin/python"
 CN2_MIN_HR = 2.5e-8
 
 TEST_RHOS = (0.0, 0.25, 0.5, 0.75, 0.9, 0.95)
-TRAIN_VAL_RHOS = (0.5, 0.9)
+TRAIN_VAL_RHOS = tuple(float(x) for x in os.environ.get("CSC_E7_TRAIN_RHOS", "0.5,0.9").split(","))  # override for extra retraining arms (e.g. "0,0.5,0.9")
 
 
 def rho_tag(rho: float) -> str:
