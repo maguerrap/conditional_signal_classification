@@ -48,6 +48,7 @@ CONDITIONING_MECHANISMS = (
   "xattn",
   "xattn_rope",
   "token_concat",
+  "token_concat_mid",
   "token_concat_resampled",
   "channel_concat",
   "hypernet_lora",
@@ -90,6 +91,7 @@ REFERENCE_ALIGNED_MECHANISMS = (
   "xattn",
   "xattn_rope",
   "token_concat",
+  "token_concat_mid",
   "token_concat_resampled",
 )
 

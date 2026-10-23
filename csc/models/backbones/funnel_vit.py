@@ -13,6 +13,15 @@ length.
 
 Register tokens are carried through unpooled: they are a fixed-size global scratchpad, and
 averaging them into their neighbours would defeat the point.
+
+``token_concat`` (see ``docs/TOKEN_CONCAT.md``) carries each of the K pilots as its own grid
+alongside the signal grid.  The pilots are tokenized by the shared patch embedding (and so get the
+signal's positional encoding), plus a zero-initialised modality vector and a mode-label embedding.
+Every pilot grid is pooled with the same ``pool_grid`` as the signal, so pilot and signal tokens
+stay spatially aligned through the funnel.  Self-attention runs jointly over
+``[registers, signal, pilot_1, ..., pilot_K]``; masked pilot slots are excluded as keys, and since
+a slot is masked as a whole its validity is unchanged by pooling.  Only the registers and the
+signal grid are pooled for the head.
 """
 
 from __future__ import annotations
@@ -28,7 +37,7 @@ from flax import nnx
 from csc.configs.model import ConditioningConfig, ModelConfig
 from csc.models.backbones.base import ConditionedBackbone
 from csc.models.heads import build_head
-from csc.models.layers.attention import FeedForward, TransformerBlock
+from csc.models.layers.attention import FeedForward, TransformerBlock, key_padding_mask
 from csc.models.layers.modulation import AdaLN
 from csc.models.layers.patch import POSITIONAL_ENCODINGS, PatchEmbed
 from csc.models.protocol import ModelOutput
@@ -40,9 +49,22 @@ if TYPE_CHECKING:  # pragma: no cover
 __all__ = ["FunnelViT", "FunnelViTConfig"]
 
 _FUNNEL_MECHANISMS = frozenset(
-  {"none", "adaln", "adaln_zero", "oracle_cn2", "bn_adapt", "hypernet_lora", "channel_concat"}
+  {
+    "none",
+    "adaln",
+    "adaln_zero",
+    "oracle_cn2",
+    "bn_adapt",
+    "hypernet_lora",
+    "channel_concat",
+    "token_concat",
+  }
 )
 _ADALN_MECHANISMS = {"adaln": "adaln", "adaln_zero": "adaln_zero", "oracle_cn2": "adaln_zero"}
+
+#: Maximum stage-0 joint grid length (signal + pilots, registers excluded) for ``token_concat``.
+#: Same budget as the ViT: 100 patch tokens with K_max = 4 (500 tokens) is allowed.
+_TOKEN_CONCAT_BUDGET = 512
 
 
 def pool_grid(
@@ -113,13 +135,14 @@ class PooledQueryBlock(nnx.Module):
     keys: jax.Array,
     *,
     cond: jax.Array | None = None,
+    mask: jax.Array | None = None,
     train: bool = False,
   ) -> jax.Array:
     q = self.adaln_q(queries, cond) if self.adaln_q is not None else self.norm_q(queries)  # type: ignore[misc]
     kv = self.norm_kv(keys)
     # The residual is the pooled queries: that is what makes this a downsampling block rather
     # than a plain cross-attention.
-    x = queries + self.attention(q, kv, kv, deterministic=not train)
+    x = queries + self.attention(q, kv, kv, mask=mask, deterministic=not train)
     h = self.adaln_mlp(x, cond) if self.adaln_mlp is not None else self.norm_mlp(x)  # type: ignore[misc]
     return x + self.mlp(h, train=train)
 
@@ -203,6 +226,18 @@ class FunnelViTConfig(ModelConfig):
         f"{len(self.blocks_per_stage)} stages, which leaves nothing to attend over. Use a "
         f"smaller patch_size, fewer stages, or a larger input."
       )
+    if self.conditioning.mechanism == "token_concat":
+      grid0 = self.grid_for(height)
+      tokens = grid0[0] * grid0[1]
+      total = tokens * (1 + self.conditioning.k_max)
+      if total > _TOKEN_CONCAT_BUDGET:
+        raise ValueError(
+          f"token_concat with K_max={self.conditioning.k_max} over {tokens} patches "
+          f"gives a joint sequence of {total} tokens at the first funnel stage, "
+          f"{(1 + self.conditioning.k_max) ** 2}x the attention cost of the "
+          f"unconditional model. The budget is {_TOKEN_CONCAT_BUDGET}. Use a larger "
+          f"patch_size or a smaller k_max."
+        )
 
   def build(self, *, rngs: nnx.Rngs) -> FunnelViT:
     return FunnelViT(self, rngs=rngs)
@@ -237,6 +272,22 @@ class FunnelViT(ConditionedBackbone):
       rngs=rngs,
     )
     self.grid = self.patch_embed.grid
+
+    # token_concat: pilots reuse the patch embedding (and its positional encoding).  A learned
+    # modality vector, zero at init, marks pilot tokens, and a label embedding keyed by the
+    # pilot's mode index (num_modes reserved for padding) tells the network which mode it is.
+    self.char_num_modes = getattr(conditioning, "num_modes", config.num_modes)
+    if self.mechanism == "token_concat":
+      self.modality = nnx.Param(jnp.zeros((config.dim,)))
+      if conditioning.pilot_char_type == "index":
+        self.char_embed = nnx.Embed(self.char_num_modes + 1, config.dim, rngs=rngs)
+      elif conditioning.pilot_char_type == "coeffs":
+        self.char_embed = nnx.Linear(self.char_num_modes, config.dim, rngs=rngs)
+      else:
+        self.char_embed = None
+    else:
+      self.modality = None
+      self.char_embed = None
 
     self.registers = (
       nnx.Param(
@@ -299,7 +350,28 @@ class FunnelViT(ConditionedBackbone):
       bit_table=config.alphabet.build().bits(),
       rngs=rngs,
     )
-    self.setup_conditioning(conditioning, config.in_channels, rngs=rngs, feature_dim=config.dim)
+    self.setup_conditioning(
+      conditioning,
+      config.in_channels,
+      rngs=rngs,
+      build_pooled_encoder=self.mechanism != "token_concat",
+      feature_dim=config.dim,
+    )
+
+  def _pilot_grids(self, cond: jax.Array, cond_chars: jax.Array | None) -> jax.Array:
+    """Tokenize ``(B, K, H, W, C)`` pilots into ``(B, K, N, D)`` grids with the shared embedding."""
+    b, k = cond.shape[:2]
+    flat = cond.reshape(b * k, *cond.shape[2:])
+    tokens = self.patch_embed(flat)
+    tokens = tokens.reshape(b, k, tokens.shape[1], tokens.shape[2])
+    tokens = tokens + self.modality[...][None, None, None, :]  # type: ignore[index]
+    if cond_chars is not None and self.char_embed is not None:
+      if self.conditioning.pilot_char_type == "index":
+        safe = jnp.where(cond_chars >= 0, cond_chars, self.char_num_modes)
+        tokens = tokens + self.char_embed(safe)[:, :, None, :]
+      elif self.conditioning.pilot_char_type == "coeffs":
+        tokens = tokens + self.char_embed(cond_chars)[:, :, None, :]
+    return tokens
 
   def __call__(
     self,
@@ -352,6 +424,13 @@ class FunnelViT(ConditionedBackbone):
         (batch, self.registers[...].shape[0], grid_tokens.shape[-1]),
       )
 
+    if self.mechanism == "token_concat":
+      if cond is None:
+        raise ValueError("'token_concat' conditioning requires reference images")
+      return self._forward_token_concat(
+        grid_tokens, registers, cond, cond_mask, cond_chars, code, train=train
+      )
+
     def joined(g: jax.Array) -> jax.Array:
       return g if registers is None else jnp.concatenate([registers, g], axis=1)
 
@@ -385,4 +464,87 @@ class FunnelViT(ConditionedBackbone):
       mode_logits=mode_logits,
       cond_embedding=code,
       cn2_pred=cn2_pred,
+    )
+
+  def _forward_token_concat(
+    self,
+    signal: jax.Array,
+    registers: jax.Array | None,
+    cond: jax.Array,
+    cond_mask: jax.Array | None,
+    cond_chars: jax.Array | None,
+    code: jax.Array | None,
+    *,
+    train: bool,
+  ) -> ModelOutput:
+    """The funnel with each pilot carried as its own grid next to the signal grid.
+
+    Layout of the joint sequence at every stage: ``[registers (R), signal (n), pilot_1 (n), ...,
+    pilot_K (n)]``.  Pilot grids are pooled exactly like the signal grid, so token ``i`` of every
+    stream always covers the same patch of the beam.  A padded pilot slot is masked as a whole,
+    so the per-token key validity of a pooled pilot grid is just the slot's validity repeated
+    over the new grid -- pooling never mixes valid and padded tokens.
+    """
+    batch, _, dim = signal.shape
+    pilots = self._pilot_grids(cond, cond_chars)  # (B, K, n, D)
+    k = pilots.shape[1]
+    num_registers = 0 if registers is None else registers.shape[1]
+    grid = self.grid
+
+    def joined(sig: jax.Array, pil: jax.Array, regs: jax.Array | None) -> jax.Array:
+      parts = [sig, pil.reshape(batch, -1, dim)]
+      if regs is not None:
+        parts.insert(0, regs)
+      return jnp.concatenate(parts, axis=1)
+
+    def key_valid(n: int) -> jax.Array | None:
+      if cond_mask is None:
+        return None
+      return jnp.concatenate(
+        [
+          jnp.ones((batch, num_registers + n), bool),
+          jnp.repeat(cond_mask.astype(bool), n, axis=1),
+        ],
+        axis=1,
+      )
+
+    def split(t: jax.Array, n: int) -> tuple[jax.Array | None, jax.Array, jax.Array]:
+      regs = t[:, :num_registers] if num_registers else None
+      sig = t[:, num_registers : num_registers + n]
+      pil = t[:, num_registers + n :].reshape(batch, k, n, dim)
+      return regs, sig, pil
+
+    tokens = signal
+    for index, stage in enumerate(self.stages):
+      n = signal.shape[1]
+      if index > 0:
+        keys = joined(signal, pilots, registers)
+        kv_valid = key_valid(n)
+        pooled_signal, new_grid = pool_grid(signal, grid, self.pool_factor)
+        pooled_pilots, _ = pool_grid(pilots.reshape(batch * k, n, dim), grid, self.pool_factor)
+        grid = new_grid
+        n = pooled_signal.shape[1]
+        pilots = pooled_pilots.reshape(batch, k, n, dim)
+        queries = joined(pooled_signal, pilots, registers)
+        mask = key_padding_mask(queries.shape[1], kv_valid)
+        tokens = self.transitions[index - 1](queries, keys, cond=code, mask=mask, train=train)
+      else:
+        tokens = joined(signal, pilots, registers)
+
+      self_mask = key_padding_mask(tokens.shape[1], key_valid(n))
+      for block in stage:
+        tokens = block(tokens, cond=code, self_mask=self_mask, train=train)
+      registers, signal, pilots = split(tokens, n)
+
+    # Pool what the plain model pools -- registers and signal grid -- and nothing from the
+    # pilots, so the feature vector has the plain model's meaning and dimension.
+    features = self.condition_features(
+      self.norm(tokens[:, : num_registers + signal.shape[1]]).mean(axis=1), code
+    )
+    logits, mode_logits = self.head(features)
+    return ModelOutput(
+      logits=logits,
+      mode_logits=mode_logits,
+      cond_embedding=code,
+      cn2_pred=self.predict_cn2(code, train=train),
     )

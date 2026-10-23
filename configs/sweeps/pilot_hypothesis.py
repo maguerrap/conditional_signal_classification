@@ -431,9 +431,9 @@ def _conditioning_for_arm(
       num_modes=4,
       init_scale=init_scale,
     )
-  if arm == "same_real_token_concat":
+  if arm in ("same_real_token_concat", "same_real_token_concat_mid"):
     return ConditioningConfig(
-      mechanism="token_concat",
+      mechanism="token_concat" if arm == "same_real_token_concat" else "token_concat_mid",
       scope="same_realization",
       k_max=k_max,
       k_train=k_train,

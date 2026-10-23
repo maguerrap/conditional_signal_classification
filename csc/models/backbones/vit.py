@@ -16,6 +16,11 @@ point on the cost/expressiveness curve:
     joint self-attention sees both.  Conceptually the simplest, and the most expensive: the
     sequence grows to ``N * (1 + K)`` and attention is quadratic in that.
 
+``token_concat_mid``
+    As ``token_concat``, but the reference tokens join the sequence only at block ``depth // 2``:
+    the first half of the network processes the symbol alone, the second half runs joint
+    self-attention over symbol and reference tokens.
+
 ``oracle_cn2`` / ``bn_adapt``
     The two controls, shared with the convolutional backbones.
 
@@ -57,6 +62,7 @@ _VIT_MECHANISMS = frozenset(
     "xattn",
     "xattn_rope",
     "token_concat",
+    "token_concat_mid",
     "oracle_cn2",
     "bn_adapt",
     "hypernet_lora",
@@ -66,7 +72,9 @@ _VIT_MECHANISMS = frozenset(
 )
 
 #: Mechanisms that need reference *tokens* rather than a pooled code.
-_TOKEN_MECHANISMS = frozenset({"xattn", "xattn_rope", "token_concat", "token_concat_resampled"})
+_TOKEN_MECHANISMS = frozenset(
+  {"xattn", "xattn_rope", "token_concat", "token_concat_mid", "token_concat_resampled"}
+)
 
 #: Mechanisms that drive AdaLN from a pooled code.
 _ADALN_MECHANISMS = {"adaln": "adaln", "adaln_zero": "adaln_zero", "oracle_cn2": "adaln_zero"}
@@ -168,7 +176,7 @@ class ViTConfig(ModelConfig):
         f"{self.patch_size}, and attention is quadratic in that. Increase patch_size to "
         f"{max(1, height // 32)} or more, or use the hybrid conv-stem variant."
       )
-    if self.conditioning.mechanism == "token_concat":
+    if self.conditioning.mechanism in ("token_concat", "token_concat_mid"):
       total = tokens * (1 + self.conditioning.k_max)
       if total > _TOKEN_CONCAT_BUDGET:
         # Attention is quadratic, so the joint sequence costs (1+K)^2 times the
@@ -428,15 +436,22 @@ class ViT(ConditionedBackbone):
 
     context = context_valid = None
     self_valid = None
-    if self.mechanism == "token_concat":
+    mid_reference = mid_self_valid = None
+    if self.mechanism in ("token_concat", "token_concat_mid"):
       reference, reference_valid = self._reference_tokens(
         cond, cond_mask, cond_chars=cond_chars
       )  # type: ignore[arg-type]
-      tokens = jnp.concatenate([tokens, reference], axis=1)
+      joint_valid = None
       if reference_valid is not None:
-        self_valid = jnp.concatenate(
+        joint_valid = jnp.concatenate(
           [jnp.ones((batch, num_image_tokens), bool), reference_valid], axis=1
         )
+      if self.mechanism == "token_concat":
+        tokens = jnp.concatenate([tokens, reference], axis=1)
+        self_valid = joint_valid
+      else:
+        # Appended at block depth // 2; until then the symbol attends only to itself.
+        mid_reference, mid_self_valid = reference, joint_valid
     elif self.mechanism == "token_concat_resampled":
       reference, reference_valid = self._reference_tokens(
         cond, cond_mask, cond_chars=cond_chars
@@ -453,7 +468,11 @@ class ViT(ConditionedBackbone):
     self_mask = key_padding_mask(tokens.shape[1], self_valid)
     cross_mask = key_padding_mask(tokens.shape[1], context_valid)
 
-    for block in self.blocks:
+    mid_index = len(self.blocks) // 2
+    for index, block in enumerate(self.blocks):
+      if mid_reference is not None and index == mid_index:
+        tokens = jnp.concatenate([tokens, mid_reference], axis=1)
+        self_mask = key_padding_mask(tokens.shape[1], mid_self_valid)
       tokens = block(
         tokens,
         cond=code,

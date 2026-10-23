@@ -14,6 +14,29 @@ using input-dependent selective state-space models (S6) across 4 complementary s
 
 This implementation uses pure JAX functional primitives with `jax.lax.associative_scan` for parallel
 prefix scans, providing static shapes, full XLA GPU acceleration, and zero custom CUDA dependencies.
+
+``token_concat`` (width tiling; see ``docs/TOKEN_CONCAT.md``):
+Each of the K pilots is embedded with the *same* ``patch_embed`` as the signal.  Plain VMamba has
+no positional table; for ``token_concat`` only, a *fixed* (parameter-free) 2-D ``radial_angular``
+positional encoding of the ``(h, w)`` token grid (``csc.models.layers.patch.positional_embedding``,
+the ViT default) is added identically to the signal block and to every pilot block right after
+``patch_embed``.  A pilot token and the signal token at the same pixel therefore share the same
+position code, and the scan can tell positions within each block apart.  On top of that every
+pilot token gets a zero-initialised learned modality vector and a mode-label embedding ``nnx.Embed(num_modes + 1, dim)`` keyed by
+``cond_chars`` (index ``num_modes`` for padding / -1).  The signal grid and the K pilot grids are
+tiled side by side along the width, ``(B, H, (1+K) W, D)``, and the blocks run on the tiled map, so
+the row-major scans visit row i of the signal followed by row i of every pilot.  The model is
+isotropic (no downsampling), so the blocks stay W wide and aligned through the whole depth.
+
+Masked pilot slots (``cond_mask == 0``) are zeroed after embedding *and re-zeroed after every
+block*.  A scan has no key mask, so this is the invariance guarantee: a masked block is the
+constant zero map at the input of every block, hence nothing about the masked pilot's content
+(nor anything computed from it, including biases/norm offsets accumulated in that block) can
+reach the signal block.  A zero token injects nothing into the S6 state (u = bar_B * x = 0); it
+only applies the input-independent decay bar_A, so the output is exactly independent of masked
+pilot content.  The decay does mean the signal output depends on how many masked slots there are
+and where they sit (not on their content); the study always uses K = k_max with no masked slots.
+Only the signal block is pooled for classification.
 """
 
 from __future__ import annotations
@@ -29,6 +52,7 @@ from csc.configs.model import ConditioningConfig, ModelConfig
 from csc.models.backbones.base import ConditionedBackbone
 from csc.models.heads import build_head
 from csc.models.layers.conv import global_average_pool
+from csc.models.layers.patch import positional_embedding
 from csc.models.layers.mlp import MLP
 from csc.models.layers.modulation import AdaLN, FiLM
 from csc.models.protocol import ModelOutput
@@ -39,8 +63,20 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = ["VMamba", "VMambaConfig", "SelectiveScan2d", "VMambaBlock"]
 
+#: Fixed positional encoding shared by the signal and pilot blocks under ``token_concat``.
+_TOKEN_CONCAT_POSITIONAL = "radial_angular"
+
 _VMAMBA_MECHANISMS = frozenset(
-  {"none", "adaln_zero", "film", "oracle_cn2", "bn_adapt", "hypernet_lora", "channel_concat"}
+  {
+    "none",
+    "adaln_zero",
+    "film",
+    "oracle_cn2",
+    "bn_adapt",
+    "hypernet_lora",
+    "channel_concat",
+    "token_concat",
+  }
 )
 
 
@@ -292,8 +328,25 @@ class VMamba(ConditionedBackbone):
     )
 
     conditioning: ConditioningConfig = config.conditioning
+    self.mechanism = conditioning.mechanism
+    self.char_num_modes = conditioning.num_modes
+    # token_concat consumes the pilots as tiled token blocks and forms no pooled code, so it
+    # needs no set encoder.  The pilots reuse ``patch_embed``; the only extra parameters are the
+    # modality vector and the mode-label embedding.
+    is_token_concat = self.mechanism == "token_concat"
+    self.modality = nnx.Param(jnp.zeros((config.dim,))) if is_token_concat else None
+    if is_token_concat and conditioning.pilot_char_type == "index":
+      self.char_embed = nnx.Embed(self.char_num_modes + 1, config.dim, rngs=rngs)
+    elif is_token_concat and conditioning.pilot_char_type == "coeffs":
+      self.char_embed = nnx.Linear(self.char_num_modes, config.dim, rngs=rngs)
+    else:
+      self.char_embed = None
     self.setup_conditioning(
-      conditioning, config.in_channels, rngs=rngs, feature_dim=config.dim
+      conditioning,
+      config.in_channels,
+      rngs=rngs,
+      build_pooled_encoder=not is_token_concat,
+      feature_dim=config.dim,
     )
 
     # Modulation generators
@@ -351,6 +404,58 @@ class VMamba(ConditionedBackbone):
       rngs=rngs,
     )
 
+  def _pilot_blocks(
+    self,
+    cond: jax.Array,
+    cond_mask: jax.Array | None,
+    cond_chars: jax.Array | None,
+  ) -> tuple[jax.Array, jax.Array | None]:
+    """Embed ``(B, K, H, W, C)`` pilots into ``(B, K, H/P, W/P, D)`` token grids.
+
+    Returns the grids (masked slots zeroed) and a ``(B, K)`` float keep-mask (or None).
+    """
+    b, k = cond.shape[:2]
+    flat = cond.reshape(b * k, *cond.shape[2:])
+    tokens = self._add_positional(self.patch_embed(flat))  # same code as the signal block
+    tokens = tokens.reshape(b, k, *tokens.shape[1:])  # (B, K, h, w, D)
+    tokens = tokens + self.modality[...][None, None, None, None, :]  # type: ignore[index]
+
+    if cond_chars is not None and self.char_embed is not None:
+      if self.conditioning.pilot_char_type == "index":
+        safe = jnp.where(cond_chars >= 0, cond_chars, self.char_num_modes).astype(jnp.int32)
+        char_tokens = self.char_embed(safe)  # (B, K, D)
+      else:
+        char_tokens = self.char_embed(cond_chars)  # (B, K, D)
+      tokens = tokens + char_tokens[:, :, None, None, :]
+
+    keep = None
+    if cond_mask is not None:
+      keep = cond_mask.astype(tokens.dtype)
+      tokens = tokens * keep[:, :, None, None, None]
+    return tokens, keep
+
+  @staticmethod
+  def _add_positional(tokens: jax.Array) -> jax.Array:
+    """Add the fixed (parameter-free) 2-D positional code of the ``(h, w)`` grid."""
+    _, h, w, d = tokens.shape
+    pos = positional_embedding(_TOKEN_CONCAT_POSITIONAL, h, w, d)  # (h*w, D), constant
+    return tokens + pos.reshape(h, w, d).astype(tokens.dtype)[None]
+
+  @staticmethod
+  def _tile_width(signal: jax.Array, pilots: jax.Array) -> jax.Array:
+    """``(B, h, w, D)`` + ``(B, K, h, w, D)`` -> ``(B, h, (1+K) w, D)``, signal block first."""
+    b, k, h, w, d = pilots.shape
+    pilots = pilots.transpose(0, 2, 1, 3, 4).reshape(b, h, k * w, d)
+    return jnp.concatenate([signal, pilots], axis=2)
+
+  @staticmethod
+  def _rezero_masked(h: jax.Array, keep: jax.Array, width: int) -> jax.Array:
+    """Zero every masked pilot block of a tiled map; the signal block is always kept."""
+    b, k = keep.shape
+    block_keep = jnp.concatenate([jnp.ones((b, 1), keep.dtype), keep], axis=1)  # (B, 1+K)
+    column_keep = jnp.repeat(block_keep, width, axis=1)  # (B, (1+K) w)
+    return h * column_keep[:, None, :, None].astype(h.dtype)
+
   def __call__(
     self,
     x: Float[Array, "B H W C"],
@@ -375,6 +480,17 @@ class VMamba(ConditionedBackbone):
     # Patch embedding
     h = self.patch_embed(x)  # (B, H/P, W/P, dim)
 
+    signal_width = h.shape[2]
+    keep = None
+    if self.mechanism == "token_concat":
+      if cond is None and cond_pool is not None and cond_index is not None:
+        cond = cond_pool[cond_index]
+      if cond is None:
+        raise ValueError("'token_concat' conditioning requires reference images")
+      h = self._add_positional(h)
+      pilots, keep = self._pilot_blocks(cond, cond_mask, cond_chars)
+      h = self._tile_width(h, pilots)  # (B, H/P, (1+K) W/P, dim)
+
     for index, block in enumerate(self.blocks):
       mod = self.modulators[index]
       modulate_fn = None
@@ -397,6 +513,13 @@ class VMamba(ConditionedBackbone):
           modulate_fn = make_film()
 
       h = block(h, modulate=modulate_fn)
+      if keep is not None:
+        # No key mask exists for a scan: keep masked blocks at exactly zero between blocks.
+        h = self._rezero_masked(h, keep, signal_width)
+
+    if self.mechanism == "token_concat":
+      # Pool only the signal block; pilot tokens carry channel information, not the symbol.
+      h = h[:, :, :signal_width]
 
     pooled = self.condition_features(global_average_pool(h), code)
     features = self.head_trunk(pooled, train=train)
