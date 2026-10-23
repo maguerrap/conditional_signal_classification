@@ -65,18 +65,14 @@ Under strong turbulence, every unconditioned network falls to 32--39\% accuracy 
 \section{Turbulent Signal Classification}
 
 \subsection{Conditional Classification}
-The primary goal of this work is to correctly identify the original transmitted Laguerre-Gaussian (LG) beam (from $15$ candidate classes; see Supplement \ref{sec:pwe_supp}) using only the speckle pattern~\cite{wang2026}. 
+The receiver has to identify which of the 15 symbols was transmitted from the received intensity $A_Z\in\mathbb{R}^{H\times W}$ alone~\cite{wang2026}. We cast this as image classification with a neural backbone $f_\theta$. We test ten backbones that span the main architecture families: convolutional networks~\cite{krizhevsky2012imagenet,ma2018shufflenetv2,he2016deep,liu2022convnet}, vision transformers and mixers~\cite{dosovitskiy2021vit,dai2020funnel,liu2021swin,tolstikhin2021mixer}, a neural operator~\cite{li2021fno} and a state-space model~\cite{liu2024vmamba} (Supplement~\ref{sec:NN_results_supp}).
 
-Because atmospheric and underwater turbulence act as highly chaotic, non-linear phase distortions, traditional signal processing and linear filtering techniques often fail to recover the underlying mode structure. To address this, we frame the mode recovery problem as an image classification task and evaluate a modular search space of deep learning architectures (see Supplement \ref{sec:NN_results_supp}).
-
-However, standard deep learning backbones—ranging from convolutional baselines~\cite{krizhevsky2012imagenet,ma2018shufflenetv2,he2016deep,liu2022convnet} to Vision Transformers and Mixers~\cite{dosovitskiy2021vit,dai2020funnel,liu2021swin,tolstikhin2021mixer}, neural operators~\cite{li2021fno} and state-space models~\cite{liu2024vmamba}—typically assume a stationary data distribution. In reality, atmospheric and underwater turbulence strength (parameterized by the refractive-index structure constant $C_n^2$) spans several orders of magnitude, driven by weather, temperature gradients, and salinity. When trained statically on a fixed turbulence regime, these feature-extractor backbones fail catastrophically when deployed under unobserved or non-stationary turbulence conditions.
-
-To overcome this, we augment the spatial classification backbone with an external conditioning pipeline that dynamically adjusts intermediate feature representations at inference time. The overall model is structured into two main decoupled components:
-\begin{enumerate}
-    \item \textbf{Primary Spatial Backbone:} A feature extractor that processes the target turbulent intensity image $A_Z\in \mathbb{R}^{H \times W}$ to predict the transmitted mode label $\ell \in \{1, \dots, 15\}$.
-    \item \textbf{Conditioning Pipeline:} Sits alongside and interacts directly with the backbone's intermediate layers. Auxiliary pilot calibration frames $\mathcal{R} = \{(A_Z^{\text{ref}}, \ell^{\text{ref}})_k\}_{k=1}^K$ (or direct $C_n^2$ readings) are first processed by a \textbf{Reference Encoder} (e.g., DeepSets~\cite{Zaheer2017}, Set Transformer~\cite{lee2019set}, or Perceiver Resampler) to generate a compact context vector $\mathbf{z}$. This vector is then injected into the spatial backbone via targeted \textbf{Conditioning Mechanisms}—such as affine feature modulation (FiLM~\cite{FiLM_paper2018}, AdaLN-Zero~\cite{peebles2023dit}), cross-attention fusion, or dynamic parameter generators~\cite{hu2022lora}.
-\end{enumerate}
-By conditioning internal feature maps on $\mathbf{z}$, the network dynamically recalibrates its spatial operations to match the specific turbulence regime $n$ present during inference. The pipeline is sketched in Fig.~\ref{fig:pipeline_architecture}.
+The conditioned receiver also sees $K\le4$ pilots $\mathcal{R}=\{(A_Z^{\mathrm{ref},k},\ell^{\mathrm{ref},k})\}_{k=1}^{K}$: the received intensities of known basis modes that crossed the same turbulence realization as the symbol (Fig.~\ref{fig:pipeline_architecture}). We inject them in one of two ways.
+\begin{itemize}
+    \item \textbf{Channel concatenation.} The pilots are stacked with the signal as extra input channels, in a fixed mode order that encodes their labels, so that only the first layer of $f_\theta$ is widened. The pilots and the signal are distorted by the same $\delta n$ at the same transverse positions, and concatenation preserves this common geometry, so every layer can compare them pixel by pixel.
+    \item \textbf{Global conditioning.} A set encoder $h_\phi$ (a shared CNN with a label embedding, followed by permutation-invariant pooling~\cite{Zaheer2017}) maps the pilots to a context vector $\mathbf{z}$. The vector $\mathbf{z}$ modulates every stage of $f_\theta$ through FiLM~\cite{FiLM_paper2018} for convolutional backbones, or AdaLN-Zero~\cite{peebles2023dit} for transformer and state-space backbones. This route accepts any number of pilots, but it discards where in the image the distortions occur.
+\end{itemize}
+The unconditioned receiver ($K=0$) is the same backbone without pilots.
 
 \begin{figure*}[!htb]
     \centering
