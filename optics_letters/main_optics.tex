@@ -532,6 +532,26 @@ Model size, training budget and architecture do not close the gap. The missing i
 \resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_null.tex}}
 \end{table*}
 
+\subsection{Token Concatenation}\label{sec:token_concat}
+
+Channel concatenation fuses the pilots with the signal in the first convolution. For transformer and state-space backbones, the natural analogue is to append the pilots as extra \emph{tokens} (Fig.~\ref{fig:token_concat_diagram}). Each pilot image is tokenized by the same patch embedding as the signal. A pilot token receives the same positional code $p(\mathbf{x})$ as the signal token at the same location, together with a learned modality vector $m$ that marks it as a pilot and a learned embedding $e(k)$ of its mode label. The pilot tokens are appended to the signal tokens, the backbone mixes them with its own token-mixing operator, and only the signal tokens are pooled for classification. No set encoder is used, and the only new parameters are $m$ and the label table (0.4--1.2k parameters).
+\begin{itemize}
+    \item \textbf{ViT-Tiny:} joint self-attention over all $5\times100$ tokens in every block. In the \emph{mid-depth} variant, the pilot tokens join at block $L/2$, so the first half of the network processes the signal alone [Fig.~\ref{fig:token_concat_diagram}(b)].
+    \item \textbf{Funnel-ViT:} each pilot is carried as its own token grid and pooled with the same funnel pooling as the signal at every stage, so that pilot and signal tokens stay aligned.
+    \item \textbf{Swin-Tiny:} attention within each window runs over the signal tokens of that window together with the co-located window of every pilot, shifted identically, and patch merging is shared across streams.
+    \item \textbf{VMamba:} the signal and pilot token maps are placed side by side, so the selective scan visits row $i$ of the signal followed by row $i$ of each pilot.
+\end{itemize}
+Swin and VMamba have no positional encoding in our implementation. For this arm only, they receive a fixed, parameter-free code that is added identically to signal and pilot tokens. Implementation details and correctness tests are documented in \texttt{docs/TOKEN\_CONCAT.md}.
+
+\textcolor{red}{\textbf{[Results pending: 150 runs (6 learning rates $\times$ 5 seeds, four backbones plus the ViT mid-depth variant) are running; figure, table and text will be added here.]}}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/diagrams/token_concat_diagram.pdf}
+    \caption{Token concatenation. (a)~The signal and the $K=4$ pilots are tokenized by the same patch embedding, which adds the positional code $p(\mathbf{x})$, so co-located signal and pilot tokens share it. Pilot tokens also receive a learned modality vector $m$ and an embedding $e(k)$ of their mode label. All tokens are processed jointly by every block, and only the signal tokens are pooled. (b)~Mid-depth variant (ViT): the first $L/2$ blocks process the signal tokens alone, and the pilot tokens are appended at block $L/2$. Funnel-ViT, Swin and VMamba use the backbone-specific mixing described in the text. Thumbnails as in Fig.~\ref{fig:conditioning_diagram}.}
+    \label{fig:token_concat_diagram}
+\end{figure*}
+
 \subsection{Partial Channel Decorrelation}\label{sec:rho}
 
 In a practical link, the pilot beams and the data symbol may be separated by a time lag comparable to the medium coherence time, by a small wavelength offset, or by a slight angular offset, so that the pilots traverse a refractive-index realization $\delta n_p$ that is only partially correlated with the symbol's realization $\delta n$. To determine how much channel coherence pilot conditioning requires, we propagate the pilots through
