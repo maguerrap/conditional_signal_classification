@@ -100,7 +100,7 @@ We use 13 levels with $C_n^2$ from $4.4\times10^{-10}$ to $8\times10^{-8}\,\math
 
 All ranges below span the backbones; each value is the mean over five seeds.
 
-\paragraph{Pilots restore classification.} Without pilots, accuracy falls from 98.7--100\% at the weakest level to 32--39\% under strong turbulence for all ten backbones (Fig.~\ref{fig:hero_results}). With four concatenated pilots, the same backbones reach 94--99\%; with global conditioning they reach 68--76\%. At the strongest level, the bit error rate of ShuffleNet-V2 over the four mode bits drops from 26.6\% to 0.7\% (Supplement 1, Fig.~\ref{fig:confusion}). A training-free decoder that matches $A_Z$ against the 15 incoherent sums of the received pilot intensities reaches 88.9\% under strong turbulence (92.9\% at the weakest level). The pilots therefore carry most of the missing channel information. Concatenation extracts more of it than template matching, whereas global conditioning, which compresses the pilots into a vector, extracts less. With concatenation, two pilots already give 82.7--94.6\%, 80--93\% of the gain of four (Supplement 1, Fig.~\ref{fig:k_scaling}).
+\paragraph{Pilots restore classification.} Without pilots, accuracy falls from 98.7--100\% at the weakest level to 32--39\% under strong turbulence for all ten backbones (Fig.~\ref{fig:hero_results}). With four concatenated pilots, the same backbones reach 94--99\%; with global conditioning they reach 68--76\%. At the strongest level, the bit error rate of ShuffleNet-V2 over the four mode bits drops from 26.6\% to 0.7\% (Supplement 1, Fig.~\ref{fig:confusion}). A training-free decoder that matches $A_Z$ against the 15 incoherent sums of the received pilot intensities reaches 88.9\% under strong turbulence (92.9\% at the weakest level). The pilots therefore carry most of the missing channel information. Concatenation extracts more of it than template matching, whereas global conditioning, which compresses the pilots into a vector, extracts less. With concatenation, two pilots already give 82.7--94.6\%, 80--93\% of the gain of four (Supplement 1, Fig.~\ref{fig:k_scaling}). Appending the pilots as extra tokens, with positional codes shared with the signal, works as well as channel concatenation for ViT-Tiny and Swin-Tiny (95.4\% and 96.3\%; Supplement 1, Sec.~\ref{sec:token_concat}).
 
 \paragraph{The gain comes from the realization.} Three controls show that the improvement requires pilots from the signal's own realization. First, receivers trained and tested with pilots that crossed an independent realization at the same $C_n^2$ reach only 40.9--43.4\% (concatenation) and 40.9--42.4\% (global conditioning). That is 2--9\,pp above the unconditioned networks, against ${\approx}60$\,pp for same-realization pilots (four backbones; Supplement 1, Sec.~\ref{sec:rho}). Such pilots convey the turbulence statistics but not the realization. Receivers trained with matched pilots and evaluated with independent ones fall to or below the unconditioned level (global 31.6--35.1\%, concatenation 13.4--22.8\%). Second, on the original coarser-grid data, pilots shuffled between samples push accuracy below that of the unconditioned networks (concatenation 22.7--38.3\% vs.\ 67.6--73.8\%; Supplement 1, Table~\ref{tab:null}). Third, neither capacity nor training budget closes the gap. Unconditioned networks with 3.5--4$\times$ more parameters change by $-1.0$ to $+2.5$\,pp under strong turbulence (Supplement 1, Sec.~\ref{sec:capacity}). Doubling the training steps changes overall accuracy by $-0.8$ to $+2.7$\,pp (original data; Supplement 1, Sec.~\ref{sec:warmstart}). Concatenation, by contrast, adds only 0.3--19k parameters ($\le3\%$ of the backbone).
 
@@ -543,7 +543,27 @@ Channel concatenation fuses the pilots with the signal in the first convolution.
 \end{itemize}
 Swin and VMamba have no positional encoding in our implementation. For this arm only, they receive a fixed, parameter-free code that is added identically to signal and pilot tokens. Implementation details and correctness tests are documented in \texttt{docs/TOKEN\_CONCAT.md}.
 
-\textcolor{red}{\textbf{[Results pending: 150 runs (6 learning rates $\times$ 5 seeds, four backbones plus the ViT mid-depth variant) are running; figure, table and text will be added here.]}}
+\paragraph{Results.} We trained token concatenation on the corrected data with $K=4$ pilots, sweeping the learning rate over six values with five seeds each and selecting it on validation (Fig.~\ref{fig:token_concat}, Table~\ref{tab:token_concat}).
+\begin{itemize}
+    \item \textbf{ViT-Tiny and Swin-Tiny.} Under strong turbulence, token concatenation reaches 95.4\% (ViT-Tiny) and 96.3\% (Swin-Tiny), on par with channel concatenation (96.7\% and 94.0\%). Global conditioning reaches only 70.9\% and 73.7\%.
+    \item \textbf{Funnel-ViT and VMamba.} Token concatenation reaches 84.8\% and 82.0\%: still 12--13\,pp above global conditioning, but well below channel concatenation. In Funnel-ViT, the pilot tokens are pooled at every stage. In VMamba, they interact with the signal only through the sequential scan, which mixes co-located content less directly than attention. For VMamba, the selected learning rate is the largest value of the grid ($10^{-2}$), so this number may be slightly pessimistic.
+    \item \textbf{Mid-depth injection.} Appending the pilot tokens only at block $L/2$ lowers the ViT-Tiny accuracy to 73.3\%, close to global conditioning. The pilot information is most useful when it enters before the network has processed the signal.
+\end{itemize}
+Spatially aligned pilot information therefore helps whether it enters as channels or as tokens, provided that it enters early and the token-mixing operator can compare co-located positions directly.
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/token_concat/token_concat.pdf}
+    \caption{Test accuracy versus $C_n^2$ for (a)~ViT-Tiny, (b)~Funnel-ViT, (c)~Swin-Tiny and (d)~VMamba without pilots and with $K=4$ same-realization pilots injected through a set encoder and AdaLN-Zero, by channel concatenation, and by token concatenation (Fig.~\ref{fig:token_concat_diagram}). Panel (a) also shows the ViT mid-depth variant. Corrected data. Lines and bands: mean $\pm$ standard deviation over five seeds. Token-concatenation learning rates are selected on validation. Shaded: strong turbulence.}
+    \label{fig:token_concat}
+\end{figure*}
+
+\begin{table*}[!htbp]
+\centering
+\caption{Numerical values for Fig.~\ref{fig:token_concat}: strong-turbulence test accuracy (\%, mean $\pm$ standard deviation over five seeds) with overall accuracy in parentheses, corrected data. $\eta_\mathrm{tok}$ is the validation-selected learning rate of token concatenation (also $10^{-3}$ for the ViT mid-depth variant).}
+\label{tab:token_concat}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_token_concat.tex}}
+\end{table*}
 
 \begin{figure*}[!htbp]
     \centering
