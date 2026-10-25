@@ -414,8 +414,11 @@ class ViT(ConditionedBackbone):
     cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars = self.unpack_conditioning(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars
     )
-    if self.mechanism in _TOKEN_MECHANISMS and cond is None:
-      raise ValueError(f"{self.mechanism!r} conditioning requires reference images")
+    if self.mechanism in _TOKEN_MECHANISMS:
+      if cond is None and cond_pool is not None and cond_index is not None:
+        cond = cond_pool[cond_index]
+      if cond is None:
+        raise ValueError(f"{self.mechanism!r} conditioning requires reference images")
     x = self.adapt_input(x, cond, cond_mask)
     x = self.concat_references(x, cond, cond_mask)
 

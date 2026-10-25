@@ -126,7 +126,7 @@ for K in 1 2 3; do
 done
 unset CSC_PILOT_K_MAX
 ```
-Before the full launch, check that `channel_concat` builds a stem with `1 + K` input channels when `k_max=K` (look at `csc/models/backbones/*` around `conditioning.mechanism == "channel_concat"`). Smoke-test one run with `CSC_PILOT_STEPS=50`.
+Before the full launch, check that `channel_concat` builds a stem with `1 + K` input channels when `k_max=K` (look at `csc/models/backbones/` around `conditioning.mechanism == "channel_concat"`). Smoke-test one run with `CSC_PILOT_STEPS=50`.
 
 **E2b. Variable-K model (Wave 6) evaluated at K = 0..4.**
 - Train with `CSC_PILOT_K_TRAIN=uniform` at the validation-best LR: 10 × 2 arms × 5 seeds = **100 runs**. Optionally add `same_real_lora` and ViT `same_real_xattn_rope` as in the old Wave 6.

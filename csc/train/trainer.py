@@ -17,8 +17,8 @@ Three properties the loop is built around:
 from __future__ import annotations
 
 import dataclasses
-from pathlib import Path
 import time
+from pathlib import Path
 from typing import Any
 
 import jax
@@ -29,15 +29,13 @@ from csc.configs.experiment import ExperimentConfig
 from csc.data.manifest import DatasetManifest
 from csc.data.pipeline import PipelineSpec, build_pipeline
 from csc.data.registry import resolve_dataset
-from csc.models.build import build_model, is_modulation_param, make_modulation_filter, parameter_count
+from csc.models.build import build_model, make_modulation_filter
 from csc.train.checkpoint import CheckpointManager, CheckpointPolicy
 from csc.train.logging import RunLogger
 from csc.train.steps import (
   TrainState,
-  eval_step,
   make_fast_eval_step,
   make_fast_train_step,
-  train_step,
 )
 from csc.train.workdir import RunDirectory
 from csc.utils.timing import StepTimer
@@ -143,7 +141,7 @@ class Trainer:
       run.checkpoints,
       policy=CheckpointPolicy(
         every_steps=config.train.checkpoint_every_steps,
-        keep_last=min(config.train.keep_last_n_checkpoints, 1),
+        keep_last=config.train.keep_last_n_checkpoints,
         best_metric=config.train.best_metric,
         best_mode=config.train.best_metric_mode,
       ),
@@ -340,6 +338,9 @@ class Trainer:
     )
     self.logger.close()
     self.checkpoints.close()
-    import shutil
-    shutil.rmtree(self.checkpoints.directory / "steps", ignore_errors=True)
+    import os
+    if os.environ.get("CSC_CLEAN_STEP_CKPTS") == "1":
+      import shutil
+
+      shutil.rmtree(self.checkpoints.directory / "steps", ignore_errors=True)
     return result

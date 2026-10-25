@@ -21,7 +21,7 @@ ExperimentConfig
 │   ├── head: HeadConfig                   # task="classification" (15-way softmax) or "multilabel" (4-bit BCE), label_smoothing
 │   ├── conditioning: ConditioningConfig
 │   │   ├── mechanism: str = "none"        # "none", "film", "adaln", "adaln_zero", "channel_concat", "hypernet_lora",
-│   │   │                                  # "xattn", "xattn_rope", "token_concat", "token_concat_resampled", "oracle_cn2", "bn_adapt"
+│   │   │                                  # "xattn", "xattn_rope", "token_concat", "token_concat_mid", "token_concat_resampled", "oracle_cn2", "bn_adapt"
 │   │   ├── encoder: str = "cnn_mean"      # implemented: "cnn_mean" (alias "shared_backbone"), "cnn_deepsets", "lct", "fct"; "set_transformer"/"perceiver_resampler" are declared but raise NotImplementedError
 │   │   ├── scope: str = "same_realization"# "same_realization" (needs pilots), "same_cn2", "global", "shuffled" (eval only)
 │   │   ├── embed_dim: int = 128
@@ -191,10 +191,10 @@ csc-sweep \
 | `CSC_PILOT_NORM` | `"per_image_zscore"` | `"per_image_zscore"`, `"dataset_zscore"`, `"per_image_max"`, `"none"` |
 | `CSC_PILOT_STEPS` | `"2000"` | Training steps per run |
 | `CSC_PILOT_WARMUP` | `max(100, steps//20)` | Linear warmup steps |
-| `CSC_PILOT_LR` | `"1e-3"` | Peak learning rate float (`"1e-3"`, `"3e-3"`, ...) or `"best"` (per-backbone/arm validation-best LR from `optics_letters/figures/hero/hero_data.json`) |
+| `CSC_PILOT_LR` | `"1e-3"` | Peak learning rate float (`"1e-4"`, `"3e-4"`, `"1e-3"`, `"3e-3"`, `"5e-3"`, `"1e-2"`) or `"best"` (per-backbone/arm validation-selected LR) |
 | `CSC_PILOT_SEEDS` | `"0,1,2"` | Comma-separated seeds |
 | `CSC_PILOT_BACKBONES` | all 10 | Comma-separated subset of `cnn,resnet,fno,convnext,shufflenet,mixer,vit,swin,funnel_vit,vmamba` |
-| `CSC_PILOT_ARMS` | 5 core arms | Comma-separated arms: `plain`, `same_cn2_global`, `same_real_global`, `same_cn2_spatial`, `same_real_spatial`, `same_real_lora`, `same_real_xattn`, `same_real_xattn_rope`, `same_real_token_concat`, `same_real_resampled`, `same_real_bn_adapt`, `oracle_cn2`, `same_real_global_lct`, `same_real_global_fct`, `same_real_global_mean`, `same_real_global_first`, `same_real_global_mid`, `same_real_global_last` |
+| `CSC_PILOT_ARMS` | 5 core arms | Comma-separated arms: `plain`, `same_cn2_global`, `same_real_global`, `same_cn2_spatial`, `same_real_spatial`, `same_real_lora`, `same_real_xattn`, `same_real_xattn_rope`, `same_real_token_concat`, `same_real_token_concat_mid`, `same_real_resampled`, `same_real_bn_adapt`, `oracle_cn2`, `same_real_global_lct`, `same_real_global_fct`, `same_real_global_mean`, `same_real_global_first`, `same_real_global_mid`, `same_real_global_last` |
 | `CSC_PILOT_K_MAX` | `"4"` | Maximum number of pilots $K_{\max} \in \{1, 2, 3, 4\}$ |
 | `CSC_PILOT_K_TRAIN` | `"fixed"` | `"fixed"` (always $K_{\max}$) or `"uniform"` ($K \sim \mathcal{U}\{1..K_{\max}\}$) |
 | `CSC_PILOT_SUBSET` | `""` | Restrict pilots to specific basis indices, e.g. `"0"` for $\mathrm{LG}_{0,1}$ only |

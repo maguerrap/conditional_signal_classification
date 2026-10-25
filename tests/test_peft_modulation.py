@@ -1,16 +1,15 @@
 """Tests for parameter-efficient modulation-only fine-tuning (frozen backbone)."""
 
 import dataclasses
-from pathlib import Path
 import tempfile
+from pathlib import Path
 
-from flax import nnx
 import jax
 import jax.numpy as jnp
 import optax
-import pytest
+from flax import nnx
 
-from csc.configs.base import OptimConfig, TrainConfig
+from csc.configs.base import TrainConfig
 from csc.configs.data import DataConfig
 from csc.configs.experiment import ExperimentConfig
 from csc.configs.model import ConditioningConfig
@@ -76,7 +75,7 @@ def test_strict_backbone_freezing():
   )
   model = build_model(model_cfg, rngs=nnx.Rngs(0))
 
-  flat_before = {k: jnp.array(v) for k, v in nnx.state(model, nnx.Param).flat_state()}
+  flat_before = {k: jnp.array(v[...]) for k, v in nnx.to_flat_state(nnx.state(model, nnx.Param))}
   opt = nnx.Optimizer(model, optax.adam(1e-2), wrt=is_modulation_param)
 
   # Check that wrt filter properly partitions parameters
@@ -105,7 +104,7 @@ def test_strict_backbone_freezing():
 
   step_fn(model, opt)
 
-  flat_after = dict(nnx.state(model, nnx.Param).flat_state())
+  flat_after = {k: v[...] for k, v in nnx.to_flat_state(nnx.state(model, nnx.Param))}
 
   # Verify backbone is bitwise unchanged
   for k in backbone_params:

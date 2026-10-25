@@ -9,7 +9,7 @@ conditioning tests the moment it lands.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from csc.configs.model import ModelConfig
 
@@ -17,6 +17,7 @@ from csc.configs.model import ModelConfig
 # are not used here, but removing the imports would empty the registry.
 from csc.models.backbones import cnn as _cnn  # noqa: F401
 from csc.models.backbones import convnext as _convnext  # noqa: F401
+from csc.models.backbones import fno as _fno  # noqa: F401
 from csc.models.backbones import funnel_vit as _funnel_vit  # noqa: F401
 from csc.models.backbones import mixer as _mixer  # noqa: F401
 from csc.models.backbones import modal_projection as _modal  # noqa: F401
@@ -24,6 +25,7 @@ from csc.models.backbones import resnet as _resnet  # noqa: F401
 from csc.models.backbones import shufflenet as _shufflenet  # noqa: F401
 from csc.models.backbones import swin as _swin  # noqa: F401
 from csc.models.backbones import vit as _vit  # noqa: F401
+from csc.models.backbones import vmamba as _vmamba  # noqa: F401
 from csc.registry import MODELS
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -65,14 +67,16 @@ def is_modulation_param(path: tuple[Any, ...], value: Any) -> bool:
       "cross_norm",
       "cross_gate",
       "modality",
+      "ref_patch",
       "char_embed",
+      "fuse",
       "cn2_head",
   )
   return any(kw in path_str for kw in keywords)
 
 
 def make_modulation_filter(mechanism: str = "film"):
-  """Return a parameter filter selecting trainable conditioning parameters when freezing backbone."""
+  """Return a parameter filter selecting trainable conditioning params when freezing backbone."""
   if mechanism == "channel_concat":
     from flax import nnx
 
@@ -86,14 +90,12 @@ def make_modulation_filter(mechanism: str = "film"):
       first = str(path[0]).lower()
       if first in ("stem", "lift", "patch_embed", "patch"):
         return True
-      if (
+      return (
         first == "blocks"
         and len(path) > 2
         and str(path[1]) == "0"
         and str(path[2]).lower() in ("conv", "norm")
-      ):
-        return True
-      return False
+      )
 
     return _concat_stem_filter
   return is_modulation_param

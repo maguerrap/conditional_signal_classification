@@ -83,7 +83,7 @@ When `train.pretrained_checkpoint` points to a `plain` (`mechanism="none"`) chec
 
 ---
 
-## 2. Running Evaluation (`csc-eval`, `eval_many.py`, `csc.launch.sweep_eval`)
+## 2. Running Evaluation (`csc-eval`, `csc.launch.sweep_eval`)
 
 ### Single Run (`csc-eval`)
 ```bash
@@ -124,15 +124,9 @@ csc-eval \
     --register configs/sweeps/pilot_hypothesis.py
 ```
 
-### Multi-GPU Batch Evaluation
-The `csc-sweep-eval` console script is declared in `pyproject.toml` but **not installed** in the `jax` env. Two working options:
+### Multi-GPU Batch Evaluation (`csc.launch.sweep_eval`)
+Invoke `csc.launch.sweep_eval` as a module (or `csc-sweep-eval` if installed in `PATH`) to scan `--workdir` for completed runs missing `eval/<subname>` and evaluate them in parallel across a `GpuPool`:
 ```bash
-# (a) The paper helper: skips runs that already have the result unless --overwrite.
-#     Its default manifest is the OLD dataset -- always pass --manifest.
-python scripts/paper/eval_many.py --runs 'runs/pilot_study/<study>/*/*/seed*/*' --name best_k2 \
-    --manifest data/v2/study50_pilots_hrmix/manifest.json
-
-# (b) The sweep evaluator as a module (scans --workdir for completed runs missing eval/<subname>):
 python -m csc.launch.sweep_eval \
     --workdir runs/pilot_study \
     --manifest data/v2/study50_pilots_hrmix/manifest.json \

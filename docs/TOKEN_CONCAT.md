@@ -1,6 +1,6 @@
 # Token concatenation: pilots as extra tokens
 
-This note documents **token concatenation**, the transformer/state-space analogue of channel concatenation, and the experiment that evaluates it. It is the reference for the implementation in `csc/models/backbones/{vit,funnel_vit,swin,vmamba}.py` and for the corresponding appendix section of the manuscript.
+This note documents **token concatenation**, the transformer/state-space analogue of channel concatenation, and the experiment that evaluates it. It is the reference for the implementation in `csc/models/backbones/vit.py`, `csc/models/backbones/funnel_vit.py`, `csc/models/backbones/swin.py`, and `csc/models/backbones/vmamba.py` and for the corresponding appendix section of the manuscript.
 
 ## 1. Idea
 
@@ -33,7 +33,7 @@ The label embedding, modality vector and positional encoding are added once, at 
 
 ## 3. Correctness tests (per backbone)
 
-Each implementation has tests (`tests/test_token_concat_<backbone>.py` and the existing ViT tests) that check:
+Each implementation has tests (`tests/test_token_concat_funnel_vit.py`, `tests/test_token_concat_swin.py`, `tests/test_token_concat_vmamba.py`, `tests/test_token_concat_mid_vit.py`, and the existing ViT tests) that check:
 
 1. **Runs.** The forward pass works with `k_max=4`, `scope="same_realization"`, `pilot_char_type="index"`, and returns logits of shape `(B, 15)`.
 2. **Pilots matter.** Changing the content of a valid pilot changes the logits.

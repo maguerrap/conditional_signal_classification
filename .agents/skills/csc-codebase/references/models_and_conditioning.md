@@ -220,10 +220,10 @@ Conditioning mechanisms fall into three categories:
 2. **Pooled-code feature modulation (`hypernet_lora`):**
    - `ConditionedBackbone.setup_conditioning` builds `self.lora = ConditionalLoRA(...)` (`csc/models/conditioning/hypernet.py`).
    - `ConditionedBackbone.condition_features(pooled, code)` applies the low-rank weight update $\Delta W(c) = A(c) B^\top$ to the pooled feature vector before the classifier head.
-3. **Reference-aligned spatial / token mechanisms (`channel_concat`, `xattn`, `xattn_rope`, `token_concat`, `token_concat_resampled`):**
+3. **Reference-aligned spatial / token mechanisms (`channel_concat`, `xattn`, `xattn_rope`, `token_concat`, `token_concat_mid`, `token_concat_resampled`):**
    - Listed in `REFERENCE_ALIGNED_MECHANISMS` in `csc/configs/model.py` (cannot use `reference_resolution` because references must align spatially or share the patch grid with the symbol).
    - `channel_concat`: `self.concat_references(x, cond, cond_mask)` zeroes masked slots (`cond * cond_mask[:, :, None, None, None]`), flattens `(B, K, H, W, C) -> (B, H, W, K * C)`, and concatenates along the channel axis `axis=-1`.
-   - `xattn` / `xattn_rope` / `token_concat` / `token_concat_resampled`: Implemented inside transformer backbones (`csc/models/backbones/vit.py`, `csc/models/backbones/funnel_vit.py`), with `build_pooled_encoder=False` passed to `self.setup_conditioning(...)`.
+   - `xattn` / `xattn_rope` / `token_concat` / `token_concat_mid` / `token_concat_resampled`: Implemented inside sequence/patch backbones (`csc/models/backbones/vit.py`, `csc/models/backbones/funnel_vit.py`, `csc/models/backbones/swin.py`, `csc/models/backbones/vmamba.py`), with `build_pooled_encoder=False` passed to `self.setup_conditioning(...)`.
 
 ### Checklist for Adding a New Mechanism `my_mech`
 1. **`csc/configs/model.py`:**

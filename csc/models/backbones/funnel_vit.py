@@ -425,6 +425,8 @@ class FunnelViT(ConditionedBackbone):
       )
 
     if self.mechanism == "token_concat":
+      if cond is None and cond_pool is not None and cond_index is not None:
+        cond = cond_pool[cond_index]
       if cond is None:
         raise ValueError("'token_concat' conditioning requires reference images")
       return self._forward_token_concat(

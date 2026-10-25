@@ -78,8 +78,7 @@ scripts/
 ├── compare_pairs.py         # Paired McNemar & binomial sign-test analysis across architectures
 ├── build_results_index.py   # Summarize all results.h5 under a directory into markdown & JSON
 ├── bench_pipeline.py        # Benchmark data pipeline throughput and per-stage cost
-├── study_conditioning/      # Step-by-step shell runbook for the multi-resolution conditioning study
-└── paper/                   # Optics Letters figures/tables + experiment queues (plot_*.py, table_*.py, eval_many.py, run_*.sh)
+└── study_conditioning/      # Step-by-step shell runbook for the multi-resolution conditioning study
 
 notebooks/
 ├── 01_offline_analysis.ipynb        # Offline analysis and plotting of results.h5 / predictions.h5 (no JAX needed)
@@ -110,10 +109,10 @@ All models live under `csc/models/` and satisfy the `Classifier` protocol (`csc/
 | `shufflenet` | `ShuffleNetV2Config` | `csc/models/backbones/shufflenet.py` | `none`, `film`, `channel_concat`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` |
 | `mixer` | `MixerConfig` | `csc/models/backbones/mixer.py` | `none`, `film`, `channel_concat`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` |
 | `modal_projection` | `ModalProjectionConfig` | `csc/models/backbones/modal_projection.py` | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` |
-| `vit` | `ViTConfig` | `csc/models/backbones/vit.py` | `none`, `adaln`, `adaln_zero`, `xattn`, `xattn_rope`, `token_concat`, `token_concat_resampled`, `channel_concat`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` |
-| `swin` | `SwinConfig` | `csc/models/backbones/swin.py` | `none`, `adaln`, `adaln_zero`, `channel_concat`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` |
-| `funnel_vit` | `FunnelViTConfig` | `csc/models/backbones/funnel_vit.py` | `none`, `adaln`, `adaln_zero`, `channel_concat`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` |
-| `vmamba` | `VMambaConfig` | `csc/models/backbones/vmamba.py` | `none`, `film`, `adaln_zero`, `channel_concat`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` |
+| `vit` | `ViTConfig` | `csc/models/backbones/vit.py` | `none`, `adaln`, `adaln_zero`, `xattn`, `xattn_rope`, `token_concat`, `token_concat_mid`, `token_concat_resampled`, `channel_concat`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` |
+| `swin` | `SwinConfig` | `csc/models/backbones/swin.py` | `none`, `adaln`, `adaln_zero`, `token_concat`, `channel_concat`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` |
+| `funnel_vit` | `FunnelViTConfig` | `csc/models/backbones/funnel_vit.py` | `none`, `adaln`, `adaln_zero`, `token_concat`, `channel_concat`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` |
+| `vmamba` | `VMambaConfig` | `csc/models/backbones/vmamba.py` | `none`, `film`, `adaln_zero`, `token_concat`, `channel_concat`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` |
 
 ---
 
@@ -258,7 +257,7 @@ print(f"Loaded step {record.get('step')} with val metric {record.get('value'):.4
 ```
 *(See `notebooks/03_shufflenet_inference_colab.ipynb` for a complete standalone inference and confusion-matrix example.)*
 
-### Running Evaluation (`csc-eval`, `eval_many.py`, `csc.launch.sweep_eval`)
+### Running Evaluation (`csc-eval`, `csc.launch.sweep_eval`)
 - **Single run (`csc-eval`):**
   ```bash
   csc-eval \
@@ -274,7 +273,7 @@ print(f"Loaded step {record.get('step')} with val metric {record.get('value'):.4
   - `--photons <float> --read-sigma <float>`: Apply Poisson shot noise and Gaussian read noise at evaluation time.
   - `--save-predictions`: Write per-sample float16 logits and targets to `predictions.h5`.
   - `--register <path.py>`: Replay a config or sweep file to register custom dataset names when evaluating a sweep run.
-- **Parallel multi-GPU evaluation across many runs.** The `csc-sweep-eval` entry point is declared in `pyproject.toml` but is **not installed** in the `jax` env (`anaconda3/envs/jax/bin` has only csc-train/eval/generate/sweep). Use either `python scripts/paper/eval_many.py --runs '<glob>' --name <subname> --manifest <manifest>` (skips existing results unless `--overwrite`; its default manifest is the *old* uncorrected dataset, so always pass `--manifest`), or the module directly:
+- **Parallel multi-GPU evaluation across many runs:** Invoke `csc.launch.sweep_eval` as a module (or `csc-sweep-eval` if installed in `PATH`):
   ```bash
   python -m csc.launch.sweep_eval \
       --workdir runs/ablation \
@@ -319,12 +318,10 @@ See [references/evaluation_checkpoints_and_plotting.md](./references/evaluation_
 
 ## 7. Project Gotchas (read before launching anything)
 
-- **Corrected dataset.** The current study data is `data/v2/study50_pilots_hrmix` (the six levels with $C_n^2\ge2.5\times10^{-8}$ regenerated on a 1000² grid, Δx = 0.05 mm, binned 20×20, so that $r_0\ge\Delta x$). `data/v2/study50_pilots` is the old, under-resolved data. Partially decorrelated pilots live in `data/v2/study50_pilots_hrmix_rho<ρ>`.
-- **Config hash.** `config_hash` covers every config field. Adding a field or changing a default changes the hash, and `csc-sweep --resume` then reruns finished work. Register new optional fields in `HASH_TRANSPARENT_DEFAULTS` (`csc/configs/serialize.py`); `scripts/paper/repair_hash_rename.py` repairs runs that were already renamed.
+- **Corrected dataset.** The high-resolution strong-turbulence pilot dataset is `data/v2/study50_pilots_hrmix` (the six levels with $C_n^2\ge2.5\times10^{-8}$ regenerated on a 1000² grid, Δx = 0.05 mm, binned 20×20, so that $r_0\ge\Delta x$). `data/v2/study50_pilots` is the older 500²-only dataset. Partially decorrelated pilot shards live in `data/v2/study50_pilots_hrmix_rho<ρ>`.
+- **Config hash.** `config_hash` covers every config field. Adding a field or changing a default changes the hash, and `csc-sweep --resume` then reruns finished work. Register new optional fields in `HASH_TRANSPARENT_DEFAULTS` (`csc/configs/serialize.py`).
 - **Resume semantics.** `--resume` skips a job if it is DONE in `sweep.db` or if its run dir already has `eval/best/results.h5` and `summary.json`. Failed jobs are retried by default (`CSC_SWEEP_RETRY_FAILED=1`). Run dirs: `<workdir>/<experiment name>/<name with / -> _>-<hash>`.
 - **GPU memory.** The scheduler preallocates `XLA_PYTHON_CLIENT_MEM_FRACTION = headroom / jobs_per_gpu` per job (~18 GB, so 2 training jobs per 40 GB GPU). Never put two sweeps on the same GPUs. Data generation needs `XLA_PYTHON_CLIENT_PREALLOCATE=false` and its own GPUs.
 - **Detach long jobs.** A process started with `nohup … &` from an agent shell dies when that shell session ends. Use `setsid nohup <cmd> > log 2>&1 < /dev/null & disown`, then check `ps`/`nvidia-smi`. Server restarts also kill jobs; rerunning a sweep with `--resume` is safe.
-- **Plot scripts edit docs.** `scripts/paper/plot_mechanisms.py` (§12), `plot_k_scaling.py` (§13), `plot_extrap.py` (§14), `plot_e7_rho.py` (§17) and `plot_e8_photons.py` (§18) rewrite sections of `docs/PILOT_HYPOTHESIS_RESULTS.md`. Back it up before running them and restore it afterwards if needed.
-- **`CSC_PILOT_LR=best`** reads `optics_letters/figures/hero/hero_data.json`; never overwrite that file. `CSC_PILOT_SIZE` (`base`/`large`) is read from `os.environ` only, so multi-queue blocks cannot set it.
-- **Conditioning mechanics (as implemented).** `channel_concat` stacks the pilots as extra input channels in a *fixed* slot order (slot k = basis mode k), zeroes masked slots and uses **no** label embedding. Global conditioning (`cnn_deepsets`) runs a shared CNN per pilot, concatenates a learned mode-label embedding (`nnx.Embed(num_modes+1)`), fuses them with an MLP and pools with masked mean/max/std into `z`. FiLM applies `(1+γ)h+β` at the last block of each stage (`film` for cnn/resnet/convnext/shufflenet/fno/mixer). AdaLN-Zero is used in every block of vit/swin/funnel_vit/vmamba. Modulation init scale defaults to 0.02 in the pilot sweep (`CSC_PILOT_INIT_SCALE`).
+- **Conditioning mechanics (as implemented).** `channel_concat` stacks the pilots as extra input channels in a *fixed* slot order (slot k = basis mode k), zeroes masked slots and uses **no** label embedding. `token_concat` (and `token_concat_mid` on `vit`) embeds pilots through the shared patch stem, adds positional encoding, a learned modality vector, and a learned mode-label embedding (`nnx.Embed(num_modes+1, dim)`), mixes tokens via attention (`vit`, `funnel_vit`, `swin`) or width-tiled 2D selective scan (`vmamba`), and pools only the signal tokens. Global conditioning (`cnn_deepsets`) runs a shared CNN per pilot, concatenates a learned mode-label embedding (`nnx.Embed(num_modes+1)`), fuses them with an MLP and pools with masked mean/max/std into `z`. FiLM applies `(1+γ)h+β` at the last block of each stage (`film` for cnn/resnet/convnext/shufflenet/fno/mixer). AdaLN-Zero is used in every block of vit/swin/funnel_vit/vmamba. Modulation init scale defaults to 0.02 in the pilot sweep (`CSC_PILOT_INIT_SCALE`).
 - **Pilots.** Under `scope="same_realization"` the pilots are the K basis modes propagated through *each sample's own* turbulence volume. Every (realization, class) sample has its own volume, and seed blocks are disjoint across splits and levels.

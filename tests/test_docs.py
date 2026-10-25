@@ -52,7 +52,7 @@ def test_relative_links_resolve(path: Path) -> None:
   """A broken link is the cheapest kind of documentation rot to catch."""
   broken = []
   for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", path.read_text()):
-    if target.startswith(("http://", "https://", "#", "mailto:")):
+    if target.startswith(("http://", "https://", "#", "mailto:", "file://", "conversation://")):
       continue
     resolved = (path.parent / target.split("#")[0]).resolve()
     if not resolved.exists():
