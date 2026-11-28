@@ -49,9 +49,11 @@ def _table(f) -> dict:
   return out
 
 
-def part_a() -> None:
+def part_a(all_runs: bool = False) -> None:
   files = sorted(RUNS.glob("*/*/*/seed*/*/eval/*/results.h5"))
   files = [f for f in files if "_stale_hash" not in str(f)]
+  if not all_runs:
+    files = [f for f in files if "hrmix" in f.relative_to(RUNS).parts[0]]
   problems: list[str] = []
   n_checked = 0
   sizes: dict[int, int] = {}
@@ -199,8 +201,6 @@ def part_b() -> None:
     ("hrmix vit concat", "all_per_image_zscore_10k_hrmix/vit/same_real_spatial/seed1/*", "best", None),
     ("hrmix vit AdaLN-Zero", "all_per_image_zscore_10k_hrmix/vit/same_real_global/seed1/*", "best", None),
     ("hrmix fno concat", "all_per_image_zscore_10k_hrmix/fno/same_real_spatial/seed2/*", "best", None),
-    ("orig resnet plain lr1e-2", "all_per_image_zscore_10k_lr1e-2/resnet/plain/seed0/*", "best", None),
-    ("orig resnet concat lr5e-3", "all_per_image_zscore_10k_lr5e-3/resnet/same_real_spatial/seed0/*", "best", None),
     ("hrmix kfix1 resnet concat", "all_per_image_zscore_10k_hrmix_kfix1/resnet/same_real_spatial/seed0/*", "best", None),
     ("hrmix kuni resnet concat @K=2", "all_per_image_zscore_10k_hrmix_kuni/resnet/same_real_spatial/seed0/*", "best_k2", 2),
     ("hrmix kuni resnet concat @K=0", "all_per_image_zscore_10k_hrmix_kuni/resnet/same_real_spatial/seed0/*", "best_k0", 0),
@@ -232,10 +232,15 @@ def part_b() -> None:
 if __name__ == "__main__":
   ap = argparse.ArgumentParser()
   ap.add_argument("--part", default="AB")
+  ap.add_argument(
+    "--all-runs",
+    action="store_true",
+    help="in Part A, audit all runs under runs/pilot_study (default: *hrmix* runs only)",
+  )
   args = ap.parse_args()
   sys.path.insert(0, str(ROOT))
   if "A" in args.part:
-    part_a()
+    part_a(all_runs=args.all_runs)
   if "B" in args.part:
     part_b()
 

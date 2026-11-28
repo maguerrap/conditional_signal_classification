@@ -12,6 +12,7 @@ Reads `logs/train_metrics.jsonl`, `logs/eval_metrics.jsonl`, `summary.json`, and
 
 from __future__ import annotations
 
+import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -21,7 +22,7 @@ import h5py
 import numpy as np
 
 
-def analyze_10k_runs(root: Path = Path("runs/pilot_study")) -> None:
+def analyze_10k_runs(root: Path = Path("runs/pilot_study"), dataset: str = "hrmix") -> None:
   groups: dict[tuple[str, str, str], list[dict[str, Any]]] = defaultdict(list)
 
   for summary_path in sorted(root.rglob("summary.json")):
@@ -30,6 +31,8 @@ def analyze_10k_runs(root: Path = Path("runs/pilot_study")) -> None:
       continue
     tag, bb, arm, seed = rel[0], rel[1], rel[2], rel[3]
     if "10k" not in tag:
+      continue
+    if dataset == "hrmix" and "hrmix" not in tag:
       continue
     run_dir = summary_path.parent
     if not (run_dir / "DONE").exists():
@@ -128,5 +131,14 @@ def analyze_10k_runs(root: Path = Path("runs/pilot_study")) -> None:
 
 
 if __name__ == "__main__":
-  analyze_10k_runs()
+  ap = argparse.ArgumentParser()
+  ap.add_argument("--root", type=Path, default=Path("runs/pilot_study"))
+  ap.add_argument(
+    "--dataset",
+    default="hrmix",
+    choices=("hrmix", "all"),
+    help="Filter runs by dataset ('hrmix' default, or 'all').",
+  )
+  args = ap.parse_args()
+  analyze_10k_runs(root=args.root, dataset=args.dataset)
 

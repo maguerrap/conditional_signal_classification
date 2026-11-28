@@ -1,8 +1,10 @@
-"""The 50x50 binned study dataset with 4 basis-mode pilot beams per realization.
+"""The 50x50 binned anti-aliased study dataset (`study50_pilots_hrmix`) with 4 basis-mode pilots.
 
-Generated at the full 500x500x100 paraxial solver grid with 10x10 square-law detector binning
-(``sensor_pool=10`` -> ``50x50``) and ``n_pilots=4`` LG basis modes propagated through each
-sample's own 3D refractive-index realization.
+Uses mixed-resolution paraxial propagation with identical 1 mm detector pixels (50x50 grid):
+  - ``C_n^2 < 2.5e-8 m^-2/3``: 500x500x100 solver grid (``dx = 0.10 mm``, ``sensor_pool = 10``)
+  - ``C_n^2 >= 2.5e-8 m^-2/3``: 1000x1000x100 solver grid (``dx = 0.05 mm``, ``sensor_pool = 20``)
+and ``n_pilots = 4`` LG basis modes propagated through each sample's own 3D refractive-index
+realization. Pass ``--manifest data/v2/study50_pilots_hrmix/manifest.json`` to train/eval CLIs.
 """
 
 from csc.cn2 import CN2_GRID

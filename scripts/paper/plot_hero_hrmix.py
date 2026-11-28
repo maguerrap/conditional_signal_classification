@@ -2,7 +2,7 @@
 """Paper figures on the corrected high-resolution dataset (study50_pilots_hrmix):
 per-backbone accuracy (hero) and cross-entropy (appendix) vs. C_n^2.
 
-Preserves `optics_letters/figures/hero/hero_data.json` untouched while generating:
+Generates:
   - optics_letters/figures/hero/hero.pdf (.png) and hero_hrmix.pdf (.png) [2x3 main-text hero]
   - optics_letters/figures/supplement/supp_acc_all.pdf (.png) and supp_acc_all_hrmix.pdf (.png) [2x5 all 10 backbones]
   - optics_letters/figures/supplement/supp_xent_all.pdf (.png) and supp_xent_all_hrmix.pdf (.png) [2x5 cross-entropy]
@@ -30,7 +30,6 @@ from scripts.paper.plot_hero import (
   ROOT,
   RUNS,
   RYTOV_COEF,
-  STRONG,
   _latest_finished_run_per_seed,
   _read_run,
   set_style,
@@ -38,22 +37,31 @@ from scripts.paper.plot_hero import (
 )
 
 DATA_HR = ROOT / "data" / "v2" / "study50_pilots_hrmix"
-HERO_JSON = ROOT / "optics_letters" / "figures" / "hero" / "hero_data.json"
+BEST_LRS_JSON = ROOT / "configs" / "sweeps" / "best_lrs.json"
+
+
+def _read_lr_from_run(run_dir: Path, fallback: str) -> str:
+  cfg_path = run_dir / "config.json"
+  if cfg_path.is_file():
+    peak = json.loads(cfg_path.read_text())["optim"]["schedule"]["peak"]
+    return f"{float(peak):g}"
+  return fallback
 
 
 def select_hrmix_curves(min_seeds: int = 5) -> dict:
   """Load the 10k-step N=5 validation-selected best-LR runs on study50_pilots_hrmix."""
-  hero_data = json.loads(HERO_JSON.read_text())
+  best_lrs = json.loads(BEST_LRS_JSON.read_text()) if BEST_LRS_JSON.is_file() else {}
   out: dict = {}
   for bb in BACKBONES:
     for key in ("plain", "same_real_global", "same_real_spatial"):
-      lr = hero_data[f"{bb}/{key}"]["lr"]
       arm_dir = RUNS / "all_per_image_zscore_10k_hrmix" / bb / key
       if not arm_dir.exists():
         continue
-      recs = [_read_run(r) for r in _latest_finished_run_per_seed(arm_dir)]
+      run_dirs = _latest_finished_run_per_seed(arm_dir)
+      recs = [_read_run(r) for r in run_dirs]
       if len(recs) < min_seeds:
         raise RuntimeError(f"Expected >={min_seeds} seeds for {bb}/{key} in {arm_dir}, found {len(recs)}")
+      lr = best_lrs.get(f"{bb}/{key}", _read_lr_from_run(run_dirs[0], "1e-3"))
       out[(bb, key)] = {
         "run_arm": key,
         "lr": lr,
@@ -151,12 +159,14 @@ def plot_hrmix(
         lw=1.2,
         label="Classical pilot decoder (no training)",
       )
+    if metric == "xent":
+      ax.axhline(np.log2(15), color="0.45", ls="--", lw=0.8, zorder=1)
     ax.set_xscale("log")
     ax.set_xlim(3.5e-10, 1.0e-7)
-    ax.set_ylim((22, 102.0) if metric == "acc" else (0, 3.2))
+    ax.set_ylim((22, 102.0) if metric == "acc" else (0, 4.15))
     ax.text(
       0.04,
-      0.05 if metric == "acc" else 0.95,
+      0.05 if metric == "acc" else 0.88,
       f"({letters[idx]}) {BACKBONES[bb]}",
       transform=ax.transAxes,
       fontsize=7,
@@ -215,13 +225,6 @@ def main() -> int:
   supp_dir = ROOT / "optics_letters" / "figures" / "supplement"
   hero_dir.mkdir(parents=True, exist_ok=True)
   supp_dir.mkdir(parents=True, exist_ok=True)
-
-  # Preserve original aliased hero.pdf / hero.png if not already backed up
-  for ext in ("pdf", "png"):
-    orig = hero_dir / f"hero.{ext}"
-    backup = hero_dir / f"hero_original_aliased.{ext}"
-    if orig.exists() and not backup.exists():
-      shutil.copy2(orig, backup)
 
   curves = select_hrmix_curves()
   ranked = sorted(BACKBONES, key=lambda bb: -strong_gap(curves, bb))

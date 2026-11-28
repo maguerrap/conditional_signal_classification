@@ -158,7 +158,19 @@ def fmt_cell(rec: dict | None, field: str = "overall") -> str:
 def main() -> int:
   ap = argparse.ArgumentParser()
   ap.add_argument("--min-seeds", type=int, default=5)
+  ap.add_argument(
+    "--legacy-aliased",
+    action="store_true",
+    help="explicitly opt in to running against the legacy aliased 500x500 Wave-5 runs",
+  )
   args = ap.parse_args()
+  if not args.legacy_aliased:
+    raise SystemExit(
+      "Refusing to run scripts/paper/plot_mechanisms.py without --legacy-aliased: "
+      "Wave-5 mechanism ablations were only run on the legacy aliased `study50_pilots` "
+      "500x500 dataset (`all_per_image_zscore_10k_lr*`) and are excluded from the "
+      "`study50_pilots_hrmix` paper artifacts."
+    )
 
   data_lr1e3: dict = {}
   data_bestlr: dict = {}

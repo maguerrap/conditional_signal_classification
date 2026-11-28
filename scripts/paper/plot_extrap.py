@@ -74,48 +74,39 @@ EXTRAP_ARMS = [
 
 
 def select_extrap_curves(min_seeds: int = 5) -> dict:
-  """Select validation-best extrap run per (backbone, arm), preferring hrmix dirs when present."""
+  """Select validation-best extrap run per (backbone, arm) exclusively from `hrmix` dirs."""
   hrmix_roots = sorted(glob.glob(str(RUNS / "extrap_per_image_zscore_10k_hrmix*")))
-  orig_roots = [
-    p
-    for p in sorted(glob.glob(str(RUNS / "extrap_per_image_zscore_10k*")))
-    if "_hrmix" not in p
-  ]
-  search_groups = [hrmix_roots, orig_roots] if hrmix_roots else [orig_roots]
 
   out: dict = {}
   for bb in BACKBONES:
     for arm, *_ in EXTRAP_ARMS:
       best = None
-      for roots in search_groups:
-        for eroot in roots:
-          eroot_path = Path(eroot)
-          tag = eroot_path.name.replace("extrap_per_image_zscore_10k_", "")
-          arm_dir = eroot_path / bb / arm
-          if not arm_dir.exists():
-            continue
-          recs = [_read_extrap_run(r) for r in _latest_finished_run_per_seed(arm_dir)]
-          if len(recs) < min_seeds:
-            continue
-          val = float(np.mean([r["val"] for r in recs]))
-          seen_accs = [float(np.mean(r["acc"][SEEN_SLICE])) for r in recs]
-          held_accs = [float(np.mean(r["acc"][HELDOUT_SLICE])) for r in recs]
-          if best is None or val > best["val"]:
-            best = {
-              "tag": tag,
-              "val": val,
-              "n": len(recs),
-              "acc": np.mean([r["acc"] for r in recs], axis=0),
-              "xent": np.mean([r["xent"] for r in recs], axis=0),
-              "overall_mean": float(np.mean([r["overall"] for r in recs])),
-              "overall_std": float(np.std([r["overall"] for r in recs], ddof=1)),
-              "seen_mean": float(np.mean(seen_accs)),
-              "seen_std": float(np.std(seen_accs, ddof=1)),
-              "heldout_mean": float(np.mean(held_accs)),
-              "heldout_std": float(np.std(held_accs, ddof=1)),
-            }
-        if best is not None:
-          break
+      for eroot in hrmix_roots:
+        eroot_path = Path(eroot)
+        tag = eroot_path.name.replace("extrap_per_image_zscore_10k_", "")
+        arm_dir = eroot_path / bb / arm
+        if not arm_dir.exists():
+          continue
+        recs = [_read_extrap_run(r) for r in _latest_finished_run_per_seed(arm_dir)]
+        if len(recs) < min_seeds:
+          continue
+        val = float(np.mean([r["val"] for r in recs]))
+        seen_accs = [float(np.mean(r["acc"][SEEN_SLICE])) for r in recs]
+        held_accs = [float(np.mean(r["acc"][HELDOUT_SLICE])) for r in recs]
+        if best is None or val > best["val"]:
+          best = {
+            "tag": tag,
+            "val": val,
+            "n": len(recs),
+            "acc": np.mean([r["acc"] for r in recs], axis=0),
+            "xent": np.mean([r["xent"] for r in recs], axis=0),
+            "overall_mean": float(np.mean([r["overall"] for r in recs])),
+            "overall_std": float(np.std([r["overall"] for r in recs], ddof=1)),
+            "seen_mean": float(np.mean(seen_accs)),
+            "seen_std": float(np.std(seen_accs, ddof=1)),
+            "heldout_mean": float(np.mean(held_accs)),
+            "heldout_std": float(np.std(held_accs, ddof=1)),
+          }
       if best is not None:
         out[(bb, arm)] = best
   return out
@@ -143,7 +134,15 @@ def plot_extrap(curves: dict, out_dir: Path) -> None:
     )
   ax.axvspan(6.5e-8, 1.0e-7, color="#FFE6CC", alpha=0.55, zorder=0, lw=0)
   ax.axvline(6.5e-8, color="#D55E00", ls="--", lw=0.7)
-  ax.text(6.1e-8, 56, "Held-out OOD $\\rightarrow$\n(unseen $C_n^2$)", fontsize=5.2, color="#B24700", ha="right")
+  ax.text(
+    6.0e-8,
+    26.0,
+    "Held-out OOD $\\rightarrow$\n(unseen $C_n^2$)",
+    fontsize=5.4,
+    color="#B24700",
+    ha="right",
+    va="bottom",
+  )
   ax.set_xscale("log")
   ax.set_xlim(3.5e-10, 1.0e-7)
   ax.set_ylim(24, 102)

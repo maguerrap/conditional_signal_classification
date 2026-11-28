@@ -70,11 +70,11 @@ def panel_concat(ax, sig, pil):
   # signal + K pilots as a channel stack (offset copies), pilots outlined in orange
   x0, y0 = 0.25, 0.55
   thumb(ax, sig, x0, y0 + 0.62, s, edge=C_SIG, lw=0.8)
-  ax.text(x0 + s / 2, y0 + 0.62 + s + 0.07, r"signal $A_Z$", ha="center", va="bottom", fontsize=6.5)
+  ax.text(x0 + s / 2, y0 + 0.62 + s + 0.07, r"signal $Y$", ha="center", va="bottom", fontsize=6.5)
   for k in range(4):
     thumb(ax, pil[k], x0 + 0.72 * k, y0 - 0.12, 0.5, edge=C_PIL, lw=0.8)
     ax.text(x0 + 0.72 * k + 0.25, y0 - 0.2, MODES[k], ha="center", va="top", fontsize=5.5, color=C_PIL)
-  ax.text(x0 + 1.3, y0 - 0.42, r"pilots $A_Z^{\mathrm{ref},k}$: slot $k$ = mode $k$ (label)", ha="center", va="top",
+  ax.text(x0 + 1.3, y0 - 0.42, r"pilots $Y^{\mathrm{ref},k}$: slot $k$ = mode $k$ (label)", ha="center", va="top",
           fontsize=6.5, color=C_PIL)
   # stacked tensor
   sx, sy = 3.55, 0.55
@@ -119,7 +119,7 @@ def panel_film(ax, sig, pil):
   ax.text(3.35, 0.72, r"set encoder $h_\phi$", ha="center", va="top", fontsize=6.5, color=C_ENC)
   # signal -> stages with FiLM -> head
   thumb(ax, sig, 4.75, 0.28, 0.62, edge=C_SIG, lw=0.8)
-  ax.text(5.06, 0.2, r"signal $A_Z$", ha="center", va="top", fontsize=6.5)
+  ax.text(5.06, 0.2, r"signal $Y$", ha="center", va="top", fontsize=6.5)
   xs = [5.65, 6.6, 7.55]
   arrow(ax, 5.39, 0.59, xs[0] - 0.02, 0.59)
   for i, x in enumerate(xs):

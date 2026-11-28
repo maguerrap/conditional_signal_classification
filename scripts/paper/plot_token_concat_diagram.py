@@ -55,11 +55,11 @@ def sequence(ax, x, y, w=0.075, n=4, with_pilots=True):
 def tokenizer(ax, sig, pil, x0=0.25):
   """Thumbnails -> shared patch embedding + p(x); pilots also + m + e(k)."""
   thumb(ax, sig, x0, 1.38, 0.5, edge=C_SIG, lw=0.8)
-  ax.text(x0 + 0.25, 1.93, r"signal $A_Z$", ha="center", va="bottom", fontsize=6.2)
+  ax.text(x0 + 0.25, 1.93, r"signal $Y$", ha="center", va="bottom", fontsize=6.2)
   for k in range(4):
     thumb(ax, pil[k], x0 + 0.62 + 0.4 * k, 1.44, 0.34, edge=C_PIL, lw=0.7)
     ax.text(x0 + 0.79 + 0.4 * k, 1.36, MODES[k], ha="center", va="top", fontsize=4.6, color=C_PIL)
-  ax.text(x0 + 1.4, 1.93, r"pilots $A_Z^{\mathrm{ref},k}$", ha="center", va="bottom", fontsize=6.2,
+  ax.text(x0 + 1.4, 1.93, r"pilots $Y^{\mathrm{ref},k}$", ha="center", va="bottom", fontsize=6.2,
           color=C_PIL)
   arrow(ax, x0 + 1.15, 1.2, x0 + 1.15, 1.03)
   box(ax, x0 - 0.05, 0.62, 2.4, 0.4, r"shared patch embedding $+\,p(\mathbf{x})$", fs=6.0)

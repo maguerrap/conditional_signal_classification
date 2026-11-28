@@ -29,12 +29,6 @@ import numpy as np
 
 from csc.cn2 import CN2_GRID
 
-HERO_JSON = Path(__file__).resolve().parents[1] / "optics_letters" / "figures" / "hero" / "hero_data.json"
-_HERO_LRS: dict[str, str] = {}
-if HERO_JSON.exists():
-  _raw_hero = json.loads(HERO_JSON.read_text())
-  _HERO_LRS = {k: str(v["lr"]) for k, v in _raw_hero.items() if isinstance(v, dict) and "lr" in v}
-
 BACKBONES_10 = [
   ("FNO-2D (Spectral)", "fno", "#1b9e77"),
   ("ResNet-18 (GroupNorm)", "resnet", "#d95f02"),
@@ -65,9 +59,11 @@ ARM_LABELS = {
 }
 
 
-def _parse_tag_metadata(tag: str, eval_name: str, bb: str = "", arm: str = "") -> tuple[str, str, str]:
+def _parse_tag_metadata(
+  tag: str, eval_name: str, cfg_lr: str | None = None
+) -> tuple[str, str, str]:
   """Return human-readable (lr_label, k_label, regime_label) from directory tag and eval_name."""
-  lr = _HERO_LRS.get(f"{bb}/{arm}", "1e-3")
+  lr = cfg_lr or "1e-3"
   for cand in ("1e-4", "3e-4", "5e-4", "1e-3", "3e-3", "5e-3", "1e-2"):
     if f"lr{cand}" in tag:
       lr = cand
@@ -134,10 +130,20 @@ def collect_all_runs(
     except Exception:
       continue
 
+    cfg_lr: str | None = None
+    cfg_path = h5_path.parents[2] / "config.json"
+    if cfg_path.is_file():
+      try:
+        peak = json.loads(cfg_path.read_text())["optim"]["schedule"]["peak"]
+        cfg_lr = f"{float(peak):g}"
+      except Exception:
+        cfg_lr = None
+
     records.setdefault((bb, tag, arm, eval_name), {})[seed_part] = {
       "acc": overall_acc,
       "curve": curve,
       "path": str(h5_path),
+      "lr": cfg_lr,
     }
   return records
 
@@ -164,7 +170,8 @@ def select_best_per_backbone(
       (b_name, tag, arm, eval_name), seed_map = item
       accs = np.array([d["acc"] for d in seed_map.values()], dtype=np.float64)
       curves = np.stack([d["curve"] for d in seed_map.values()], axis=0)
-      lr, k_str, regime = _parse_tag_metadata(tag, eval_name, b_name, arm)
+      cfg_lr = next((d.get("lr") for d in seed_map.values() if d.get("lr")), None)
+      lr, k_str, regime = _parse_tag_metadata(tag, eval_name, cfg_lr=cfg_lr)
       ddof = 1 if len(accs) > 1 else 0
       return {
         "backbone": b_name,

@@ -108,13 +108,14 @@ def plot_photon_curves(zeroshot: dict, retrained: dict, out_dir: Path) -> None:
   set_style()
   fig, axes = plt.subplots(1, 4, figsize=(7.0, 2.3), sharey=True)
   zs_specs = [
-    ("plain", "per_frame", "No pilots ($K=0$, zero-shot)", "#000000", "-", "o", 1.0),
+    ("plain", "per_frame", "No pilots ($K=0$, zero-shot)", "#000000", "-", "o", 0.55),
     ("same_real_global", "per_frame", "FiLM/AdaLN-Zero, per-frame (zero-shot)", "#0072B2", "-", "^", 1.0),
     ("same_real_global", "equal_total", "FiLM/AdaLN-Zero, equal-total (zero-shot)", "#0072B2", "--", "v", 0.85),
     ("same_real_spatial", "per_frame", "Concat, per-frame (zero-shot)", "#D55E00", "-", "o", 0.65),
     ("same_real_spatial", "equal_total", "Concat, equal-total (zero-shot)", "#D55E00", "--", "o", 0.55),
   ]
   ret_specs = [
+    ("plain", "per_frame", "No pilots ($K=0$, retrained)", "#000000", "--", "s", False),
     ("same_real_spatial", "per_frame", "Concat, per-frame (retrained)", "#D55E00", "-", "D", False),
     ("same_real_spatial", "equal_total", "Concat, equal-total (retrained)", "#D55E00", "--", "s", True),
   ]
@@ -147,7 +148,7 @@ def plot_photon_curves(zeroshot: dict, retrained: dict, out_dir: Path) -> None:
       xs, ys = [], []
       for p_tag, p_val in zip(PHOTON_TAGS, PHOTON_VALS, strict=True):
         rec = retrained.get((bb, arm, mode, p_tag))
-        if rec is not None and rec["strong_mean"] > 10.0:
+        if rec is not None:
           xs.append(p_val)
           ys.append(rec["strong_mean"])
       if xs:
@@ -159,16 +160,16 @@ def plot_photon_curves(zeroshot: dict, retrained: dict, out_dir: Path) -> None:
           color=color,
           label=label,
           lw=1.35,
-          markersize=3.4,
+          markersize=3.3,
           mfc="white" if white_fill else color,
           mew=0.9,
-          zorder=5,
+          zorder=5 if arm != "plain" else 6,
         )
 
     ax.set_xscale("log")
     ax.set_xlim(70, 1.5e6)
-    ax.set_ylim(5, 102)
-    ax.set_title(f"({'abcd'[idx]})", fontsize=7, fontweight="bold", loc="left")
+    ax.set_ylim(0, 102)
+    ax.set_title(f"({'abcd'[idx]}) {BACKBONES[bb]}", fontsize=7, fontweight="bold", loc="left")
     ax.set_xlabel("Photons $N_{\\mathrm{phot}}$")
     ax.grid(True, color="0.9", lw=0.4)
     if idx == 0:
@@ -195,54 +196,105 @@ def plot_photon_curves(zeroshot: dict, retrained: dict, out_dir: Path) -> None:
 def main() -> int:
   ap = argparse.ArgumentParser()
   ap.add_argument("--min-seeds", type=int, default=5)
+  ap.add_argument(
+    "--legacy-e8",
+    action="store_true",
+    help="read legacy read_sigma=0.02 / un-matched-1e6 E8 directories instead of clean E8",
+  )
   args = ap.parse_args()
 
   zeroshot: dict = {}
   retrained: dict = {}
 
-  for bb in BACKBONES:
-    for arm in ("plain", "same_real_spatial", "same_real_global"):
-      base_dir = RUNS / "all_per_image_zscore_10k_hrmix" / bb / arm
-      for p_tag in PHOTON_TAGS:
-        if p_tag == "1e6":
-          rec_1e6 = summarize_dir(base_dir, subname="best", min_seeds=args.min_seeds)
-          zeroshot[(bb, arm, "per_frame", p_tag)] = rec_1e6
-          zeroshot[(bb, arm, "equal_total", p_tag)] = rec_1e6
-          retrained[(bb, arm, "per_frame", p_tag)] = rec_1e6
-          retrained[(bb, arm, "equal_total", p_tag)] = rec_1e6
-        else:
-          zeroshot[(bb, arm, "per_frame", p_tag)] = summarize_dir(
-            base_dir, subname=f"best_phot{p_tag}", min_seeds=args.min_seeds
-          )
-          sub_eq = f"best_phot{p_tag}" if arm == "plain" else f"best_eqphot{p_tag}"
-          zeroshot[(bb, arm, "equal_total", p_tag)] = summarize_dir(
-            base_dir, subname=sub_eq, min_seeds=args.min_seeds
-          )
-          ret_pf_dir = RUNS / f"all_per_image_zscore_10k_hrmix_phot{p_tag}" / bb / arm
-          retrained[(bb, arm, "per_frame", p_tag)] = summarize_dir(
-            ret_pf_dir, subname="best", min_seeds=args.min_seeds
-          )
-          ret_eq_dir = (
-            ret_pf_dir
-            if arm == "plain"
-            else RUNS / f"all_per_image_zscore_10k_hrmix_eqphot{p_tag}" / bb / arm
-          )
-          retrained[(bb, arm, "equal_total", p_tag)] = summarize_dir(
-            ret_eq_dir, subname="best", min_seeds=args.min_seeds
-          )
+  if not args.legacy_e8:
+    # Clean protocol-matched pure-Poisson (read_sigma=0.0) E8 sweep
+    for bb in BB4:
+      for arm in ("plain", "same_real_spatial", "same_real_global"):
+        base_dir = RUNS / "all_per_image_zscore_10k_hrmix_e8clean_phot1e6" / bb / arm
+        for p_tag in PHOTON_TAGS:
+          if p_tag == "1e6":
+            rec_pf = summarize_dir(base_dir, subname="best", min_seeds=args.min_seeds)
+            rec_eq_zs = (
+              rec_pf
+              if arm == "plain"
+              else summarize_dir(base_dir, subname="best_eqphotclean1e6", min_seeds=args.min_seeds)
+            )
+            zeroshot[(bb, arm, "per_frame", p_tag)] = rec_pf
+            zeroshot[(bb, arm, "equal_total", p_tag)] = rec_eq_zs
+            retrained[(bb, arm, "per_frame", p_tag)] = rec_pf
+            ret_eq_1e6_dir = (
+              base_dir
+              if arm == "plain"
+              else RUNS / "all_per_image_zscore_10k_hrmix_e8clean_eqphot1e6" / bb / arm
+            )
+            retrained[(bb, arm, "equal_total", p_tag)] = summarize_dir(
+              ret_eq_1e6_dir, subname="best", min_seeds=args.min_seeds
+            )
+          else:
+            zeroshot[(bb, arm, "per_frame", p_tag)] = summarize_dir(
+              base_dir, subname=f"best_photclean{p_tag}", min_seeds=args.min_seeds
+            )
+            sub_eq = f"best_photclean{p_tag}" if arm == "plain" else f"best_eqphotclean{p_tag}"
+            zeroshot[(bb, arm, "equal_total", p_tag)] = summarize_dir(
+              base_dir, subname=sub_eq, min_seeds=args.min_seeds
+            )
+            ret_pf_dir = RUNS / f"all_per_image_zscore_10k_hrmix_e8clean_phot{p_tag}" / bb / arm
+            retrained[(bb, arm, "per_frame", p_tag)] = summarize_dir(
+              ret_pf_dir, subname="best", min_seeds=args.min_seeds
+            )
+            ret_eq_dir = (
+              ret_pf_dir
+              if arm == "plain"
+              else RUNS / f"all_per_image_zscore_10k_hrmix_e8clean_eqphot{p_tag}" / bb / arm
+            )
+            retrained[(bb, arm, "equal_total", p_tag)] = summarize_dir(
+              ret_eq_dir, subname="best", min_seeds=args.min_seeds
+            )
+  else:
+    for bb in BACKBONES:
+      for arm in ("plain", "same_real_spatial", "same_real_global"):
+        base_dir = RUNS / "all_per_image_zscore_10k_hrmix" / bb / arm
+        for p_tag in PHOTON_TAGS:
+          if p_tag == "1e6":
+            rec_1e6 = summarize_dir(base_dir, subname="best", min_seeds=args.min_seeds)
+            zeroshot[(bb, arm, "per_frame", p_tag)] = rec_1e6
+            zeroshot[(bb, arm, "equal_total", p_tag)] = rec_1e6
+            retrained[(bb, arm, "per_frame", p_tag)] = rec_1e6
+            retrained[(bb, arm, "equal_total", p_tag)] = rec_1e6
+          else:
+            zeroshot[(bb, arm, "per_frame", p_tag)] = summarize_dir(
+              base_dir, subname=f"best_phot{p_tag}", min_seeds=args.min_seeds
+            )
+            sub_eq = f"best_phot{p_tag}" if arm == "plain" else f"best_eqphot{p_tag}"
+            zeroshot[(bb, arm, "equal_total", p_tag)] = summarize_dir(
+              base_dir, subname=sub_eq, min_seeds=args.min_seeds
+            )
+            ret_pf_dir = RUNS / f"all_per_image_zscore_10k_hrmix_phot{p_tag}" / bb / arm
+            retrained[(bb, arm, "per_frame", p_tag)] = summarize_dir(
+              ret_pf_dir, subname="best", min_seeds=args.min_seeds
+            )
+            ret_eq_dir = (
+              ret_pf_dir
+              if arm == "plain"
+              else RUNS / f"all_per_image_zscore_10k_hrmix_eqphot{p_tag}" / bb / arm
+            )
+            retrained[(bb, arm, "equal_total", p_tag)] = summarize_dir(
+              ret_eq_dir, subname="best", min_seeds=args.min_seeds
+            )
 
   OUT_DIR.mkdir(parents=True, exist_ok=True)
   TABLES_DIR.mkdir(parents=True, exist_ok=True)
   plot_photon_curves(zeroshot, retrained, OUT_DIR)
 
   serializable = {
+    "mode": "legacy_e8" if args.legacy_e8 else "e8_clean",
     "zeroshot": {
       f"{bb}/{arm}/{mode}/{p}": v for (bb, arm, mode, p), v in zeroshot.items() if v is not None
     },
     "retrained": {
       f"{bb}/{arm}/{mode}/{p}": v
       for (bb, arm, mode, p), v in retrained.items()
-      if v is not None and p != "1e6"
+      if v is not None and (not args.legacy_e8 or p != "1e6")
     },
   }
   (OUT_DIR / "photon_data.json").write_text(json.dumps(serializable, indent=2))
@@ -263,6 +315,7 @@ def main() -> int:
     bb_label = BACKBONES[bb]
     rows_spec = [
       ("plain", "per_frame", "No pilots", "Total=Frame (zero-shot)", zeroshot),
+      ("plain", "per_frame", "No pilots", "Total=Frame (retrained)", retrained),
       ("same_real_global", "per_frame", "FiLM/AdaLN-Zero", "Per-Frame (zero-shot)", zeroshot),
       ("same_real_global", "equal_total", "FiLM/AdaLN-Zero", "Equal-Total $N_{\\mathrm{phot}}/5$ (zero-shot)", zeroshot),
       ("same_real_spatial", "per_frame", "Concat", "Per-Frame (zero-shot)", zeroshot),
@@ -276,10 +329,15 @@ def main() -> int:
   tex.extend(["\\hline", "\\end{tabular}", ""])
   (TABLES_DIR / "table_photons.tex").write_text("\n".join(tex))
 
+  noise_desc = (
+    "plus additive Gaussian read noise ($\\sigma_{\\text{read}} = 0.02$)"
+    if args.legacy_e8
+    else "(pure shot-noise limit, $\\sigma_{\\text{read}} = 0$, roll/shift disabled, `eval_detector_noise=True` across all $N_{\\text{phot}}$ including $10^6$; VMamba $\\eta=10^{-3}$)"
+  )
   md = [
     "## 18. Photon Budget & Detector Noise (Experiment E8, 10k, N=5, val-selected)",
     "",
-    "Evaluates and trains models on `study50_pilots_hrmix` under Poisson shot noise at $N_{\\text{phot}} \\in \\{10^2, 3\\times 10^2, 10^3, 3\\times 10^3, 10^4, 10^6\\}$ photons plus additive Gaussian read noise ($\\sigma_{\\text{read}} = 0.02$). Two photon-budget regimes are compared:",
+    f"Evaluates and trains models on `study50_pilots_hrmix` under Poisson shot noise at $N_{{\\text{{phot}}}} \\in \\{{10^2, 3\\times 10^2, 10^3, 3\\times 10^3, 10^4, 10^6\\}}$ photons {noise_desc}. Two photon-budget regimes are compared:",
     "1. **Equal-per-frame photon budget (`per_frame`):** The target symbol and each of the $K=4$ pilots receive $N_{\\text{phot}}$ photons per frame.",
     "2. **Equal-total-photon budget (`equal_total`):** The $K=4$ pilots take an equal share of the total photon budget $N_{\\text{phot}}$, so each of the $1+K=5$ frames (symbol and 4 pilots) receives $N_{\\text{phot}} / 5$ photons, matching the total photon budget of `plain` ($K=0$).",
     "",

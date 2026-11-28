@@ -33,9 +33,11 @@ sys.path.insert(0, str(ROOT / "configs"))
 PY = "/home/lzepedanunez_google_com/anaconda3/envs/jax/bin/python"
 HRMIX_MANIFEST = ROOT / "data" / "v2" / "study50_pilots_hrmix" / "manifest.json"
 RUNS_HRMIX = ROOT / "runs" / "pilot_study" / "all_per_image_zscore_10k_hrmix"
+RUNS_E8CLEAN_1E6 = ROOT / "runs" / "pilot_study" / "all_per_image_zscore_10k_hrmix_e8clean_phot1e6"
 
 TEST_RHOS = (0.0, 0.25, 0.5, 0.75, 0.9, 0.95)
 PHOTON_TAGS = ("1e2", "3e2", "1e3", "3e3", "1e4")
+PHOTON_TAGS_EQ_CLEAN = ("1e2", "3e2", "1e3", "3e3", "1e4", "1e6")
 READ_SIGMA = 0.02
 
 
@@ -73,6 +75,14 @@ def run_Needs_work(run_root: Path, mode: str) -> bool:
         return True
       if is_cond and not (run_root / "eval" / f"best_eqphot{p_tag}" / "results.h5").exists():
         return True
+  if mode == "e8_clean":
+    for p_tag in PHOTON_TAGS:
+      if not (run_root / "eval" / f"best_photclean{p_tag}" / "results.h5").exists():
+        return True
+    if is_cond:
+      for p_tag in PHOTON_TAGS_EQ_CLEAN:
+        if not (run_root / "eval" / f"best_eqphotclean{p_tag}" / "results.h5").exists():
+          return True
   return False
 
 
@@ -179,6 +189,14 @@ def ensure_shm_caches(mode: str) -> None:
       tag = f"phot_{p_val:g}"
       if not (SHM_CACHE_ROOT / tag / "DONE").exists():
         tasks.append((tag, str(HRMIX_MANIFEST), p_val, READ_SIGMA))
+  if mode == "e8_clean":
+    eff_photons = sorted(
+      {float(p) for p in PHOTON_TAGS} | {float(p) / 5.0 for p in PHOTON_TAGS_EQ_CLEAN}
+    )
+    for p_val in eff_photons:
+      tag = f"photclean_{p_val:g}"
+      if not (SHM_CACHE_ROOT / tag / "DONE").exists():
+        tasks.append((tag, str(HRMIX_MANIFEST), p_val, 0.0))
 
   if not tasks:
     return
@@ -359,7 +377,7 @@ def evaluate_arm_dir(arm_dir: Path, mode: str) -> int:
   is_cond = first_cfg.model.requires_conditioning
   k_max = first_cfg.model.conditioning.k_max if is_cond else 0
 
-  manifest_hr = DatasetManifest.load(HRMIX_MANIFEST) if mode in ("all", "e8") else None
+  manifest_hr = DatasetManifest.load(HRMIX_MANIFEST) if mode in ("all", "e8", "e8_clean") else None
   manifests_rho = {}
   if mode in ("all", "e7") and is_cond:
     for r in TEST_RHOS:
@@ -455,6 +473,48 @@ def evaluate_arm_dir(arm_dir: Path, mode: str) -> int:
             )
             print(f"  wrote {out_eq.relative_to(ROOT)}/results.h5", flush=True)
 
+    # 3. E8_clean: pure Poisson shot-noise (read_sigma=0.0) protocol-matched zero-shot sweep
+    if mode == "e8_clean" and manifest_hr is not None:
+      for p_tag in PHOTON_TAGS:
+        p_val = float(p_tag)
+        sub_pf = f"best_photclean{p_tag}"
+        out_pf = run_root / "eval" / sub_pf
+        if not (out_pf / "results.h5").exists():
+          out_pf.mkdir(parents=True, exist_ok=True)
+          evaluate_checkpoint_fast(
+            base_cfg,
+            model,
+            manifest=manifest_hr,
+            cache_tag=f"photclean_{p_val:g}",
+            output_dir=out_pf,
+            attrs={**base_attrs, "shot_noise_photons": p_val, "read_sigma": 0.0, "equal_total_photons": 0},
+          )
+          print(f"  wrote {out_pf.relative_to(ROOT)}/results.h5", flush=True)
+
+      if is_cond:
+        for p_tag in PHOTON_TAGS_EQ_CLEAN:
+          p_val = float(p_tag)
+          sub_eq = f"best_eqphotclean{p_tag}"
+          out_eq = run_root / "eval" / sub_eq
+          if not (out_eq / "results.h5").exists():
+            out_eq.mkdir(parents=True, exist_ok=True)
+            eff_p = p_val / (1.0 + k_max)
+            evaluate_checkpoint_fast(
+              base_cfg,
+              model,
+              manifest=manifest_hr,
+              cache_tag=f"photclean_{eff_p:g}",
+              output_dir=out_eq,
+              attrs={
+                **base_attrs,
+                "shot_noise_photons": eff_p,
+                "total_photons": p_val,
+                "read_sigma": 0.0,
+                "equal_total_photons": 1,
+              },
+            )
+            print(f"  wrote {out_eq.relative_to(ROOT)}/results.h5", flush=True)
+
   return 0
 
 
@@ -462,7 +522,7 @@ def main() -> int:
   ap = argparse.ArgumentParser()
   ap.add_argument("--gpus", default=",".join(str(i) for i in range(16)))
   ap.add_argument("--jobs-per-gpu", type=int, default=1)
-  ap.add_argument("--mode", choices=("all", "e7", "e8"), default="all")
+  ap.add_argument("--mode", choices=("all", "e7", "e8", "e8_clean"), default="all")
   ap.add_argument("--worker-arm-dir", default="")
   ap.add_argument("--build-cache", default="")
   ap.add_argument("--cache-manifest", default="")
@@ -482,7 +542,8 @@ def main() -> int:
     return evaluate_arm_dir(Path(args.worker_arm_dir), args.mode)
 
   todo: list[Path] = []
-  for bb_dir in sorted(RUNS_HRMIX.iterdir()):
+  runs_root = RUNS_E8CLEAN_1E6 if args.mode == "e8_clean" else RUNS_HRMIX
+  for bb_dir in sorted(runs_root.iterdir()):
     if not bb_dir.is_dir():
       continue
     for arm in ("plain", "same_real_global", "same_real_spatial"):

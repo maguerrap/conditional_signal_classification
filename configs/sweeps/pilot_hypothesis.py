@@ -1,7 +1,7 @@
 """Controlled sweep testing the adaptive-optics pilot conditioning hypothesis.
 
-Compares five matched arms per architecture and seed on the 13-shard 50x50 basis-pilot dataset
-(``configs/data/study50_pilots.py``):
+Compares five matched arms per architecture and seed on the 13-shard 50x50 anti-aliased
+basis-pilot dataset (`study50_pilots_hrmix`, configured via ``configs/data/study50_pilots.py``):
 
 1. ``plain``: Unconditioned baseline (``mechanism="none"``).
 2. ``same_cn2_global``: Statistical channel conditioning with global pooling
@@ -525,8 +525,10 @@ def _get_single_sweep(env_overrides: dict[str, str] | None = None) -> list[Exper
   family = module.FAMILY
   train_view, val_view, extra_test = (f"{family}/{v}" for v in _SCENARIO_VIEWS[scenario])
 
-  # Clean detector noise only (no random rotation/shift unless requested) so spatial pilot
-  # alignment matches the physical single-camera optical setup.
+  # Augmentation mode: "none" uses AugmentConfig() defaults (roll/shift + 1e6 shot + 0.02 read);
+  # "detector" sets shot_noise_photons=1e6, read_sigma=0.02 while inheriting AugmentConfig's
+  # default small camera-frame roll (±5°) and shift (±3 px). Photon-budget sweeps override this
+  # below with roll_deg=(0, 0), shift_px=(0, 0), and eval_detector_noise=True.
   augment_mode = env.get("CSC_PILOT_AUGMENT", "detector")
   if augment_mode == "none":
     augment = AugmentConfig()
@@ -548,22 +550,24 @@ def _get_single_sweep(env_overrides: dict[str, str] | None = None) -> list[Exper
   test_datasets = (*module.PER_CN2_TEST, extra_test)
   evaluation = EvalConfig(datasets=test_datasets, save_predictions=False, bootstrap=200)
   lr_env = env.get("CSC_PILOT_LR", "1e-3").strip()
-  hero_lrs: dict[str, str] = {}
-  if lr_env.lower() == "best":
+  best_lrs: dict[str, str] = {}
+  if lr_env.lower() in ("best", "best_e8clean"):
     import json
 
-    hero_json = CONFIG_ROOT.parent / "optics_letters" / "figures" / "hero" / "hero_data.json"
-    hero_data = json.loads(hero_json.read_text())
-    hero_lrs = {k: str(v["lr"]) for k, v in hero_data.items() if isinstance(v, dict) and "lr" in v}
+    best_lrs_json = CONFIG_ROOT / "sweeps" / "best_lrs.json"
+    best_lrs = {str(k): str(v) for k, v in json.loads(best_lrs_json.read_text()).items()}
 
   warmup_steps = int(env.get("CSC_PILOT_WARMUP", str(max(100, steps // 20))))
 
   def _make_optim(backbone: str, arm: str) -> OptimConfig:
-    if lr_env.lower() == "best":
+    if lr_env.lower() in ("best", "best_e8clean"):
       key = f"{backbone}/{arm}"
-      if key not in hero_lrs:
-        raise KeyError(f"Missing best LR in hero_data.json for {key!r}")
-      peak_lr = float(hero_lrs[key])
+      if key not in best_lrs:
+        raise KeyError(f"Missing best LR in best_lrs.json for {key!r}")
+      if lr_env.lower() == "best_e8clean" and backbone == "vmamba":
+        peak_lr = 1e-3
+      else:
+        peak_lr = float(best_lrs[key])
     else:
       peak_lr = float(lr_env)
     return OptimConfig(
@@ -748,7 +752,7 @@ def get_sweep() -> list[ExperimentConfig]:
       out.extend(_get_single_sweep(b))
     return out
 
-  if multi == "e4_all":
+  if multi == "e4_hrmix":
     base_20k = {
       "CSC_PILOT_STEPS": "20000",
       "CSC_PILOT_WARMUP": "1000",
@@ -761,9 +765,30 @@ def get_sweep() -> list[ExperimentConfig]:
       "CSC_PILOT_SUBSET": "",
       "CSC_PILOT_SUBSETS": "",
     }
+    base_warm = {
+      **base_10k,
+      "CSC_PILOT_SCENARIO": "all",
+      "CSC_PILOT_K_MAX": "4",
+      "CSC_PILOT_K_TRAIN": "fixed",
+      "CSC_PILOT_LR": "1e-3",
+      "CSC_PILOT_WARMSTART_ROOT": "runs/pilot_study/all_per_image_zscore_10k_hrmix",
+      "CSC_PILOT_BACKBONES": bb10,
+      "CSC_PILOT_ARMS": "same_real_global,same_real_spatial",
+      "CSC_PILOT_SUBSET": "",
+      "CSC_PILOT_SUBSETS": "",
+    }
     return [
-      *_get_single_sweep({**base_20k, "CSC_PILOT_LR": "1e-3", "CSC_PILOT_TAG_SUFFIX": "_20k_lr1e-3"}),
-      *_get_single_sweep({**base_20k, "CSC_PILOT_LR": "best", "CSC_PILOT_TAG_SUFFIX": "_20k_bestlr"}),
+      *_get_single_sweep({**base_20k, "CSC_PILOT_LR": "best", "CSC_PILOT_TAG_SUFFIX": "_20k_hrmix_bestlr"}),
+      *_get_single_sweep({
+        **base_warm,
+        "CSC_PILOT_FREEZE_BACKBONE": "1",
+        "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_warm_frozen",
+      }),
+      *_get_single_sweep({
+        **base_warm,
+        "CSC_PILOT_FREEZE_BACKBONE": "0",
+        "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_warm_finetune",
+      }),
     ]
 
   if multi == "e8_all":
@@ -844,5 +869,71 @@ def get_sweep() -> list[ExperimentConfig]:
     for b in e8_blocks:
       out_e8.extend(_get_single_sweep(b))
     return out_e8
+
+  if multi == "e8_clean":
+    # Clean, protocol-matched, shortcut-free photon-budget sweep (pure Poisson shot noise,
+    # read_sigma=0.0, roll=0, shift=0, eval_detector_noise=True across ALL photon levels
+    # including a protocol-matched 1e6 anchor; VMamba LR=1e-3 to prevent low-photon collapse).
+    photon_levels_low = ("1e2", "3e2", "1e3", "3e3", "1e4")
+    e8c_base = {
+      **base_10k,
+      "CSC_PILOT_SCENARIO": "all",
+      "CSC_PILOT_K_MAX": "4",
+      "CSC_PILOT_K_TRAIN": "fixed",
+      "CSC_PILOT_LR": "best_e8clean",
+      "CSC_PILOT_READ_SIGMA": "0.0",
+      "CSC_PILOT_BACKBONES": bb4,
+      "CSC_PILOT_SUBSET": "",
+      "CSC_PILOT_SUBSETS": "",
+    }
+    e8c_blocks: list[dict[str, str]] = [
+      # 1. Protocol-matched 1e6 anchor (plain, same_real_spatial, same_real_global + eqphot1e6)
+      {
+        **e8c_base,
+        "CSC_PILOT_PHOTONS": "1e6",
+        "CSC_PILOT_EQUAL_PHOTONS": "0",
+        "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_e8clean_phot1e6",
+        "CSC_PILOT_ARMS": "plain,same_real_spatial,same_real_global",
+      },
+      {
+        **e8c_base,
+        "CSC_PILOT_PHOTONS": "1e6",
+        "CSC_PILOT_EQUAL_PHOTONS": "1",
+        "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_e8clean_eqphot1e6",
+        "CSC_PILOT_ARMS": "same_real_spatial",
+      },
+      # 2. Lower photon budgets: plain + same_real_spatial (per-frame)
+      *(
+        {
+          **e8c_base,
+          "CSC_PILOT_PHOTONS": p,
+          "CSC_PILOT_EQUAL_PHOTONS": "0",
+          "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_e8clean_phot{p}",
+          "CSC_PILOT_ARMS": "plain,same_real_spatial",
+        }
+        for p in photon_levels_low
+      ),
+      # 3. Lower photon budgets: same_real_spatial (equal-total P/5)
+      *(
+        {
+          **e8c_base,
+          "CSC_PILOT_PHOTONS": p,
+          "CSC_PILOT_EQUAL_PHOTONS": "1",
+          "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_e8clean_eqphot{p}",
+          "CSC_PILOT_ARMS": "same_real_spatial",
+        }
+        for p in photon_levels_low
+      ),
+    ]
+    out_e8c: list[ExperimentConfig] = []
+    for b in e8c_blocks:
+      out_e8c.extend(_get_single_sweep(b))
+    return out_e8c
+
+  if multi:
+    raise ValueError(
+      f"Unknown CSC_PILOT_MULTI_QUEUE={multi!r}; expected one of "
+      "'hrmix_all', 'e4_hrmix', 'e8_all', 'e8_clean', or empty"
+    )
 
   return _get_single_sweep()

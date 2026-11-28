@@ -153,7 +153,7 @@ def plot_rho_curves(zeroshot: dict, retrained: dict, plain_base: dict, out_dir: 
         color="0.6",
         alpha=0.16,
         zorder=1,
-        label="Plain ($K=0$) range" if ax_idx == 0 else None,
+        label="No pilots ($K=0$)" if ax_idx == 0 else None,
       )
       ax.axhline(
         float(np.mean(plain_vals)),

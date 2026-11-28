@@ -32,10 +32,17 @@ from scripts.paper.plot_hero import (
   _latest_finished_run_per_seed,
 )
 
-HERO_JSON = ROOT / "optics_letters" / "figures" / "hero" / "hero_data.json"
 TEX_OUT = ROOT / "optics_letters" / "figures" / "tables" / "table_null.tex"
 JSON_OUT = ROOT / "optics_letters" / "figures" / "table_null.json"
 RESULTS_MD = ROOT / "docs" / "PILOT_HYPOTHESIS_RESULTS.md"
+
+
+def _read_run_lr(run: Path) -> str:
+  cfg_path = run / "config.json"
+  if cfg_path.is_file():
+    peak = json.loads(cfg_path.read_text())["optim"]["schedule"]["peak"]
+    return f"{float(peak):g}"
+  return "unknown"
 
 
 def read_eval_subdir(run: Path, subname: str = "best") -> dict | None:
@@ -61,12 +68,11 @@ def read_eval_subdir(run: Path, subname: str = "best") -> dict | None:
   }
 
 
-def collect_best_lr_runs(hero_data: dict) -> list[Path]:
+def collect_best_lr_runs() -> list[Path]:
   run_dirs: list[Path] = []
   for bb in BACKBONES:
     for arm in ("same_real_global", "same_real_spatial"):
-      lr = hero_data[f"{bb}/{arm}"]["lr"]
-      arm_dir = RUNS / f"all_per_image_zscore_10k_lr{lr}" / bb / arm
+      arm_dir = RUNS / "all_per_image_zscore_10k_hrmix" / bb / arm
       run_dirs.extend(_latest_finished_run_per_seed(arm_dir))
   return run_dirs
 
@@ -74,16 +80,17 @@ def collect_best_lr_runs(hero_data: dict) -> list[Path]:
 def main() -> int:
   ap = argparse.ArgumentParser()
   ap.add_argument("--run-eval", action="store_true", help="run eval_many.py --shuffle-pilots first")
-  ap.add_argument("--gpus", default="0-13")
+  ap.add_argument("--gpus", default="0-15")
   ap.add_argument("--jobs-per-gpu", type=int, default=2)
   args = ap.parse_args()
 
-  hero_data = json.loads(HERO_JSON.read_text())
   if args.run_eval:
-    run_dirs = collect_best_lr_runs(hero_data)
+    run_dirs = collect_best_lr_runs()
     cmd = [
       sys.executable,
       str(ROOT / "scripts" / "paper" / "eval_many.py"),
+      "--manifest",
+      str(ROOT / "data" / "v2" / "study50_pilots_hrmix" / "manifest.json"),
       "--name",
       "best_shuffled",
       "--shuffle-pilots",
@@ -100,13 +107,13 @@ def main() -> int:
   for bb, bb_label in BACKBONES.items():
     row: dict = {"backbone": bb, "backbone_label": bb_label}
     for arm in ("plain", "same_real_global", "same_real_spatial"):
-      lr = hero_data[f"{bb}/{arm}"]["lr"]
-      arm_dir = RUNS / f"all_per_image_zscore_10k_lr{lr}" / bb / arm
+      arm_dir = RUNS / "all_per_image_zscore_10k_hrmix" / bb / arm
       seeds = _latest_finished_run_per_seed(arm_dir)
       recs = [read_eval_subdir(r, "best") for r in seeds]
       recs = [r for r in recs if r is not None]
       if len(recs) < 5:
-        raise RuntimeError(f"Missing best eval for {bb}/{arm} at lr={lr}: found {len(recs)}/5")
+        raise RuntimeError(f"Missing best eval for {bb}/{arm} in {arm_dir}: found {len(recs)}/5")
+      lr = _read_run_lr(seeds[0])
       row[f"{arm}_lr"] = lr
       row[f"{arm}_overall_mean"] = float(np.mean([r["overall"] for r in recs]))
       row[f"{arm}_overall_std"] = float(np.std([r["overall"] for r in recs], ddof=1))

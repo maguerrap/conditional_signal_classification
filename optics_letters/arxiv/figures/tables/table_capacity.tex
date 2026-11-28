@@ -1,0 +1,17 @@
+\begin{tabular}{lrrrrrrrrc}
+\hline
+Backbone & \multicolumn{2}{c}{No pilots, base} & \multicolumn{2}{c}{No pilots, large} & \multicolumn{2}{c}{FiLM/AdaLN-Zero} & \multicolumn{2}{c}{Concat} & $\eta_\mathrm{large}$ \\
+ & Params (M) & Acc. (\%) & Params (M) & Acc. (\%) & Params (M) & Acc. (\%) & Params (M) & Acc. (\%) & \\
+\hline
+CNN-3 & 0.12 & $36.7\pm1.0$ & 0.47 & $37.6\pm0.6$ & 0.36 & $73.4\pm1.0$ & 0.12 & $98.5\pm0.3$ & $1\times10^{-2}$ \\
+ResNet-18 (GN) & 2.78 & $38.6\pm1.2$ & 11.1 & $38.3\pm1.8$ & 3.08 & $71.9\pm5.5$ & 2.78 & $99.1\pm0.1$ & $1\times10^{-2}$ \\
+ConvNeXt-F & 1.52 & $37.9\pm0.9$ & 5.96 & $38.1\pm0.7$ & 1.79 & $72.2\pm1.6$ & 1.52 & $97.4\pm0.2$ & $1\times10^{-2}$ \\
+ShuffleNet-V2 & 0.12 & $37.0\pm1.2$ & 0.46 & $37.3\pm1.2$ & 0.40 & $76.4\pm1.0$ & 0.12 & $98.3\pm0.2$ & $1\times10^{-3}$ \\
+FNO-2D & 9.47 & $38.0\pm0.9$ & 37.9 & $39.0\pm0.5$ & 9.72 & $68.2\pm0.9$ & 9.47 & $98.5\pm0.2$ & $1\times10^{-4}$ \\
+MLP-Mixer & 1.90 & $37.0\pm0.3$ & 7.35 & $36.5\pm1.0$ & 2.39 & $73.4\pm1.4$ & 1.92 & $96.5\pm0.6$ & $3\times10^{-3}$ \\
+ViT-Tiny & 2.68 & $33.5\pm1.1$ & 10.7 & $35.2\pm0.5$ & 3.75 & $70.9\pm2.0$ & 2.70 & $96.7\pm0.5$ & $3\times10^{-4}$ \\
+Swin-Tiny & 2.08 & $32.2\pm0.7$ & 8.30 & $33.4\pm1.1$ & 3.01 & $73.7\pm0.5$ & 2.09 & $94.0\pm0.3$ & $3\times10^{-4}$ \\
+Funnel-ViT & 3.57 & $32.8\pm1.0$ & 14.2 & $35.3\pm0.3$ & 4.84 & $71.4\pm2.8$ & 3.59 & $96.5\pm0.4$ & $3\times10^{-4}$ \\
+VMamba & 0.22 & $35.1\pm1.0$ & 0.77 & $34.2\pm0.6$ & 0.50 & $70.2\pm1.2$ & 0.23 & $94.7\pm0.4$ & $1\times10^{-3}$ \\
+\hline
+\end{tabular}

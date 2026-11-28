@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Experiment E2: Pilot-Count Scaling K in {0, 1, 2, 3, 4} (Fixed-K, Variable-K, and Pilot Identity).
 
-Reads (preferring `_10k_hrmix*` from queue v2, with fallback to original `_10k_*` if `--allow-original`):
+Reads exclusively from the anti-aliased `study50_pilots_hrmix` runs (`_10k_hrmix*`):
   - K=0 baseline (`plain`) and K=4 baseline (`same_real_global`, `same_real_spatial`) from
-    `runs/pilot_study/all_per_image_zscore_10k_hrmix/{bb}/{arm}` (or validation-best 10k run).
+    `runs/pilot_study/all_per_image_zscore_10k_hrmix/{bb}/{arm}`.
   - E2a Fixed-K (K in {1, 2, 3}): `runs/pilot_study/all_per_image_zscore_10k_hrmix_kfix{K}/{bb}/{arm}`
   - E2b Variable-K (K in {0, 1, 2, 3, 4}): `runs/pilot_study/all_per_image_zscore_10k_hrmix_kuni/{bb}/{arm}`
     evaluated under `eval/best_k{K}/results.h5`
@@ -40,7 +40,6 @@ from scripts.paper.plot_hero import (
   set_style,
 )
 
-HERO_JSON = ROOT / "optics_letters" / "figures" / "hero" / "hero_data.json"
 OUT_DIR = ROOT / "optics_letters" / "figures" / "k_scaling"
 TABLES_DIR = ROOT / "optics_letters" / "figures" / "tables"
 RESULTS_MD = ROOT / "docs" / "PILOT_HYPOTHESIS_RESULTS.md"
@@ -90,16 +89,6 @@ def summarize_dir(arm_dir: Path, subname: str = "best", min_seeds: int = 5) -> d
     "strong_mean": float(np.mean([r["strong"] for r in recs])),
     "strong_std": float(np.std([r["strong"] for r in recs], ddof=1)),
   }
-
-
-def summarize_first_available(
-  arm_dirs: list[Path], subname: str = "best", min_seeds: int = 5
-) -> dict | None:
-  for d in arm_dirs:
-    res = summarize_dir(d, subname=subname, min_seeds=min_seeds)
-    if res is not None:
-      return res
-  return None
 
 
 def fmt(rec: dict | None, field: str = "overall") -> str:
@@ -170,56 +159,38 @@ def main() -> int:
   ap.add_argument("--min-seeds", type=int, default=5)
   args = ap.parse_args()
 
-  hero_data = json.loads(HERO_JSON.read_text())
   fixed_k: dict = {}
   var_k: dict = {}
   id_k1: dict = {}
 
   for bb in BACKBONES:
-    lr_plain = hero_data[f"{bb}/plain"]["lr"]
-    plain_rec = summarize_first_available(
-      [
-        RUNS / "all_per_image_zscore_10k_hrmix" / bb / "plain",
-        RUNS / f"all_per_image_zscore_10k_lr{lr_plain}" / bb / "plain",
-      ],
+    plain_rec = summarize_dir(
+      RUNS / "all_per_image_zscore_10k_hrmix" / bb / "plain",
       subname="best",
       min_seeds=args.min_seeds,
     )
     for arm in ("same_real_global", "same_real_spatial"):
       fixed_k[(bb, arm, 0)] = plain_rec
       for k in (1, 2, 3):
-        fixed_k[(bb, arm, k)] = summarize_first_available(
-          [
-            RUNS / f"all_per_image_zscore_10k_hrmix_kfix{k}" / bb / arm,
-            RUNS / f"all_per_image_zscore_10k_kfix{k}" / bb / arm,
-          ],
+        fixed_k[(bb, arm, k)] = summarize_dir(
+          RUNS / f"all_per_image_zscore_10k_hrmix_kfix{k}" / bb / arm,
           subname="best",
           min_seeds=args.min_seeds,
         )
-      lr_arm = hero_data[f"{bb}/{arm}"]["lr"]
-      fixed_k[(bb, arm, 4)] = summarize_first_available(
-        [
-          RUNS / "all_per_image_zscore_10k_hrmix" / bb / arm,
-          RUNS / f"all_per_image_zscore_10k_lr{lr_arm}" / bb / arm,
-        ],
+      fixed_k[(bb, arm, 4)] = summarize_dir(
+        RUNS / "all_per_image_zscore_10k_hrmix" / bb / arm,
         subname="best",
         min_seeds=args.min_seeds,
       )
       for k in range(5):
-        var_k[(bb, arm, k)] = summarize_first_available(
-          [
-            RUNS / "all_per_image_zscore_10k_hrmix_kuni" / bb / arm,
-            RUNS / "all_per_image_zscore_10k_kuni" / bb / arm,
-          ],
+        var_k[(bb, arm, k)] = summarize_dir(
+          RUNS / "all_per_image_zscore_10k_hrmix_kuni" / bb / arm,
           subname=f"best_k{k}",
           min_seeds=args.min_seeds,
         )
       for p in range(4):
-        id_k1[(bb, arm, p)] = summarize_first_available(
-          [
-            RUNS / f"all_per_image_zscore_10k_hrmix_k1_p{p}" / bb / arm,
-            RUNS / f"all_per_image_zscore_10k_k1_p{p}" / bb / arm,
-          ],
+        id_k1[(bb, arm, p)] = summarize_dir(
+          RUNS / f"all_per_image_zscore_10k_hrmix_k1_p{p}" / bb / arm,
           subname="best",
           min_seeds=args.min_seeds,
         )

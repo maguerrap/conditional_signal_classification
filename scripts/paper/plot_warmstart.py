@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Appendix figure: training regimes (warm start vs. from scratch) with a compute-matched control.
 
-For every backbone, overall test accuracy (all 13 C_n^2 levels, original dataset, mean +- sample
-std over 5 seeds) of
+For every backbone, overall test accuracy (all 13 C_n^2 levels, anti-aliased `study50_pilots_hrmix`
+dataset, mean +- sample std over 5 seeds) of
   - the unconditioned model trained for 10k steps (validation-best LR) and for 20k steps
     (validation-best LR) -- the 20k model is compute-matched to warm start (10k + 10k steps);
   - pilot conditioning added to the pre-trained 10k unconditioned backbone (lr 1e-3) with the
@@ -24,11 +24,15 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.paper.plot_hero import (  # noqa: E402
-  BACKBONES, ROOT, RUNS, _latest_finished_run_per_seed, _read_run, set_style,
+  BACKBONES,
+  ROOT,
+  RUNS,
+  _latest_finished_run_per_seed,
+  _read_run,
+  set_style,
 )
 
 OUT = ROOT / "optics_letters" / "figures" / "warmstart"
-LRS = json.loads((ROOT / "optics_letters" / "figures" / "hero" / "hero_data.json").read_text())
 
 # key, label, colour, marker
 REGIMES = [
@@ -48,16 +52,15 @@ def cell(directory: Path) -> np.ndarray:
 def collect() -> dict:
   data: dict = {}
   for bb in BACKBONES:
-    plain_lr = LRS[f"{bb}/plain"]["lr"]
-    plain10 = cell(RUNS / f"all_per_image_zscore_10k_lr{plain_lr}" / bb / "plain")
-    plain20 = cell(RUNS / "all_per_image_zscore_20k_bestlr" / bb / "plain")
+    plain10 = cell(RUNS / "all_per_image_zscore_10k_hrmix" / bb / "plain")
+    plain20 = cell(RUNS / "all_per_image_zscore_20k_hrmix_bestlr" / bb / "plain")
     for arm in ("same_real_global", "same_real_spatial"):
-      lr = LRS[f"{bb}/{arm}"]["lr"]
       data[(bb, arm)] = {
-        "plain10": plain10, "plain20": plain20,
-        "frozen": cell(RUNS / "all_per_image_zscore_10k_warm_frozen" / bb / arm),
-        "warmft": cell(RUNS / "all_per_image_zscore_10k_warm_finetune" / bb / arm),
-        "scratch": cell(RUNS / f"all_per_image_zscore_10k_lr{lr}" / bb / arm),
+        "plain10": plain10,
+        "plain20": plain20,
+        "frozen": cell(RUNS / "all_per_image_zscore_10k_hrmix_warm_frozen" / bb / arm),
+        "warmft": cell(RUNS / "all_per_image_zscore_10k_hrmix_warm_finetune" / bb / arm),
+        "scratch": cell(RUNS / "all_per_image_zscore_10k_hrmix" / bb / arm),
       }
   return data
 
@@ -81,7 +84,7 @@ def plot(data: dict) -> None:
     for i in range(len(order)):
       if i % 2 == 0:
         ax.axhspan(i - 0.5, i + 0.5, color="0.95", zorder=0, lw=0)
-    ax.set_xlim(72, 100.5)
+    ax.set_xlim(60, 101.0)
     ax.set_xlabel("Overall test accuracy (%)")
     ax.set_title(title, fontsize=7, fontweight="bold", loc="left")
     ax.grid(axis="x", color="0.88", lw=0.5)

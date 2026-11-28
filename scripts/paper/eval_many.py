@@ -30,7 +30,7 @@ def build_parser() -> argparse.ArgumentParser:
   )
   ap.add_argument(
     "--manifest",
-    default=str(ROOT / "data" / "v2" / "study50_pilots" / "manifest.json"),
+    default=str(ROOT / "data" / "v2" / "study50_pilots_hrmix" / "manifest.json"),
     help="dataset manifest.json",
   )
   ap.add_argument("--checkpoint", default="best", help="checkpoint name ('best' or 'final')")

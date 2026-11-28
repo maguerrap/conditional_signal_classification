@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Experiment E6: Turbulence Simulation Diagnostics & High-Cn2 Plain-Accuracy Uptick Analysis.
+"""Experiment E6: Turbulence Simulation Diagnostics on the Anti-Aliased Dataset (`study50_pilots_hrmix`).
 
 Computes from the physical simulator (`csc.generate`) and the held-out test shards
-(`data/v2/study50_pilots/test/csc-v2_cn2-*_test.h5`) plus trained 10k-step `plain` evaluations
-(`runs/pilot_study/all_per_image_zscore_10k_lr*/**/results.h5`):
-  1. Analytical Rytov variance sigma_R^2, plane-wave Fried parameter r_0, and grid sampling ratio r_0 / dx.
+(`data/v2/study50_pilots_hrmix/manifest.json`) plus trained 10k-step `plain` evaluations
+(`runs/pilot_study/all_per_image_zscore_10k_hrmix/*/plain/**/results.h5`):
+  1. Analytical PWE Rytov variance sigma_R^2 = 1.23 * C_n^2 * k_0^(7/6) * n_0^(-5/6) * L^(11/6),
+     plane-wave Fried parameter r_0 = (0.423 * k_0^2 * C_n^2 * L)^(-3/5), and grid sampling ratio
+     r_0 / dx using each shard's true HDF5 `sim_resolution` / `dx` / `sensor_pool`.
   2. Phase-screen adjacent-pixel differences, cumulative 100-screen step phase differences, and
      phase structure function D_phi(dx) vs. 6.88 * (dx / r_0)^(5/3).
-  3. Unbinned (500x500) vs. 10x10-binned (50x50) scintillation index sigma_I^2, within-class
+  3. Unbinned vs. detector-binned (50x50) scintillation index sigma_I^2, within-class
      cosine similarity of per_image_zscore test images, LOO centroid accuracy, and 10-backbone
      mean `plain` test accuracy across all 13 Cn^2 levels.
   4. Resolution sensitivity control comparing default (N=500, dx=1e-4 m, nz=100) against
@@ -22,7 +24,6 @@ Writes:
 
 from __future__ import annotations
 
-import glob
 import json
 import os
 from pathlib import Path
@@ -38,6 +39,8 @@ from csc.generate.medium import build_volume
 from csc.generate.simulate import Propagator
 
 ROOT = Path(__file__).resolve().parents[2]
+HRMIX_DIR = ROOT / "data" / "v2" / "study50_pilots_hrmix"
+HRMIX_MANIFEST = HRMIX_DIR / "manifest.json"
 RESULTS_MD = ROOT / "docs" / "PILOT_HYPOTHESIS_RESULTS.md"
 TEX_OUT = ROOT / "optics_letters" / "figures" / "tables" / "turbulence_diagnostics.tex"
 JSON_OUT = ROOT / "optics_letters" / "figures" / "turbulence_diagnostics.json"
@@ -54,32 +57,40 @@ BACKBONES = [
   "funnel_vit",
   "vmamba",
 ]
-LRS = ["1e-4", "3e-4", "1e-3", "3e-3", "5e-3", "1e-2"]
+
+
+def _read_lr(run_dir: Path) -> str:
+  cfg_path = run_dir / "config.json"
+  if cfg_path.is_file():
+    peak = json.loads(cfg_path.read_text())["optim"]["schedule"]["peak"]
+    return f"{float(peak):g}"
+  return "unknown"
 
 
 def load_best_plain_per_cn2() -> tuple[np.ndarray, dict[str, dict]]:
-  """Load validation-selected best-LR 10k-step `plain` test accuracy per Cn2 across 10 backbones."""
+  """Load validation-selected 10k-step `plain` test accuracy per Cn2 from `hrmix` across 10 backbones."""
   per_bb_curves = {}
   for bb in BACKBONES:
-    best_lr = None
-    best_val = -1.0
-    best_curves = None
-    for lr in LRS:
-      tag = f"all_per_image_zscore_10k_lr{lr}"
-      run_dirs = sorted(
-        glob.glob(str(ROOT / "runs" / "pilot_study" / tag / bb / "plain" / "seed*" / "*"))
-      )
-      vals = []
-      curves = []
-      for rd in run_dirs:
-        rd_path = Path(rd)
-        s_path = rd_path / "summary.json"
-        h5_path = rd_path / "eval" / "best" / "results.h5"
-        if not (s_path.is_file() and h5_path.is_file()):
+    arm_dir = ROOT / "runs" / "pilot_study" / "all_per_image_zscore_10k_hrmix" / bb / "plain"
+    vals = []
+    curves = []
+    best_lr = "unknown"
+    if arm_dir.exists():
+      for seed_dir in sorted(arm_dir.glob("seed*")):
+        cands = [
+          p
+          for p in seed_dir.iterdir()
+          if (p / "DONE").is_file()
+          and (p / "summary.json").is_file()
+          and (p / "eval" / "best" / "results.h5").is_file()
+        ]
+        if not cands:
           continue
-        summary = json.loads(s_path.read_text())
+        rd_path = max(cands, key=lambda p: p.stat().st_mtime)
+        best_lr = _read_lr(rd_path)
+        summary = json.loads((rd_path / "summary.json").read_text())
         vals.append(float(summary["best_value"]))
-        with h5py.File(h5_path, "r") as f:
+        with h5py.File(rd_path / "eval" / "best" / "results.h5", "r") as f:
           tbl = f["table"][:]
           test_rows = [
             row
@@ -89,60 +100,92 @@ def load_best_plain_per_cn2() -> tuple[np.ndarray, dict[str, dict]]:
           ]
           test_rows.sort(key=lambda r: float(r["cn2"]))
           curves.append([float(r["value"]) for r in test_rows])
-      if len(vals) == 5 and len(curves) == 5:
-        mean_val = float(np.mean(vals))
-        if mean_val > best_val:
-          best_val = mean_val
-          best_lr = lr
-          best_curves = np.array(curves, dtype=np.float64)
-    if best_curves is not None:
+    if len(vals) >= 5 and len(curves) >= 5:
+      arr = np.array(curves, dtype=np.float64)
       per_bb_curves[bb] = {
         "best_lr": best_lr,
-        "val_mean": best_val,
-        "cn2_mean": best_curves.mean(axis=0),
-        "cn2_std": best_curves.std(axis=0, ddof=1),
+        "val_mean": float(np.mean(vals)),
+        "cn2_mean": arr.mean(axis=0),
+        "cn2_std": arr.std(axis=0, ddof=1),
       }
   all_bb_mean = np.mean([v["cn2_mean"] for v in per_bb_curves.values()], axis=0)
   return all_bb_mean, per_bb_curves
 
 
-def compute_shard_and_phase_metrics() -> list[dict]:
-  """Compute analytical, phase-screen, unbinned/binned scintillation, and test-shard metrics."""
-  cfg = GenerateConfig(n_pilots=1, sensor_pool=1)
-  sim_cfg = cfg.simulation_config()
-  k = float(2.0 * np.pi * cfg.n0 / cfg.wavelength)
-  k0 = float(2.0 * np.pi / cfg.wavelength)
-  L = float(cfg.path_length)
-  dx = float(cfg.dx)
-  dz = float(cfg.dz)
-  nz = int(cfg.nz)
-  pool = 10
+def _resolve_test_shards(manifest_path: Path) -> dict[int, Path]:
+  manifest = json.loads(manifest_path.read_text())
+  mroot = manifest_path.parent
+  out: dict[int, Path] = {}
+  for entry in manifest.get("shards", []):
+    if entry.get("split") != "test":
+      continue
+    c = float(entry["cn2"])
+    i = int(np.argmin(np.abs(np.log(CN2_GRID) - np.log(c))))
+    p = Path(entry["path"])
+    if not p.is_absolute():
+      p = mroot / p
+    out[i] = p
+  return out
 
-  prop_unbin = Propagator(cfg)
+
+def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> list[dict]:
+  """Compute analytical PWE, phase-screen, unbinned/binned scintillation, and test-shard metrics."""
+  base_cfg = GenerateConfig(n_pilots=1, sensor_pool=1)
+  k0 = float(2.0 * np.pi / base_cfg.wavelength)
+  n0 = float(base_cfg.n0)
+  L = float(base_cfg.path_length)
+  dz = float(base_cfg.dz)
+  nz = int(base_cfg.nz)
+
   coeff_lg01 = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.complex64)
+  prop_cache: dict[tuple[int, float, int], tuple[GenerateConfig, Propagator, np.ndarray]] = {}
 
-  # Central ring ROI for LG_{0,1}
-  N = cfg.resolution
-  yy, xx = np.ogrid[:N, :N]
-  r_phys = np.sqrt((xx - N / 2) ** 2 + (yy - N / 2) ** 2) * dx
-  ring_mask_unbin = (r_phys >= 0.8e-3) & (r_phys <= 3.5e-3)
+  def _get_prop(sim_res: int, dx_val: float, pml_w: int):
+    key = (sim_res, dx_val, pml_w)
+    if key not in prop_cache:
+      cfg = GenerateConfig(
+        resolution=sim_res, dx=dx_val, dz=dz, nz=nz, pml_width=pml_w, n_pilots=1, sensor_pool=1
+      )
+      yy, xx = np.ogrid[:sim_res, :sim_res]
+      r_phys = np.sqrt((xx - sim_res / 2) ** 2 + (yy - sim_res / 2) ** 2) * dx_val
+      ring_mask = (r_phys >= 0.8e-3) & (r_phys <= 3.5e-3)
+      prop_cache[key] = (cfg, Propagator(cfg), ring_mask)
+    return prop_cache[key]
 
-  Nb = N // pool
-  db = dx * pool
-  yyb, xxb = np.ogrid[:Nb, :Nb]
-  rb_phys = np.sqrt((xxb - Nb / 2) ** 2 + (yyb - Nb / 2) ** 2) * db
-  ring_mask_bin = (rb_phys >= 0.8e-3) & (rb_phys <= 3.5e-3)
-
+  test_shards = _resolve_test_shards(manifest_path)
   plain_mean_curve, per_bb_plain = load_best_plain_per_cn2()
   resnet_plain_curve = per_bb_plain["resnet"]["cn2_mean"]
   fno_plain_curve = per_bb_plain["fno"]["cn2_mean"]
 
   rows = []
   for idx, cn2 in enumerate(CN2_GRID):
-    rytov = float(1.23 * (k ** (7.0 / 6.0)) * cn2 * (L ** (11.0 / 6.0)))
-    r0 = float((0.423 * (k**2) * cn2 * L) ** (-3.0 / 5.0))
+    # Exact PWE formulas (Eq. (2) / Appendix B):
+    #   sigma_R^2 = 1.23 * C_n^2 * k_0^(7/6) * n_0^(-5/6) * L^(11/6)
+    #   r_0       = (0.423 * k_0^2 * C_n^2 * L)^(-3/5)
+    rytov = float(1.23 * (k0 ** (7.0 / 6.0)) * (n0 ** (-5.0 / 6.0)) * cn2 * (L ** (11.0 / 6.0)))
+    r0 = float((0.423 * (k0**2) * cn2 * L) ** (-3.0 / 5.0))
+
+    # Held-out test shard statistics (50 realizations x 15 classes = 750 samples)
+    shard_path = test_shards[idx]
+    with h5py.File(shard_path, "r") as f:
+      sim_res = int(f.attrs.get("sim_resolution", 500))
+      dx = float(f.attrs.get("dx", 1e-4))
+      pool = int(f.attrs.get("sensor_pool", 10))
+      Nb = int(f.attrs.get("resolution", sim_res // pool))
+      psi_sym = f["psi_symbol"][:]  # (50, 15, 50, 50)
+      psi_pil = f["psi_pilot"][:, 0, 0, :, :]  # (50, 50, 50) for class 0, pilot 0 (LG_{0,1})
+
+    pml_w = 80 if sim_res >= 1000 else 40
+    cfg, prop_unbin, ring_mask_unbin = _get_prop(sim_res, dx, pml_w)
+    sim_cfg = cfg.simulation_config()
+
+    db = dx * pool
     r0_over_dx = r0 / dx
     r0_over_bin = r0 / db
+
+    yyb, xxb = np.ogrid[:Nb, :Nb]
+    rb_phys = np.sqrt((xxb - Nb / 2) ** 2 + (yyb - Nb / 2) ** 2) * db
+    ring_mask_bin = (rb_phys >= 0.8e-3) & (rb_phys <= 3.5e-3)
 
     andrews_si = float(
       np.exp(
@@ -152,17 +195,38 @@ def compute_shard_and_phase_metrics() -> list[dict]:
       - 1.0
     )
 
-    # Phase screen statistics (single step k0 * delta_n * dz + 100-step cumulative)
+    # Phase screen statistics (single step k0 * delta_n * dz + actual solver path-integrated lookup)
+    # Match paraxial_wave_solver + csc/generate/medium.py::make_delta_n_fn exact float32 JAX lookup.
+    import jax
+    import jax.numpy as jnp
+
+    @jax.jit
+    def _solver_plane_indices() -> jax.Array:
+      zs = jnp.float32(0.0) + jnp.float32(dz) * jnp.arange(nz, dtype=jnp.float32)
+      z_mids = zs + jnp.float32(0.5) * jnp.float32(dz)
+      return jnp.clip(jnp.round(z_mids / jnp.float32(dz)).astype(jnp.int32), 0, nz - 1)
+
+    plane_idx = np.asarray(_solver_plane_indices(), dtype=np.int32)
+    plane_counts = np.bincount(plane_idx, minlength=nz).astype(np.float64)
+    slice_var_factor = float(np.sum(plane_counts**2) / nz)
+
     vol = np.asarray(build_volume(sim_cfg, cn2, cfg.turbulence, seed=100 + idx))
     phi_screens = k0 * vol * dz  # (nx, ny, nz)
     dphi_x = np.abs(np.diff(phi_screens, axis=0))
     max_adj = float(np.percentile(dphi_x, 99.9))
     rms_adj = float(np.sqrt(np.mean(dphi_x**2)))
-    rms_step_100 = float(np.sqrt(nz) * rms_adj)
-    dphi_path_dx = float(nz * np.mean(dphi_x**2))
+    phi_path = np.tensordot(phi_screens, plane_counts, axes=([2], [0]))  # (nx, ny)
+    dphi_path_x = np.diff(phi_path, axis=0)
+    rms_step_100 = float(np.sqrt(np.mean(dphi_path_x**2)))
+    dphi_path_dx = float(np.mean(dphi_path_x**2))
     dphi_kolm_dx = float(6.88 * ((dx / r0) ** (5.0 / 3.0)))
+    # Empirical coherence length r_c where D_phi(r_c) = 6.88 rad^2
+    lags = np.arange(1, 25)
+    dphi_curve = [float(np.mean((phi_path[lag:, :] - phi_path[:-lag, :]) ** 2)) for lag in lags]
+    r_c_over_dx = float(np.interp(6.88, dphi_curve, lags)) if dphi_curve[-1] >= 6.88 else float("nan")
+    r_c_mm = r_c_over_dx * dx * 1e3 if np.isfinite(r_c_over_dx) else float("nan")
 
-    # Unbinned 500x500 propagation on 4 realizations for LG_{0,1}
+    # Unbinned propagation on 4 realizations for LG_{0,1} at the shard's true resolution
     unbin_imgs = []
     for r_seed in range(4):
       sym, _ = prop_unbin.run(coeff_lg01, cn2, seed=1000 * idx + r_seed)
@@ -171,14 +235,6 @@ def compute_shard_and_phase_metrics() -> list[dict]:
     m_u = unbin_imgs.mean(axis=0)
     v_u = unbin_imgs.var(axis=0)
     unbin_si = float(np.mean(v_u[ring_mask_unbin] / (m_u[ring_mask_unbin] ** 2 + 1e-20)))
-
-    # Held-out test shard statistics (50 realizations x 15 classes = 750 samples)
-    shard_path = (
-      ROOT / "data" / "v2" / "study50_pilots" / "test" / f"csc-v2_cn2-{cn2:.6e}_test.h5"
-    )
-    with h5py.File(shard_path, "r") as f:
-      psi_sym = f["psi_symbol"][:]  # (50, 15, 50, 50)
-      psi_pil = f["psi_pilot"][:, 0, 0, :, :]  # (50, 50, 50) for class 0, pilot 0 (LG_{0,1})
 
     p0 = np.abs(psi_pil) ** 2
     m_b = p0.mean(axis=0)
@@ -219,6 +275,9 @@ def compute_shard_and_phase_metrics() -> list[dict]:
       {
         "idx": idx,
         "cn2": float(cn2),
+        "sim_resolution": sim_res,
+        "dx_mm": dx * 1e3,
+        "sensor_pool": pool,
         "rytov": rytov,
         "r0_mm": r0 * 1e3,
         "r0_over_dx": r0_over_dx,
@@ -228,6 +287,9 @@ def compute_shard_and_phase_metrics() -> list[dict]:
         "rms_step_100_rad": rms_step_100,
         "dphi_path_dx": dphi_path_dx,
         "dphi_kolm_dx": dphi_kolm_dx,
+        "slice_var_factor": slice_var_factor,
+        "r_c_mm": r_c_mm,
+        "r_c_over_dx": r_c_over_dx,
         "andrews_si": andrews_si,
         "unbin_si": unbin_si,
         "bin_si": bin_si,
@@ -239,7 +301,7 @@ def compute_shard_and_phase_metrics() -> list[dict]:
       }
     )
     print(
-      f"  [{idx:02d}] cn2={cn2:.1e} r0/dx={r0_over_dx:.2f} "
+      f"  [{idx:02d}] cn2={cn2:.1e} N={sim_res} r0/dx={r0_over_dx:.2f} "
       f"unbin_SI={unbin_si:.3f} bin_SI={bin_si:.3f} cos={mean_within_cos:.4f} "
       f"LOO={100*loo_acc:.2f}% plain={100*plain_mean_curve[idx]:.2f}%",
       flush=True,
@@ -283,12 +345,12 @@ def compute_resolution_control() -> list[dict]:
     yyb, xxb = np.ogrid[:Nb, :Nb]
     r_b = np.sqrt((xxb - Nb / 2) ** 2 + (yyb - Nb / 2) ** 2) * db
     mask_b = (r_b >= 0.8e-3) & (r_b <= 3.5e-3)
-    k = float(2.0 * np.pi * cfg.n0 / cfg.wavelength)
+    k0 = float(2.0 * np.pi / cfg.wavelength)
     L = float(cfg.path_length)
 
     per_cn2 = []
     for c_idx, cn2 in enumerate(test_cn2s):
-      r0 = float((0.423 * (k**2) * cn2 * L) ** (-3.0 / 5.0))
+      r0 = float((0.423 * (k0**2) * cn2 * L) ** (-3.0 / 5.0))
       unbin_list = []
       bin_list = []
       for s in range(4):
@@ -366,11 +428,11 @@ def update_markdown_report(rows: list[dict], res_ctrl: list[dict]) -> None:
   sec_lines = [
     "## 10. Turbulence Simulation Diagnostics & High-$C_n^2$ `plain` Accuracy Uptick (Experiment E6)",
     "",
-    "All numbers in this section are computed programmatically from the physical split-step simulator ([`csc/generate/`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/)), the held-out test shards (`data/v2/study50_pilots/test/csc-v2_cn2-*_test.h5`), and the validation-selected 10,000-step `plain` evaluations (`runs/pilot_study/all_per_image_zscore_10k_lr*/**/results.h5`) by [`scripts/paper/turbulence_diagnostics.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/turbulence_diagnostics.py) (LaTeX table snippet exported to [`optics_letters/figures/tables/turbulence_diagnostics.tex`](file:///home/lzepedanunez_google_com/conditional_signal_classification/optics_letters/figures/tables/turbulence_diagnostics.tex)).",
+    "All numbers in this section are computed programmatically from the physical split-step simulator ([`csc/generate/`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/)), the anti-aliased held-out test shards (`data/v2/study50_pilots_hrmix/manifest.json`), and the 10,000-step `plain` evaluations (`runs/pilot_study/all_per_image_zscore_10k_hrmix/*/plain/**/results.h5`) by [`scripts/paper/turbulence_diagnostics.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/turbulence_diagnostics.py) (LaTeX table snippet exported to [`optics_letters/figures/tables/turbulence_diagnostics.tex`](file:///home/lzepedanunez_google_com/conditional_signal_classification/optics_letters/figures/tables/turbulence_diagnostics.tex)).",
     "",
     "### 10.1 Analytical Regime, Phase-Screen Sampling, Scintillation, and `plain` Accuracy Across All 13 $C_n^2$ Levels",
     "",
-    "With propagation path $L = n_z \\Delta z = 100 \\times 0.025\\text{ m} = 2.5\\text{ m}$, refractive index $n_0 = 1.33$, wavelength $\\lambda = 632.8\\text{ nm}$ ($k = 2\\pi n_0 / \\lambda = 1.3204\\times 10^7\\text{ rad/m}$), transverse grid spacing $\\Delta x = 0.10\\text{ mm}$ ($500\\times 500$ grid over $5\\text{ cm}$), inner scale $l_0 = 1.0\\text{ mm}$ ($l_0 / \\Delta x = 10$), outer scale $L_0 = 2.0\\text{ cm}$, and $10\\times 10$ detector pooling ($\\Delta x_{\\text{bin}} = 1.0\\text{ mm}$, $50\\times 50$ pixels):",
+    "With propagation path $L = n_z \\Delta z = 100 \\times 0.025\\text{ m} = 2.5\\text{ m}$, refractive index $n_0 = 1.33$, wavelength $\\lambda = 632.8\\text{ nm}$ ($k_0 = 2\\pi / \\lambda = 9.929\\times 10^6\\text{ rad/m}$, $\\sigma_R^2 = 1.23\\,C_n^2 k_0^{7/6} n_0^{-5/6} L^{11/6}$, $r_0 = (0.423\\,k_0^2 C_n^2 L)^{-3/5}$), transverse grid spacing $\\Delta x = 0.10\\text{ mm}$ ($500\\times 500$, `sensor_pool = 10`) for $C_n^2 < 2.5\\times 10^{-8}$ and $\\Delta x = 0.05\\text{ mm}$ ($1000\\times 1000$, `sensor_pool = 20`) for $C_n^2 \\ge 2.5\\times 10^{-8}$ (fixed $\\Delta x_{\\text{bin}} = 1.0\\text{ mm}$, $50\\times 50$ detector pixels), inner scale $l_0 = 1.0\\text{ mm}$, and outer scale $L_0 = 2.0\\text{ cm}$:",
     "",
     "| Shard | $C_n^2\\;(\\text{m}^{-2/3})$ | Rytov $\\sigma_R^2$ | Fried $r_0\\;(\\text{mm})$ | $r_0 / \\Delta x$ | $\\max|\\Delta\\phi_{\\text{adj}}|\\;(\\text{rad})$ | $\\text{rms}(\\Delta\\phi_{\\text{step}})\\;(\\text{rad})$ | Unbinned $\\sigma_I^2(\\text{LG}_{0,1})$ | $10\\times 10$ Binned $\\sigma_I^2(\\text{LG}_{0,1})$ | Within-Class Cosine Sim. | LOO Centroid Acc. (\\%) | 10-Backbone Mean `plain` Acc. (\\%) |",
     "| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",

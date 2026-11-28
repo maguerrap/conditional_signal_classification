@@ -1,40 +1,13 @@
 #!/usr/bin/env python3
-"""Paper figures: per-backbone accuracy (hero) and cross-entropy (appendix) vs. C_n^2.
+"""Shared paper plotting constants/helpers and hero figure entrypoint (`study50_pilots_hrmix`).
 
-Hero (main text, double column, 2x3): ViT-Tiny, ResNet-18, ShuffleNet-V2, Funnel-ViT, ConvNeXt-F,
-FNO-2D (chosen with the PI; ordered by strong-turbulence gap). Curves:
-  - no pilots (plain),
-  - same-realization pilots via set encoder + FiLM / AdaLN-Zero ("global"),
-  - same-realization pilots via channel concatenation ("spatial").
-Lines are means, bands +-1 sample std (ddof=1) over N=5 seeds.
-
-Appendix: ``--backbones all`` (2x5 grid, all 10 backbones), ``--metric xent`` (test cross-entropy
-in bits/symbol, an upper bound on H(l | A_Z) / H(l | A_Z, R)), and ``--with-cn2`` adds the
-statistics-only control: pilots from *other* realizations at the same C_n^2. For that control the
-best configuration over {channel concat, set encoder + FiLM/AdaLN} x {all learning rates on disk}
-is used (selected on validation), so the control is as strong as the data allow.
-``--classical`` adds the zero-parameter pilot template decoder (off by default).
-
-Selection protocol (no test-set peeking): from-scratch 10k-step runs only, N=5 seeds required.
-For every (backbone, arm) the configuration (learning rate, and for the C_n^2 control also the
-mechanism) is chosen by mean *validation* accuracy over seeds (``summary.json: best_value``);
-the test curves of that configuration are reported.
-
-NOTE: this script never writes ``optics_letters/figures/hero/hero_data.json`` -- that file holds
-the validation-best learning rates read by ``scripts/paper/run_p0_queue.sh`` and must stay fixed
-while the queue runs. Plot data go to ``<name>_plot_data.json``.
-
-Usage:
-  python scripts/paper/plot_hero.py                                       # main-text hero
-  python scripts/paper/plot_hero.py --backbones all --with-cn2 --name supp_acc_all \
-      --out optics_letters/figures/supplement
-  python scripts/paper/plot_hero.py --backbones all --with-cn2 --metric xent --name supp_xent_all \
-      --out optics_letters/figures/supplement
+This module defines the shared style, constants (`BACKBONES`, `CN2`, `STRONG`, `RYTOV_COEF`,
+`ARMS`), and run-loading helpers imported by the other `scripts/paper/` scripts. Running it as a
+CLI delegates to `scripts/paper/plot_hero_hrmix.py` (anti-aliased `study50_pilots_hrmix` data).
 """
 
 from __future__ import annotations
 
-import argparse
 import glob
 import json
 from pathlib import Path
@@ -47,7 +20,7 @@ from matplotlib import font_manager
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNS = ROOT / "runs" / "pilot_study"
-DATA = ROOT / "data" / "v2" / "study50_pilots"
+DATA = ROOT / "data" / "v2" / "study50_pilots_hrmix"
 
 CN2 = np.array([4.4e-10, 8.0e-10, 1.4e-9, 2.5e-9, 4.4e-9, 8.0e-9, 1.4e-8, 2.5e-8, 4.4e-8,
                 6.0e-8, 7.0e-8, 7.5e-8, 8.0e-8])
@@ -73,10 +46,9 @@ ARMS = {
 }
 CLASSICAL_COLOR = "#009E73"
 
-# Plane-wave Rytov variance sigma_R^2 = 1.23 C_n^2 k^{7/6} L^{11/6}, k = 2 pi n0 / lambda.
-# NOTE: uses the simulation parameters; flagged for double-checking in the manuscript.
+# Plane-wave Rytov variance sigma_R^2 = 1.23 C_n^2 k_0^{7/6} n_0^{-5/6} L^{11/6}, k_0 = 2 pi / lambda (exact PWE).
 N0, WAVELENGTH, PATH = 1.33, 632.8e-9, 2.5
-RYTOV_COEF = 1.23 * (2 * np.pi * N0 / WAVELENGTH) ** (7 / 6) * PATH ** (11 / 6)
+RYTOV_COEF = 1.23 * (2 * np.pi / WAVELENGTH) ** (7 / 6) * N0 ** (-5 / 6) * PATH ** (11 / 6)
 
 
 def set_style() -> None:
@@ -131,31 +103,6 @@ def _read_run(run: Path) -> dict:
     elif metric == "nll":
       xent[i] = row["value"] / np.log(2)  # nats -> bits
   return {"val": val, "acc": acc, "xent": xent, "overall": overall}
-
-
-def select_curves(min_seeds: int = 5) -> dict:
-  """For each (backbone, plotted arm): pick (run arm, LR) by mean val accuracy over seeds."""
-  out: dict = {}
-  for bb in BACKBONES:
-    for key, (*_, candidates) in ARMS.items():
-      best = None
-      for run_arm in candidates:
-        for lr in LRS:
-          arm_dir = RUNS / f"all_per_image_zscore_10k_lr{lr}" / bb / run_arm
-          if not arm_dir.exists():
-            continue
-          recs = [_read_run(r) for r in _latest_finished_run_per_seed(arm_dir)]
-          if len(recs) < min_seeds:
-            continue
-          val = float(np.mean([r["val"] for r in recs]))
-          if best is None or val > best["val"]:
-            best = {"run_arm": run_arm, "lr": lr, "val": val, "n": len(recs),
-                    "acc": np.array([r["acc"] for r in recs]),
-                    "xent": np.array([r["xent"] for r in recs]),
-                    "overall": np.array([r["overall"] for r in recs])}
-      if best is not None:
-        out[(bb, key)] = best
-  return out
 
 
 def strong_gap(curves: dict, bb: str) -> float:
@@ -245,51 +192,11 @@ def plot(curves: dict, arms: list[str], classical: np.ndarray | None, backbones:
   plt.close(fig)
 
 
-def main() -> None:
-  ap = argparse.ArgumentParser()
-  ap.add_argument("--out", type=Path, default=ROOT / "optics_letters" / "figures" / "hero")
-  ap.add_argument("--backbones", default="hero",
-                  help="'hero' (fixed six), 'all', or comma-separated list")
-  ap.add_argument("--metric", default="acc", choices=("acc", "xent"))
-  ap.add_argument("--with-cn2", action="store_true", help="add the same-C_n^2 control curve")
-  ap.add_argument("--classical", action="store_true", help="add the classical pilot decoder")
-  ap.add_argument("--name", default="hero")
-  args = ap.parse_args()
-  if args.name.endswith("hero_data"):
-    raise SystemExit("refusing to overwrite hero_data.json (read by run_p0_queue.sh)")
+def main() -> int:
+  from scripts.paper.plot_hero_hrmix import main as hrmix_main
 
-  curves = select_curves()
-  ranked = sorted(BACKBONES, key=lambda bb: -strong_gap(curves, bb))
-  if args.backbones == "hero":
-    backbones = [bb for bb in ranked if bb in HERO_BACKBONES]
-  elif args.backbones == "all":
-    backbones = ranked
-  else:
-    backbones = args.backbones.split(",")
-  arms = ["plain"] + (["same_cn2_best"] if args.with_cn2 else []) + \
-         ["same_real_global", "same_real_spatial"]
-  classical = classical_template_accuracy() if (args.classical and args.metric == "acc") else None
-
-  print(f"{'backbone':<11}{'gap':>6}" + "".join(f"{a:>30}" for a in ARMS))
-  for bb in ranked:
-    row = ""
-    for a in ARMS:
-      r = curves[(bb, a)]
-      tag = f"{r['run_arm'].replace('same_cn2_', 'cn2_')},{r['lr']}" if a == "same_cn2_best" \
-        else r["lr"]
-      row += f"{r['overall'].mean():6.2f}±{r['overall'].std(ddof=1):4.2f} [{tag}]".rjust(30)
-    print(f"{bb:<11}{strong_gap(curves, bb):6.1f}{row}")
-
-  summary = {f"{bb}/{arm}": {k: (v.tolist() if isinstance(v, np.ndarray) else v)
-                             for k, v in rec.items()} for (bb, arm), rec in curves.items()}
-  summary["ranking_by_strong_gap"] = ranked
-  if classical is not None:
-    summary["classical_template_raw"] = classical.tolist()
-  args.out.mkdir(parents=True, exist_ok=True)
-  (args.out / f"{args.name}_plot_data.json").write_text(json.dumps(summary, indent=1))
-  plot(curves, arms, classical, backbones, args.metric, args.out, args.name)
-  print("wrote", args.out / args.name, "backbones:", backbones, "arms:", arms)
+  return hrmix_main()
 
 
 if __name__ == "__main__":
-  main()
+  raise SystemExit(main())
