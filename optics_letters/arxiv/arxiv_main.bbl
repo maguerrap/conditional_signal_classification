@@ -747,12 +747,15 @@
     \field{labeltitlesource}{title}
     \field{sortinit}{K}
     \field{sortinithash}{K}
+    \verb{doi}
+    \verb 10.1117/1.1636185
+    \endverb
     \field{number}{2}
     \field{pages}{330\bibrangedash 341}
     \field{title}{Model for a partially coherent {G}aussian beam in atmospheric
   turbulence with application in Lasercom}
     \field{volume}{43}
-    \field{journaltitle}{Optical Engineering}
+    \field{journaltitle}{Opt. Eng.}
     \field{year}{2004}
   \endentry
 
@@ -1336,12 +1339,15 @@
     \field{labeltitlesource}{title}
     \field{sortinit}{N}
     \field{sortinithash}{N}
+    \verb{doi}
+    \verb 10.1364/JOSAA.518013
+    \endverb
     \field{number}{6}
     \field{pages}{B73\bibrangedash B84}
     \field{title}{Estimating the time-evolving refractivity of a turbulent
   medium using optical beam measurements: a data assimilation approach}
     \field{volume}{41}
-    \field{journaltitle}{Journal of the Optical Society of America A}
+    \field{journaltitle}{J. Opt. Soc. Am. A}
     \field{year}{2024}
   \endentry
 
@@ -1375,12 +1381,15 @@
     \field{labeltitlesource}{title}
     \field{sortinit}{N}
     \field{sortinithash}{N}
+    \verb{doi}
+    \verb 10.1364/OL.492565
+    \endverb
     \field{number}{15}
     \field{pages}{3865\bibrangedash 3868}
     \field{title}{Scintillation minimization versus intensity maximization in
   optimal beams}
     \field{volume}{48}
-    \field{journaltitle}{Optics Letters}
+    \field{journaltitle}{Opt. Lett.}
     \field{year}{2023}
   \endentry
 
@@ -1608,12 +1617,15 @@
     \field{labeltitlesource}{title}
     \field{sortinit}{R}
     \field{sortinithash}{R}
+    \verb{doi}
+    \verb 10.1364/AO.54.00F189
+    \endverb
     \field{number}{31}
     \field{pages}{F189\bibrangedash F200}
     \field{title}{Free-space optical communications research and demonstrations
   at the {US} {N}aval {R}esearch {L}aboratory}
     \field{volume}{54}
-    \field{journaltitle}{Applied Optics}
+    \field{journaltitle}{Appl. Opt.}
     \field{year}{2015}
   \endentry
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Supplement figure + table: token concatenation vs the other conditioning arms (docs/TOKEN_CONCAT.md).
 
-Corrected data (study50_pilots_hrmix), K=4 same-realization pilots, 10k steps, 5 seeds.
+Two-grid dataset (study50_pilots_hrmix), K=4 same-realization pilots, 10k steps, 5 seeds.
   - token concatenation:  runs/.../all_per_image_zscore_10k_hrmix_tok_lr{lr}/{bb}/{arm}, with the
     learning rate selected on validation among the swept values (per backbone and arm)
   - no pilots / set encoder + AdaLN-Zero / channel concatenation: .../all_per_image_zscore_10k_hrmix/{bb}/...
@@ -24,7 +24,14 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.paper.plot_hero import (  # noqa: E402
-  BACKBONES, CN2, ROOT, RUNS, STRONG, _latest_finished_run_per_seed, _read_run, set_style,
+  BACKBONES,
+  CN2,
+  ROOT,
+  RUNS,
+  STRONG,
+  _latest_finished_run_per_seed,
+  _read_run,
+  set_style,
 )
 
 OUT = ROOT / "optics_letters" / "figures" / "token_concat"

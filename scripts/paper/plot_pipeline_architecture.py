@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Generate Figure 1 (`pipeline_architecture.png`): end-to-end conditional classification schematic.
 
-Uses real anti-aliased `study50_pilots_hrmix` physics (1000x1000 grid, Cn2 = 2.5e-8 m^-2/3)
+Uses two-grid dataset `study50_pilots_hrmix` physics (1000x1000 grid, Cn2 = 2.5e-8 m^-2/3)
 so the displayed clean beams (Y_0^{ref}, Y_0) and received turbulent speckle patterns
-(Y^{ref}, Y) come directly from the exact anti-aliased propagator used in the paper.
+(Y^{ref}, Y) come directly from the exact propagator used in the paper.
 
 Fixes two clarity issues from the earlier hand-drawn schematic:
-  1. The top dashed arrow feeds ONLY the known mode label k (s^{ref}) into the Reference
+  1. The top dashed arrow feeds ONLY the known pilot index k into the Reference
      Encoder h_phi -- never the clean initial beam intensity Y_0^{ref}.
   2. Clean arrow routing and padded boxes with zero arrow-to-text overlap.
 
@@ -54,7 +54,7 @@ def generate_thumbnails() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarra
   psi0_ref = basis[1]
   psi0_sig = np.asarray(superpose(basis, coeff_sig))
 
-  # Propagate both through the exact same anti-aliased turbulence realization (Cn2 = 2.5e-8)
+  # Propagate both through the exact same turbulence realization (Cn2 = 2.5e-8)
   sym_out, pil_out = prop.run(coeff_sig, cn2=2.5e-8, seed=42)
 
   # Crop central 42% for crisp visual framing of the beams and speckle envelopes
@@ -296,7 +296,7 @@ def draw_diagram(y0_ref: np.ndarray, y0_sig: np.ndarray, y_ref: np.ndarray, y_si
   draw_arrow(x_rec + s + 0.08, y_top + s / 2, x_net - 0.08, y_top + s / 2)
   draw_arrow(x_rec + s + 0.08, y_bot + s / 2, x_net - 0.08, y_bot + s / 2)
 
-  # Top dashed arrow: Known Mode Label s^{ref} ONLY (not clean Y_0^{ref}) -> h_phi
+  # Top dashed arrow: Known Pilot Index k ONLY (not clean Y_0^{ref}) -> h_phi
   y_dash = 3.52
   x_start_dash = x_in + s / 2
   x_end_dash = x_net + w_net / 2
@@ -312,7 +312,7 @@ def draw_diagram(y0_ref: np.ndarray, y0_sig: np.ndarray, y_ref: np.ndarray, y_si
   ax.text(
     (x_start_dash + x_end_dash) / 2,
     y_dash + 0.09,
-    r"Known Pilot Mode Label $s^{\mathrm{ref}}$",
+    r"Known Pilot Index $k$",
     ha="center",
     va="bottom",
     fontsize=11.0,
@@ -341,7 +341,7 @@ def draw_diagram(y0_ref: np.ndarray, y0_sig: np.ndarray, y_ref: np.ndarray, y_si
     zorder=5,
   )
 
-  # Predicted mode output box
+  # Predicted class output box
   x_out = 11.72
   w_out = 1.72
   h_out = 0.86
@@ -351,7 +351,7 @@ def draw_diagram(y0_ref: np.ndarray, y0_sig: np.ndarray, y_ref: np.ndarray, y_si
     y_out,
     w_out,
     h_out,
-    "Predicted Mode",
+    "Predicted Class",
     r"$\hat{s} \in \{1, \ldots, 15\}$",
     c_gray_fc,
     c_gray_ec,

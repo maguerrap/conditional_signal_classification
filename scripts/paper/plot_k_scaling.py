@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Experiment E2: Pilot-Count Scaling K in {0, 1, 2, 3, 4} (Fixed-K, Variable-K, and Pilot Identity).
 
-Reads exclusively from the anti-aliased `study50_pilots_hrmix` runs (`_10k_hrmix*`):
+Reads exclusively from the two-grid dataset `study50_pilots_hrmix` runs (`_10k_hrmix*`):
   - K=0 baseline (`plain`) and K=4 baseline (`same_real_global`, `same_real_spatial`) from
     `runs/pilot_study/all_per_image_zscore_10k_hrmix/{bb}/{arm}`.
   - E2a Fixed-K (K in {1, 2, 3}): `runs/pilot_study/all_per_image_zscore_10k_hrmix_kfix{K}/{bb}/{arm}`
@@ -105,8 +105,8 @@ def plot_k_curves(fixed_k: dict, var_k: dict, out_dir: Path) -> None:
 
   for ax_idx, (arm, title) in enumerate(
     [
-      ("same_real_spatial", "Same-realization spatial (concat)"),
-      ("same_real_global", "Same-realization global (FiLM / AdaLN)"),
+      ("same_real_spatial", "Same-realization channel concat"),
+      ("same_real_global", "Same-realization global (FiLM/AdaLN-Zero)"),
     ]
   ):
     ax = axes[ax_idx]
@@ -131,7 +131,7 @@ def plot_k_curves(fixed_k: dict, var_k: dict, out_dir: Path) -> None:
         ax.plot(v_ks, v_ys, "--s", color=color, alpha=0.65, lw=0.8, markersize=2.2)
 
     ax.set_title(f"({'ab'[ax_idx]})", fontsize=7, fontweight="bold", loc="left")
-    ax.set_xlabel("Number of pilots $K$ ($K=0$: plain baseline)")
+    ax.set_xlabel("Number of pilots $K$ ($K=0$: no pilots)")
     ax.set_xticks([0, 1, 2, 3, 4])
     ax.set_xlim(-0.15, 4.15)
     ax.set_ylim(28, 101.5)

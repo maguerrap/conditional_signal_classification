@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Appendix figure: training regimes (warm start vs. from scratch) with a compute-matched control.
 
-For every backbone, overall test accuracy (all 13 C_n^2 levels, anti-aliased `study50_pilots_hrmix`
+For every backbone, overall test accuracy (all 13 C_n^2 levels, two-grid `study50_pilots_hrmix`
 dataset, mean +- sample std over 5 seeds) of
   - the unconditioned model trained for 10k steps (validation-best LR) and for 20k steps
     (validation-best LR) -- the 20k model is compute-matched to warm start (10k + 10k steps);
-  - pilot conditioning added to the pre-trained 10k unconditioned backbone (lr 1e-3) with the
-    backbone frozen ("frozen backbone") or fine-tuned end to end ("warm-start fine-tune");
+  - pilot conditioning added to the pre-trained 10k unconditioned backbone (validation-best LR)
+    and trained at fixed lr 1e-3 with the backbone frozen ("frozen backbone") or fine-tuned end to
+    end ("warm-start fine-tune");
   - pilot conditioning trained from scratch (validation-best LR).
 Panel (a): set encoder + FiLM/AdaLN-Zero; panel (b): channel concatenation.
 

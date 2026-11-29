@@ -25,6 +25,7 @@ Writes:
 from __future__ import annotations
 
 import json
+import math
 import os
 from pathlib import Path
 
@@ -32,6 +33,7 @@ os.environ.setdefault("JAX_PLATFORMS", "cpu")
 
 import h5py
 import numpy as np
+from scipy.special import erfc
 
 from csc.cn2 import CN2_GRID
 from csc.generate.config import GenerateConfig
@@ -128,6 +130,49 @@ def _resolve_test_shards(manifest_path: Path) -> dict[int, Path]:
   return out
 
 
+def compute_exact_discrete_dphi(
+  cn2: float,
+  sim_res: int,
+  dx: float,
+  dz: float,
+  nz: int,
+  k0: float,
+  L0: float,
+  l0: float,
+  plane_counts: np.ndarray,
+) -> dict[str, float]:
+  """Exact analytical discrete-spectrum ensemble D_phi(r), coherence length r_c, and erfc(>pi)."""
+  w_kz2 = np.abs(np.fft.fft(plane_counts)) ** 2
+  kx = 2.0 * np.pi * np.fft.fftfreq(sim_res, d=dx)
+  ky = 2.0 * np.pi * np.fft.fftfreq(sim_res, d=dx)
+  kz = 2.0 * np.pi * np.fft.fftfreq(nz, d=dz)
+  dv = (2.0 * np.pi) ** 3 / (sim_res * dx * sim_res * dx * nz * dz)
+  k0_vk = 2.0 * np.pi / L0
+  km_vk = 5.92 / l0
+
+  kx2_ky2 = kx[:, None] ** 2 + ky[None, :] ** 2
+  psd_2d = np.zeros((sim_res, sim_res), dtype=np.float64)
+  for iz, (kz_val, w2) in enumerate(zip(kz, w_kz2, strict=True)):
+    k2 = kx2_ky2 + kz_val**2
+    phi_n = 0.033 * cn2 * np.exp(-k2 / (km_vk**2)) / ((k2 + k0_vk**2) ** (11.0 / 6.0))
+    if iz == 0:
+      phi_n[0, 0] = 0.0
+    psd_2d += w2 * phi_n * dv
+
+  psd_1d_kx = psd_2d.sum(axis=1) * ((k0 * dz) ** 2)
+  lags = np.arange(1, 25)
+  dphi = np.array([float(np.sum(psd_1d_kx * 2.0 * (1.0 - np.cos(kx * lag * dx)))) for lag in lags])
+  r_c_over_dx = float(np.interp(6.88, dphi, lags)) if dphi[-1] >= 6.88 else float("nan")
+  r_c_mm = r_c_over_dx * dx * 1e3 if np.isfinite(r_c_over_dx) else float("nan")
+  frac_gt_pi = float(erfc(math.pi / math.sqrt(2.0 * dphi[0]))) if dphi[0] > 0 else 0.0
+  return {
+    "dphi_exact_dx": float(dphi[0]),
+    "r_c_exact_over_dx": r_c_over_dx,
+    "r_c_exact_mm": r_c_mm,
+    "frac_gt_pi_exact": frac_gt_pi,
+  }
+
+
 def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> list[dict]:
   """Compute analytical PWE, phase-screen, unbinned/binned scintillation, and test-shard metrics."""
   base_cfg = GenerateConfig(n_pilots=1, sensor_pool=1)
@@ -220,7 +265,20 @@ def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> lis
     rms_step_100 = float(np.sqrt(np.mean(dphi_path_x**2)))
     dphi_path_dx = float(np.mean(dphi_path_x**2))
     dphi_kolm_dx = float(6.88 * ((dx / r0) ** (5.0 / 3.0)))
-    # Empirical coherence length r_c where D_phi(r_c) = 6.88 rad^2
+    # Exact analytical discrete-spectrum ensemble D_phi, r_c, and erfc(>pi)
+    exact_dphi = compute_exact_discrete_dphi(
+      cn2=float(cn2),
+      sim_res=sim_res,
+      dx=dx,
+      dz=dz,
+      nz=nz,
+      k0=k0,
+      L0=float(cfg.turbulence.L0),
+      l0=float(cfg.turbulence.l0),
+      plane_counts=plane_counts,
+    )
+
+    # Empirical coherence length r_c where D_phi(r_c) = 6.88 rad^2 (single realized volume)
     lags = np.arange(1, 25)
     dphi_curve = [float(np.mean((phi_path[lag:, :] - phi_path[:-lag, :]) ** 2)) for lag in lags]
     r_c_over_dx = float(np.interp(6.88, dphi_curve, lags)) if dphi_curve[-1] >= 6.88 else float("nan")
@@ -290,6 +348,7 @@ def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> lis
         "slice_var_factor": slice_var_factor,
         "r_c_mm": r_c_mm,
         "r_c_over_dx": r_c_over_dx,
+        **exact_dphi,
         "andrews_si": andrews_si,
         "unbin_si": unbin_si,
         "bin_si": bin_si,
@@ -415,34 +474,33 @@ def write_latex_table(rows: list[dict]) -> None:
 
 
 def update_markdown_report(rows: list[dict], res_ctrl: list[dict]) -> None:
-  r_min_cos = min(rows, key=lambda r: r["within_class_cos"])
-  r_min_acc = min(rows, key=lambda r: r["plain_10bb_acc"])
-  r_max_bsi = max(rows, key=lambda r: r["bin_si"])
-  r_nyq = rows[7]   # 2.5e-8
   r_top = rows[12]  # 8.0e-8
+  r_mid = rows[6]   # 1.4e-8
+  r_sw = rows[7]    # 2.5e-8
 
   rc_def = res_ctrl[0]["metrics"]
   rc_ax = res_ctrl[1]["metrics"]
   rc_tr = res_ctrl[2]["metrics"]
 
   sec_lines = [
-    "## 10. Turbulence Simulation Diagnostics & High-$C_n^2$ `plain` Accuracy Uptick (Experiment E6)",
+    "## 10. Turbulence Simulation Diagnostics & Resolution Verification (Experiment E6)",
     "",
     "All numbers in this section are computed programmatically from the physical split-step simulator ([`csc/generate/`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/)), the anti-aliased held-out test shards (`data/v2/study50_pilots_hrmix/manifest.json`), and the 10,000-step `plain` evaluations (`runs/pilot_study/all_per_image_zscore_10k_hrmix/*/plain/**/results.h5`) by [`scripts/paper/turbulence_diagnostics.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/turbulence_diagnostics.py) (LaTeX table snippet exported to [`optics_letters/figures/tables/turbulence_diagnostics.tex`](file:///home/lzepedanunez_google_com/conditional_signal_classification/optics_letters/figures/tables/turbulence_diagnostics.tex)).",
     "",
-    "### 10.1 Analytical Regime, Phase-Screen Sampling, Scintillation, and `plain` Accuracy Across All 13 $C_n^2$ Levels",
+    "### 10.1 Nominal Kolmogorov Regime, Actual Path-Integrated Phase Coherence ($1.72\\times$ Nearest-Plane Lookup), Scintillation, and `plain` Accuracy Across All 13 $C_n^2$ Levels",
     "",
-    "With propagation path $L = n_z \\Delta z = 100 \\times 0.025\\text{ m} = 2.5\\text{ m}$, refractive index $n_0 = 1.33$, wavelength $\\lambda = 632.8\\text{ nm}$ ($k_0 = 2\\pi / \\lambda = 9.929\\times 10^6\\text{ rad/m}$, $\\sigma_R^2 = 1.23\\,C_n^2 k_0^{7/6} n_0^{-5/6} L^{11/6}$, $r_0 = (0.423\\,k_0^2 C_n^2 L)^{-3/5}$), transverse grid spacing $\\Delta x = 0.10\\text{ mm}$ ($500\\times 500$, `sensor_pool = 10`) for $C_n^2 < 2.5\\times 10^{-8}$ and $\\Delta x = 0.05\\text{ mm}$ ($1000\\times 1000$, `sensor_pool = 20`) for $C_n^2 \\ge 2.5\\times 10^{-8}$ (fixed $\\Delta x_{\\text{bin}} = 1.0\\text{ mm}$, $50\\times 50$ detector pixels), inner scale $l_0 = 1.0\\text{ mm}$, and outer scale $L_0 = 2.0\\text{ cm}$:",
+    "With propagation path $L = n_z \\Delta z = 100 \\times 0.025\\text{ m} = 2.5\\text{ m}$, refractive index $n_0 = 1.33$, wavelength $\\lambda = 632.8\\text{ nm}$ ($k_0 = 2\\pi / \\lambda = 9.929\\times 10^6\\text{ rad/m}$, nominal Kolmogorov $\\sigma_R^2 = 1.23\\,C_n^2 k_0^{7/6} n_0^{-5/6} L^{11/6}$, $r_0 = (0.423\\,k_0^2 C_n^2 L)^{-3/5}$), transverse grid spacing $\\Delta x = 0.10\\text{ mm}$ ($500\\times 500$, `sensor_pool = 10`) for $C_n^2 < 2.5\\times 10^{-8}$ and $\\Delta x = 0.05\\text{ mm}$ ($1000\\times 1000$, `sensor_pool = 20`) for $C_n^2 \\ge 2.5\\times 10^{-8}$ (fixed $\\Delta x_{\\text{bin}} = 1.0\\text{ mm}$, $50\\times 50$ detector pixels), inner scale $l_0 = 1.0\\text{ mm}$, and outer scale $L_0 = 2.0\\text{ cm}$. Accounting for the solver's IEEE-754 float32 midpoint nearest-plane lookup (`64/100` unique slices: `28` once, `36` twice, `36` skipped $\\Rightarrow 1.72\\times$ path phase variance factor):",
     "",
-    "| Shard | $C_n^2\\;(\\text{m}^{-2/3})$ | Rytov $\\sigma_R^2$ | Fried $r_0\\;(\\text{mm})$ | $r_0 / \\Delta x$ | $\\max|\\Delta\\phi_{\\text{adj}}|\\;(\\text{rad})$ | $\\text{rms}(\\Delta\\phi_{\\text{step}})\\;(\\text{rad})$ | Unbinned $\\sigma_I^2(\\text{LG}_{0,1})$ | $10\\times 10$ Binned $\\sigma_I^2(\\text{LG}_{0,1})$ | Within-Class Cosine Sim. | LOO Centroid Acc. (\\%) | 10-Backbone Mean `plain` Acc. (\\%) |",
-    "| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
+    "| Shard | $C_n^2\\;(\\text{m}^{-2/3})$ | Grid $N$ | Nom. $\\sigma_R^2$ | Nom. $r_0\\;(\\text{mm})$ | $r_0 / \\Delta x$ | Emp. $r_c / \\Delta x$ | $\\text{rms}(\\Delta\\phi_{\\text{path}})\\;(\\text{rad})$ | Unbinned $\\sigma_I^2(\\text{LG}_{0,1})$ | $1\\text{ mm}$ Binned $\\sigma_I^2(\\text{LG}_{0,1})$ | Within-Class Cosine Sim. | LOO Centroid Acc. (\\%) | 10-Backbone Mean `plain` Acc. (\\%) |",
+    "| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
   ]
   for r in rows:
     mant, exp = f"{r['cn2']:.1e}".split("e")
     cn2_md = f"${mant}\\times 10^{{{int(exp)}}}$"
+    rc_str = f"${r['r_c_over_dx']:.2f}$" if np.isfinite(r.get("r_c_over_dx", float("nan"))) else "—"
     sec_lines.append(
-      f"| `{r['idx']:02d}` | {cn2_md} | ${r['rytov']:.2f}$ | ${r['r0_mm']:.3f}$ | "
-      f"${r['r0_over_dx']:.2f}$ | ${r['max_adj_rad']:.3f}$ | ${r['rms_step_100_rad']:.3f}$ | "
+      f"| `{r['idx']:02d}` | {cn2_md} | `${r['sim_resolution']}^2$` | ${r['rytov']:.2f}$ | ${r['r0_mm']:.3f}$ | "
+      f"${r['r0_over_dx']:.2f}$ | {rc_str} | ${r['rms_step_100_rad']:.3f}$ | "
       f"${r['unbin_si']:.3f}$ | ${r['bin_si']:.3f}$ | ${r['within_class_cos']:.4f}$ | "
       f"${100.0 * r['loo_centroid_acc']:.2f}\\%$ | **${100.0 * r['plain_10bb_acc']:.2f}\\%$** |"
     )
@@ -452,7 +510,7 @@ def update_markdown_report(rows: list[dict], res_ctrl: list[dict]) -> None:
       "",
       "### 10.2 Resolution Sensitivity Control ($\\Delta x = 0.10\\text{ mm}$ vs. $\\Delta x = 0.05\\text{ mm}$ and $n_z = 200$)",
       "",
-      f"To isolate whether the post-$2.5\\times 10^{{-8}}$ rebound in within-class cosine similarity (${r_min_cos['within_class_cos']:.4f} \\to {r_top['within_class_cos']:.4f}$) and `plain` classifier accuracy (${100.0 * r_min_acc['plain_10bb_acc']:.2f}\\% \\to {100.0 * r_top['plain_10bb_acc']:.2f}\\%$ mean across all 10 backbones) is caused by longitudinal split-step spacing ($\\Delta z$) or transverse grid sampling ($r_0 / \\Delta x < 1$) combined with $1\\text{{ mm}}$ detector binning, we propagated $\\text{{LG}}_{{0,1}}$ fields under three grid resolutions while keeping the physical $1\\text{{ mm}} \\times 1\\text{{ mm}}$ sensor pixel size identical (`sensor_pool = 10` at $\\Delta x = 0.10\\text{{ mm}}$ vs. `sensor_pool = 20` at $\\Delta x = 0.05\\text{{ mm}}$):",
+      "To confirm why refining the transverse grid from $N=500$ ($\\Delta x=0.10\\text{ mm}$) to $N=1000$ ($\\Delta x=0.05\\text{ mm}$) at $C_n^2 \\ge 2.5\\times 10^{-8}$ eliminates the legacy $500^2$ aliasing rebound while keeping the physical $1\\text{ mm}\\times 1\\text{ mm}$ sensor bin identical (`sensor_pool = 10` vs. `20`), we propagated $\\text{LG}_{0,1}$ fields under three grid resolutions:",
       "",
       "| Grid Configuration | $C_n^2 = 4.4\\times 10^{-10}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) | $C_n^2 = 1.4\\times 10^{-8}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) | $C_n^2 = 2.5\\times 10^{-8}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) | $C_n^2 = 4.4\\times 10^{-8}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) | $C_n^2 = 8.0\\times 10^{-8}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) |",
       "| :--- | :---: | :---: | :---: | :---: | :---: |",
@@ -468,15 +526,11 @@ def update_markdown_report(rows: list[dict], res_ctrl: list[dict]) -> None:
   sec_lines.extend(
     [
       "",
-      "### 10.3 Diagnosis & Implications for the Paper",
+      "### 10.3 Diagnosis & Verification Summary",
       "",
-      "1. **Exact Physical / Numerical Mechanism of the High-$C_n^2$ `plain` Uptick:**",
-      f"   - Each single phase screen is well-sampled ($\\max|\\Delta\\phi_{{\\text{{adj}}}}| \\le {r_top['max_adj_rad']:.3f}\\text{{ rad}} < \\pi$ even at $C_n^2 = 8.0\\times 10^{{-8}}$ because $l_0 = 1.0\\text{{ mm}} = 10\\Delta x$ damps high-wavenumber power in a single screen). However, over $n_z = 100$ screens, the cumulative plane-wave Fried parameter $r_0 = (0.423 k^2 C_n^2 L)^{{-3/5}}$ crosses the transverse pixel size $\\Delta x = 0.10\\text{{ mm}}$ at **$C_n^2 = 2.5\\times 10^{{-8}}\\text{{ m}}^{{-2/3}}$ ($r_0 / \\Delta x = {r_nyq['r0_over_dx']:.2f}$)** and falls to **$r_0 / \\Delta x = {r_top['r0_over_dx']:.2f}$** at $C_n^2 = 8.0\\times 10^{{-8}}$, where the cumulative step phase difference reaches $\\text{{rms}}(\\Delta\\phi_{{\\text{{step}}}}) = {r_top['rms_step_100_rad']:.3f}\\text{{ rad}}$.",
-      f"   - Above $C_n^2 = 2.5\\times 10^{{-8}}$ ($r_0 / \\Delta x < 1$), cumulative transverse wavevectors exceed the FFT Nyquist limit $\\pi / \\Delta x$ on the $500\\times 500$ grid, converting coherent large-scale beam wander/breakup into high-spatial-frequency pixel-scale speckle ($l_c \\lesssim \\Delta x$). When the sensor subsequently pools $10\\times 10$ grid cells into each $1\\text{{ mm}}$ detector pixel ($\\Delta x_{{\\text{{bin}}}} / r_0 \\in [10, 20]$), ~100 uncorrelated sub-pixel speckles average out inside each detector bin ($\\sigma_{{I,\\text{{bin}}}}^2$ drops from its focusing peak of ${r_max_bsi['bin_si']:.3f}$ down to ${r_top['bin_si']:.3f}$ at $8.0\\times 10^{{-8}}$).",
-      f"   - This spatial self-averaging causes the `per_image_zscore`-normalized $50\\times 50$ detector images to converge back toward their deterministic class-mean radial ring profile: within-class cosine similarity bottoms out at **${r_min_cos['within_class_cos']:.4f}$** and rebounds monotonically to **${r_top['within_class_cos']:.4f}$** at $8.0\\times 10^{{-8}}$, which directly drives both zero-parameter LOO centroid accuracy (${100.0 * r_min_acc['loo_centroid_acc']:.2f}\\% \\to {100.0 * r_top['loo_centroid_acc']:.2f}\\%$) and learned `plain` accuracy (${100.0 * r_min_acc['plain_10bb_acc']:.2f}\\% \\to {100.0 * r_top['plain_10bb_acc']:.2f}\\%$).",
-      f"   - The resolution control confirms this: doubling axial resolution ($n_z = 200$) at $\\Delta x = 0.10\\text{{ mm}}$ leaves the rebound intact ($\\sigma_{{I,\\text{{bin}}}}^2: {rc_ax[2]['bin_si']:.3f} \\to {rc_ax[4]['bin_si']:.3f}$, CosSim: ${rc_ax[2]['bin_cos_sim']:.4f} \\to {rc_ax[4]['bin_cos_sim']:.4f}$), whereas halving $\\Delta x$ to $0.05\\text{{ mm}}$ ($N=1000$, where $r_0 / \\Delta x \\ge 1.00$ everywhere) keeps binned scintillation higher (${rc_tr[4]['bin_si']:.3f}$ vs. ${rc_def[4]['bin_si']:.3f}$ at $8.0\\times 10^{{-8}}$) and prevents the sharp rebound in binned cosine similarity (${rc_tr[4]['bin_cos_sim']:.4f}$ vs. ${rc_def[4]['bin_cos_sim']:.4f}$ at $8.0\\times 10^{{-8}}$).",
-      "2. **Recommended Reporting in the Optics Letters Manuscript:**",
-      "   - Plot the full 13-level $C_n^2$ curves transparently, mark the transverse Nyquist boundary **$C_n^2 = 2.5\\times 10^{-8}\\text{ m}^{-2/3}$ ($r_0 = \\Delta x = 0.10\\text{ mm}$)** with a vertical dashed line in Fig. 2, and note concisely that for $C_n^2 > 2.5\\times 10^{-8}$ ($r_0 < \\Delta x$), sub-pixel speckle averaging over the $10\\times 10$ ($1\\text{ mm}$) detector bins reduces variance around the mean ring profile, explaining the mild non-monotonicity of the unconditioned baseline while pilot conditioning (`same_real_spatial`) remains at **$>99.5\\%$** across both regimes.",
+      f"- **Dealiased `study50_pilots_hrmix` resolution:** Refining from $500^2$ ($\\Delta x=0.10\\text{{ mm}}$) to $1000^2$ ($\\Delta x=0.05\\text{{ mm}}$) at $C_n^2 \\ge 2.5\\times 10^{{-8}}$ keeps both the nominal Kolmogorov Fried parameter ($r_0 / \\Delta x \\ge {r_top['r0_over_dx']:.2f}$) and the empirically measured path-integrated phase coherence length ($r_c / \\Delta x \\ge {r_top['r_c_over_dx']:.2f}$ at $8.0\\times 10^{{-8}}$, ${r_sw['r_c_over_dx']:.2f}$ at $2.5\\times 10^{{-8}}$, and ${r_mid['r_c_over_dx']:.2f}$ at $1.4\\times 10^{{-8}}$) well-resolved across all 13 levels.",
+      f"- **Monotonic unconditioned decay:** On `study50_pilots_hrmix`, 10-backbone mean `plain` accuracy decreases cleanly to **${100.0 * r_top['plain_10bb_acc']:.2f}\\%$** at $8.0\\times 10^{{-8}}$ (LOO centroid accuracy **${100.0 * r_top['loo_centroid_acc']:.2f}\\%$**, within-class cosine similarity **${r_top['within_class_cos']:.4f}$**), eliminating the legacy $500^2$ sub-pixel speckle-averaging uptick.",
+      f"- **Resolution control:** Doubling axial steps ($n_z=200$) at $\\Delta x=0.10\\text{{ mm}}$ leaves the $500^2$ binning rebound intact ($\\sigma_{{I,\\text{{bin}}}}^2: {rc_ax[2]['bin_si']:.3f} \\to {rc_ax[4]['bin_si']:.3f}$, CosSim: ${rc_ax[2]['bin_cos_sim']:.4f} \\to {rc_ax[4]['bin_cos_sim']:.4f}$), whereas halving $\\Delta x$ to $0.05\\text{{ mm}}$ ($N=1000$) keeps binned scintillation higher (${rc_tr[4]['bin_si']:.3f}$ vs. ${rc_def[4]['bin_si']:.3f}$ at $8.0\\times 10^{{-8}}$) and prevents the sharp cosine-similarity rebound (${rc_tr[4]['bin_cos_sim']:.4f}$ vs. ${rc_def[4]['bin_cos_sim']:.4f}$).",
       "",
     ]
   )
@@ -485,7 +539,10 @@ def update_markdown_report(rows: list[dict], res_ctrl: list[dict]) -> None:
   md_text = RESULTS_MD.read_text()
   marker = "## 10. Turbulence Simulation Diagnostics"
   if marker in md_text:
-    md_text = md_text[: md_text.index(marker)].rstrip() + "\n\n---\n\n" + section_text
+    start_idx = md_text.index(marker)
+    next_sep = md_text.find("\n---\n\n## ", start_idx + len(marker))
+    tail = md_text[next_sep:] if next_sep != -1 else ""
+    md_text = md_text[:start_idx].rstrip() + "\n\n" + section_text.rstrip() + tail + "\n"
   else:
     md_text = md_text.rstrip() + "\n\n---\n\n" + section_text
   RESULTS_MD.write_text(md_text)

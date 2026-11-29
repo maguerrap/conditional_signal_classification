@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""Experiment E8: Photon Budget / Detector Shot & Read Noise Sweep.
+"""Experiment E8: Photon Budget / Pure Poisson Shot-Noise Sweep (`e8_clean`).
 
-Evaluates and trains models with Poisson shot noise at {1e2, 3e2, 1e3, 3e3, 1e4} photons per frame
-plus Gaussian read noise (sigma = 0.02), under two photon-allocation regimes:
+By default, reads the protocol-matched, shortcut-free pure-Poisson sweep (`read_sigma=0.0`,
+camera roll/shift disabled, `eval_detector_noise=True` across all N_phot in
+{1e2, 3e2, 1e3, 3e3, 1e4, 1e6}, including a protocol-matched 1e6 anchor; VMamba lr=1e-3)
+under two photon-allocation regimes across 4 backbones (`resnet, vit, fno, vmamba`):
   1. Equal-per-frame photon budget: symbol and each of the K=4 pilots receive P photons per frame.
   2. Equal-total-photon budget: symbol and K=4 pilots share the total budget P equally, so each of
      the 1+K=5 frames receives P / (1 + K) = P / 5 photons (matching `plain`'s total photon budget P).
 
-Reads:
-  - E8a (Zero-shot evaluation of 1e6-photon models on noisy test sets):
-    `runs/pilot_study/all_per_image_zscore_10k_hrmix/{bb}/{arm}` evaluated under:
-    `eval/best_phot{P}/results.h5` and `eval/best_eqphot{P}/results.h5` (plus `eval/best` for 1e6).
+Pass `--legacy-e8` to read the earlier `read_sigma=0.02` / non-protocol-matched 1e6 directories.
+
+Reads (default `e8_clean` mode):
+  - E8a (Zero-shot evaluation of protocol-matched 1e6 models on noisy test sets):
+    `runs/pilot_study/all_per_image_zscore_10k_hrmix_e8clean_phot1e6/{bb}/{arm}` evaluated under:
+    `eval/best_photclean{P}/results.h5`, `eval/best_eqphotclean{P}/results.h5`, and `eval/best`.
   - E8b (Retrained models at each photon budget and allocation regime):
-    `runs/pilot_study/all_per_image_zscore_10k_hrmix_phot{P}/{bb}/{arm}/seed*/.../eval/best/results.h5`
-    `runs/pilot_study/all_per_image_zscore_10k_hrmix_eqphot{P}/{bb}/{arm}/seed*/.../eval/best/results.h5`
+    `runs/pilot_study/all_per_image_zscore_10k_hrmix_e8clean_phot{P}/{bb}/{arm}/seed*/.../eval/best/results.h5`
+    `runs/pilot_study/all_per_image_zscore_10k_hrmix_e8clean_eqphot{P}/{bb}/{arm}/seed*/.../eval/best/results.h5`
 
 Writes:
   - optics_letters/figures/photons/photon_budget.pdf and .png
@@ -109,15 +113,15 @@ def plot_photon_curves(zeroshot: dict, retrained: dict, out_dir: Path) -> None:
   fig, axes = plt.subplots(1, 4, figsize=(7.0, 2.3), sharey=True)
   zs_specs = [
     ("plain", "per_frame", "No pilots ($K=0$, zero-shot)", "#000000", "-", "o", 0.55),
-    ("same_real_global", "per_frame", "FiLM/AdaLN-Zero, per-frame (zero-shot)", "#0072B2", "-", "^", 1.0),
-    ("same_real_global", "equal_total", "FiLM/AdaLN-Zero, equal-total (zero-shot)", "#0072B2", "--", "v", 0.85),
-    ("same_real_spatial", "per_frame", "Concat, per-frame (zero-shot)", "#D55E00", "-", "o", 0.65),
-    ("same_real_spatial", "equal_total", "Concat, equal-total (zero-shot)", "#D55E00", "--", "o", 0.55),
+    ("same_real_global", "per_frame", "Global (FiLM/AdaLN-Zero), per-frame (zero-shot)", "#0072B2", "-", "^", 1.0),
+    ("same_real_global", "equal_total", "Global (FiLM/AdaLN-Zero), equal-total (zero-shot)", "#0072B2", "--", "v", 0.85),
+    ("same_real_spatial", "per_frame", "Channel concat, per-frame (zero-shot)", "#D55E00", "-", "o", 0.65),
+    ("same_real_spatial", "equal_total", "Channel concat, equal-total (zero-shot)", "#D55E00", "--", "o", 0.55),
   ]
   ret_specs = [
     ("plain", "per_frame", "No pilots ($K=0$, retrained)", "#000000", "--", "s", False),
-    ("same_real_spatial", "per_frame", "Concat, per-frame (retrained)", "#D55E00", "-", "D", False),
-    ("same_real_spatial", "equal_total", "Concat, equal-total (retrained)", "#D55E00", "--", "s", True),
+    ("same_real_spatial", "per_frame", "Channel concat, per-frame (retrained)", "#D55E00", "-", "D", False),
+    ("same_real_spatial", "equal_total", "Channel concat, equal-total (retrained)", "#D55E00", "--", "s", True),
   ]
 
   for idx, bb in enumerate(BB4):
@@ -316,12 +320,12 @@ def main() -> int:
     rows_spec = [
       ("plain", "per_frame", "No pilots", "Total=Frame (zero-shot)", zeroshot),
       ("plain", "per_frame", "No pilots", "Total=Frame (retrained)", retrained),
-      ("same_real_global", "per_frame", "FiLM/AdaLN-Zero", "Per-Frame (zero-shot)", zeroshot),
-      ("same_real_global", "equal_total", "FiLM/AdaLN-Zero", "Equal-Total $N_{\\mathrm{phot}}/5$ (zero-shot)", zeroshot),
-      ("same_real_spatial", "per_frame", "Concat", "Per-Frame (zero-shot)", zeroshot),
-      ("same_real_spatial", "equal_total", "Concat", "Equal-Total $N_{\\mathrm{phot}}/5$ (zero-shot)", zeroshot),
-      ("same_real_spatial", "per_frame", "Concat", "Per-Frame (retrained)", retrained),
-      ("same_real_spatial", "equal_total", "Concat", "Equal-Total $N_{\\mathrm{phot}}/5$ (retrained)", retrained),
+      ("same_real_global", "per_frame", "Global (FiLM/AdaLN-Zero)", "Per-Frame (zero-shot)", zeroshot),
+      ("same_real_global", "equal_total", "Global (FiLM/AdaLN-Zero)", "Equal-Total $N_{\\mathrm{phot}}/5$ (zero-shot)", zeroshot),
+      ("same_real_spatial", "per_frame", "Channel concat", "Per-Frame (zero-shot)", zeroshot),
+      ("same_real_spatial", "equal_total", "Channel concat", "Equal-Total $N_{\\mathrm{phot}}/5$ (zero-shot)", zeroshot),
+      ("same_real_spatial", "per_frame", "Channel concat", "Per-Frame (retrained)", retrained),
+      ("same_real_spatial", "equal_total", "Channel concat", "Equal-Total $N_{\\mathrm{phot}}/5$ (retrained)", retrained),
     ]
     for arm, mode, a_label, m_label, src in rows_spec:
       cells = [fmt1(src.get((bb, arm, mode, p)), "strong") for p in PHOTON_TAGS]
@@ -343,12 +347,15 @@ def main() -> int:
     "",
     "Generated by [`scripts/paper/eval_e7_e8.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/eval_e7_e8.py) and [`scripts/paper/plot_e8_photons.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/plot_e8_photons.py).",
     "",
-    "### 18.1 Zero-Shot Evaluation Across All 10 Backbones (Trained at $10^6$ Photons, Evaluated at $N_{\\text{phot}}$, Overall / Strong %)",
+    "### 18.1 Zero-Shot Evaluation Across "
+    + ("All 10 Backbones" if args.legacy_e8 else "4 Representative Backbones (`resnet, vit, fno, vmamba`)")
+    + " (Trained at $10^6$ Photons, Evaluated at $N_{\\text{phot}}$, Overall / Strong %)",
     "",
     "| Backbone | Arm | Budget Mode | $10^2$ ph | $3\\times 10^2$ ph | $10^3$ ph | $3\\times 10^3$ ph | $10^4$ ph | $10^6$ ph |",
     "| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
   ]
-  for bb, bb_label in BACKBONES.items():
+  zs_backbones = BACKBONES.items() if args.legacy_e8 else [(b, BACKBONES[b]) for b in BB4]
+  for bb, bb_label in zs_backbones:
     for arm, mode, m_label in [
       ("plain", "per_frame", "Total=Frame"),
       ("same_real_spatial", "per_frame", "Per-Frame"),

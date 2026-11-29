@@ -1,14 +1,395 @@
 # Adaptive-Optics Pilot Conditioning Study: Verified Experimental Results
 
-**Dataset:** `data/v2/study50_pilots/manifest.json` (13 turbulence shards, $C_n^2 \in [4.4 \times 10^{-10}, 8.0 \times 10^{-8}]\text{ m}^{-2/3}$ defined in [`csc/cn2.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/cn2.py), $50 \times 50$ spatial resolution binned $10\times 10$ from a $500 \times 500$ split-step propagation grid, 15 non-zero 4-mode Laguerre-Gaussian OAM superposition classes $(p, \ell) \in \{(0, 1), (1, 4), (0, -6), (1, 9)\}$, $K_{\max}=4$ orthogonal single-mode basis pilots per realization)  
-**Physical Channel Model ([`csc/generate/config.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/config.py), [`csc/generate/medium.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/medium.py)):** 2.5 m laboratory water-tank / underwater optical turbulence link ($n_0 = 1.33$, $L = 2.5\text{ m}$ across $n_z = 100$ phase screens at $dz = 0.025\text{ m}$, $\lambda = 632.8\text{ nm}$, beam waist $w_0 = 3\text{ mm}$, outer scale $L_0 = 2\text{ cm}$, inner scale $l_0 = 1\text{ mm}$, transmit modal jitter $\sigma_{\text{amp}} = 0.15$, $\sigma_\phi = 0.3\text{ rad}$, intensity-only detection $I = |\psi|^2$)  
-**Evaluation Split:** Held-out **Test Split** (`test/all_cn2` = **9,750 samples** across all 13 $C_n^2$ levels [$13 \times 50\text{ realizations} \times 15\text{ classes}$]; `Strong Turbulence` = **3,000 samples** across the top 4 levels $C_n^2 \in \{6.0, 7.0, 7.5, 8.0\} \times 10^{-8}\text{ m}^{-2/3}$; `train/all_cn2` = **39,000 samples**; `val/all_cn2` = **9,750 samples**)  
-**Statistical Convention:** All tables report $\text{mean} \pm \text{std}$ across $N$ random seeds using population standard deviation (`np.std(..., ddof=0)`); for unbiased sample standard deviation (`ddof=1`), multiply reported std values by $\sqrt{N/(N-1)}$ ($\times 1.1180$ for $N=5$, $\times 1.2247$ for $N=3$).  
-**Total Verified On-Disk Runs:** **2,042+** completed training runs (including **1,410** completed 10,000-step 5-seed runs across all 10 backbones: **1,100 / 1,100** core convergence runs across all 6 learning rates `lr in {1e-4, 3e-4, 1e-3, 3e-3, 5e-3, 1e-2}` + **310 / 310** 10,000-step 5-seed warm-start runs [`155/155` `warm_finetune` + `155/155` `warm_frozen`], with Wave 5–7 10k ablations actively running) + **455** additional multi-$K$ evaluations under `runs/pilot_study/`
+> [!IMPORTANT]
+> **Two Datasets Are Documented in This File:**
+> - **Current Manuscript / Paper Results (Sections 10, 11, 13–18):** Evaluated on the **two-grid dealiased dataset** `data/v2/study50_pilots_hrmix/manifest.json` (and partial-coherence variants `data/v2/study50_pilots_hrmix_rho*/manifest.json`), which uses a $500 \times 500$ grid ($\Delta x = 0.10\text{ mm}$, `sensor_pool = 10`) for $C_n^2 < 2.5 \times 10^{-8}\text{ m}^{-2/3}$ and a refined $1000 \times 1000$ grid ($\Delta x = 0.05\text{ mm}$, `sensor_pool = 20`) for $C_n^2 \ge 2.5 \times 10^{-8}\text{ m}^{-2/3}$, preserving identical $50 \times 50$ ($1\text{ mm}$) detector pixels. All figures and tables in `optics_letters/arxiv/arxiv_main.tex` come from this dealiased dataset.
+> - **Legacy Results (Sections 1–6, 8, 9, and 12):** Evaluated on the superseded **uniform $500 \times 500$ aliased dataset** `data/v2/study50_pilots/manifest.json` ($\Delta x = 0.10\text{ mm}$ across all 13 $C_n^2$ levels), where transverse-grid aliasing causes an artificial speckle-averaging rebound at $C_n^2 \ge 2.5 \times 10^{-8}$ (unconditioned `plain` strong-turbulence accuracy $\approx 68\text{--}74\%$ vs. $32\text{--}39\%$ on `study50_pilots_hrmix`). These sections are grouped under [Legacy (Aliased Data)](#legacy-aliased-data--uniform-500x500-study50_pilots) at the bottom of this document for historical traceability (Section 8 documents the legacy 6-LR sweep used to choose `configs/sweeps/best_lrs.json`).
+> - **Codebase Reference (Section 7):** Dataset-independent catalog of all 11 registered backbones and conditioning mechanisms.
+
+**Physical Channel Model ([`csc/generate/config.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/config.py), [`csc/generate/medium.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/medium.py)):** 2.5 m laboratory water-tank / underwater optical turbulence link ($n_0 = 1.33$, $L = 2.5\text{ m}$ across $n_z = 100$ phase screens at $dz = 0.025\text{ m}$, $\lambda = 632.8\text{ nm}$, beam waist $w_0 = 3\text{ mm}$, outer scale $L_0 = 2\text{ cm}$, inner scale $l_0 = 1\text{ mm}$, transmit modal jitter $\sigma_{\text{amp}} = 0.15$, $\sigma_\phi = 0.3\text{ rad}$, intensity-only detection $I = |\psi|^2$; 13 $C_n^2 \in [4.4 \times 10^{-10}, 8.0 \times 10^{-8}]\text{ m}^{-2/3}$ defined in [`csc/cn2.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/cn2.py); 15 non-zero 4-mode Laguerre-Gaussian OAM superposition classes $(p, \ell) \in \{(0, 1), (1, 4), (0, -6), (1, 9)\}$; $K_{\max} = 4$ orthogonal single-mode basis pilots per realization).  
+**Evaluation Split (shared across both datasets):** Held-out **Test Split** (`test/all_cn2` = **9,750 samples** across all 13 $C_n^2$ levels [$13 \times 50\text{ realizations} \times 15\text{ classes}$]; `Strong Turbulence` = **3,000 samples** across the top 4 levels $C_n^2 \in \{6.0, 7.0, 7.5, 8.0\} \times 10^{-8}\text{ m}^{-2/3}$; `train/all_cn2` = **39,000 samples**; `val/all_cn2` = **9,750 samples**).  
+**Statistical Convention:** Current Paper sections (**§§10, 11, 13–18**) and Legacy **§12** report unbiased sample standard deviation (`ddof=1`) across $N$ seeds; Legacy **§§1–6, 8–9** report population standard deviation (`ddof=0`; multiply by $\sqrt{N/(N-1)}$ for `ddof=1`, i.e. $\times 1.1180$ for $N=5$, $\times 1.2247$ for $N=3$).
+
+### Section-by-Section Dataset Index
+
+| Section | Title | Dataset | `ddof` | Status in `arxiv_main.tex` |
+| :---: | :--- | :--- | :---: | :--- |
+| **§10** | Turbulence Simulation Diagnostics & Resolution Verification (E6) | **Dealiased** (`study50_pilots_hrmix`) | — | Active (simulation diagnostics cited in text) |
+| **§11** | Shuffled-Pilot Null Test (E5, 10k, $N=5$) | **Dealiased** (`study50_pilots_hrmix`) | `1` | Active (Table 5 `tab:null`) |
+| **§13** | Pilot-Count Scaling $K \in \{0..4\}$ & Single-Pilot Identity (E2, 10k, $N=5$) | **Dealiased** (`study50_pilots_hrmix`) | `1` | Active (Fig. 14 `fig:k_scaling` & text) |
+| **§14** | OOD Extrapolation to Unseen Strong Turbulence (E3, 10k, $N=5$) | **Dealiased** (`study50_pilots_hrmix`) | `1` | Active (Fig. 15 `fig:extrap` & text) |
+| **§15** | Compute-Matched 20k Plain Control vs. Warm-Start (E4, $N=5$) | **Dealiased** (`study50_pilots_hrmix`) | `1` | Active (Fig. 12 `fig:warmstart`, Table 3 `tab:warmstart`) |
+| **§16** | Two-Grid Strong-Turbulence Benchmark (E10, 10k, $N=5$) | **Dealiased** (`study50_pilots_hrmix`) | `1` | Active (Figs. 2, 9–10; Table 2 `tab:hrmix`) |
+| **§17** | Partial Channel Decorrelation $\rho \in [0, 1]$ (E7, 10k, $N=5$) | **Dealiased** (`study50_pilots_hrmix_rho*`) | `1` | Active (Fig. 18 `fig:rho`, Table 7 `tab:rho`) |
+| **§18** | Photon Budget & Detector Noise (E8, 10k, $N=5$) | **Dealiased** (`study50_pilots_hrmix`, `e8_clean`) | `1` | Active (Fig. 19 `fig:photons`, Table 8 `tab:photons`) |
+| **§7** | Complete Codebase Catalog (11 Backbones & Conditioning Options) | *Dataset-independent* | — | Codebase reference (cf. Table 1 `tab:arch_space`) |
+| **§1** | Executive Summary & Answers to Core Questions | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded by §§10–18 |
+| **§2** | 2,000-Step Multi-Seed Baseline Sweep | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded |
+| **§3** | Pre-Trained `plain` Warm-Start Experiment (2k & 10k) | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded by §15 |
+| **§4** | Pilot-Count Scaling (2k Sweep) | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded by §13 |
+| **§5** | Learning-Rate Ablation (2k Sweep) | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded |
+| **§6** | OOD Strong-Turbulence Extrapolation (2k, $N=3$) | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded by §14 |
+| **§8** | 10,000-Step Convergence & 6-LR Sweep (`1e-4`–`1e-2`) | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Legacy LR source (`best_lrs.json`) |
+| **§9** | Classical Baselines, Physical Scope Audit & Methodological Notes | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded (hrmix template matcher reported in text) |
+| **§12** | Conditioning Mechanisms & Stage-Selective Modulation (E1, `lr=1e-3`) | Legacy aliased (`study50_pilots`, $500^2$) | `1` | Not in `arxiv_main.tex` |
 
 ---
 
-## 1. Executive Summary & Answers to Core Questions
+## Current Paper Results (Two-Grid Dealiased Dataset: `study50_pilots_hrmix` & `study50_pilots_hrmix_rho*`)
+
+All sections in this part (Sections 10, 11, and 13–18) report results on the dealiased two-grid dataset (`data/v2/study50_pilots_hrmix/manifest.json` and `data/v2/study50_pilots_hrmix_rho*/manifest.json`) matching `optics_letters/arxiv/arxiv_main.tex`. Each section is auto-updated in place by its corresponding script under `scripts/paper/`.
+
+---
+
+## 10. Turbulence Simulation Diagnostics & Resolution Verification (Experiment E6)
+
+All numbers in this section are computed programmatically from the physical split-step simulator ([`csc/generate/`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/)), the anti-aliased held-out test shards (`data/v2/study50_pilots_hrmix/manifest.json`), and the 10,000-step `plain` evaluations (`runs/pilot_study/all_per_image_zscore_10k_hrmix/*/plain/**/results.h5`) by [`scripts/paper/turbulence_diagnostics.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/turbulence_diagnostics.py) (LaTeX table snippet exported to [`optics_letters/figures/tables/turbulence_diagnostics.tex`](file:///home/lzepedanunez_google_com/conditional_signal_classification/optics_letters/figures/tables/turbulence_diagnostics.tex)).
+
+### 10.1 Nominal Kolmogorov Regime, Actual Path-Integrated Phase Coherence ($1.72\times$ Nearest-Plane Lookup), Scintillation, and `plain` Accuracy Across All 13 $C_n^2$ Levels
+
+With propagation path $L = n_z \Delta z = 100 \times 0.025\text{ m} = 2.5\text{ m}$, refractive index $n_0 = 1.33$, wavelength $\lambda = 632.8\text{ nm}$ ($k_0 = 2\pi / \lambda = 9.929\times 10^6\text{ rad/m}$, nominal Kolmogorov $\sigma_R^2 = 1.23\,C_n^2 k_0^{7/6} n_0^{-5/6} L^{11/6}$, $r_0 = (0.423\,k_0^2 C_n^2 L)^{-3/5}$), transverse grid spacing $\Delta x = 0.10\text{ mm}$ ($500\times 500$, `sensor_pool = 10`) for $C_n^2 < 2.5\times 10^{-8}$ and $\Delta x = 0.05\text{ mm}$ ($1000\times 1000$, `sensor_pool = 20`) for $C_n^2 \ge 2.5\times 10^{-8}$ (fixed $\Delta x_{\text{bin}} = 1.0\text{ mm}$, $50\times 50$ detector pixels), inner scale $l_0 = 1.0\text{ mm}$, and outer scale $L_0 = 2.0\text{ cm}$. Accounting for the solver's IEEE-754 float32 midpoint nearest-plane lookup (`64/100` unique slices: `28` once, `36` twice, `36` skipped $\Rightarrow 1.72\times$ path phase variance factor):
+
+| Shard | $C_n^2\;(\text{m}^{-2/3})$ | Grid $N$ | Nom. $\sigma_R^2$ | Nom. $r_0\;(\text{mm})$ | $r_0 / \Delta x$ | Emp. $r_c / \Delta x$ | $\text{rms}(\Delta\phi_{\text{path}})\;(\text{rad})$ | Unbinned $\sigma_I^2(\text{LG}_{0,1})$ | $1\text{ mm}$ Binned $\sigma_I^2(\text{LG}_{0,1})$ | Within-Class Cosine Sim. | LOO Centroid Acc. (\%) | 10-Backbone Mean `plain` Acc. (\%) |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `00` | $4.4\times 10^{-10}$ | `$500^2$` | $0.33$ | $1.596$ | $15.96$ | — | $0.174$ | $0.195$ | $0.119$ | $0.9282$ | $98.27\%$ | **$99.39\%$** |
+| `01` | $8.0\times 10^{-10}$ | `$500^2$` | $0.61$ | $1.115$ | $11.15$ | $16.53$ | $0.233$ | $0.349$ | $0.211$ | $0.8944$ | $98.53\%$ | **$98.96\%$** |
+| `02` | $1.4\times 10^{-9}$ | `$500^2$` | $1.06$ | $0.797$ | $7.97$ | $9.72$ | $0.324$ | $0.513$ | $0.324$ | $0.8493$ | $96.13\%$ | **$97.80\%$** |
+| `03` | $2.5\times 10^{-9}$ | `$500^2$` | $1.89$ | $0.563$ | $5.63$ | $6.79$ | $0.430$ | $0.685$ | $0.486$ | $0.7996$ | $93.07\%$ | **$94.60\%$** |
+| `04` | $4.4\times 10^{-9}$ | `$500^2$` | $3.33$ | $0.401$ | $4.01$ | $5.12$ | $0.551$ | $0.868$ | $0.640$ | $0.7550$ | $83.20\%$ | **$87.29\%$** |
+| `05` | $8.0\times 10^{-9}$ | `$500^2$` | $6.06$ | $0.280$ | $2.80$ | $3.61$ | $0.750$ | $0.899$ | $0.759$ | $0.7305$ | $68.40\%$ | **$81.17\%$** |
+| `06` | $1.4\times 10^{-8}$ | `$500^2$` | $10.60$ | $0.200$ | $2.00$ | $2.64$ | $1.000$ | $0.942$ | $0.685$ | $0.7324$ | $51.33\%$ | **$73.28\%$** |
+| `07` | $2.5\times 10^{-8}$ | `$1000^2$` | $18.93$ | $0.141$ | $2.83$ | $3.86$ | $0.684$ | $0.981$ | $0.615$ | $0.7463$ | $39.73\%$ | **$60.48\%$** |
+| `08` | $4.4\times 10^{-8}$ | `$1000^2$` | $33.33$ | $0.101$ | $2.01$ | $2.92$ | $0.900$ | $0.955$ | $0.639$ | $0.7639$ | $27.33\%$ | **$44.27\%$** |
+| `09` | $6.0\times 10^{-8}$ | `$1000^2$` | $45.44$ | $0.084$ | $1.67$ | $2.54$ | $1.021$ | $0.836$ | $0.543$ | $0.7750$ | $24.40\%$ | **$37.81\%$** |
+| `10` | $7.0\times 10^{-8}$ | `$1000^2$` | $53.02$ | $0.076$ | $1.52$ | $2.30$ | $1.123$ | $0.828$ | $0.534$ | $0.7799$ | $21.87\%$ | **$36.41\%$** |
+| `11` | $7.5\times 10^{-8}$ | `$1000^2$` | $56.80$ | $0.073$ | $1.46$ | $2.21$ | $1.171$ | $0.966$ | $0.544$ | $0.7827$ | $23.20\%$ | **$36.81\%$** |
+| `12` | $8.0\times 10^{-8}$ | `$1000^2$` | $60.59$ | $0.070$ | $1.41$ | $2.18$ | $1.187$ | $0.874$ | $0.522$ | $0.7838$ | $21.20\%$ | **$34.54\%$** |
+
+### 10.2 Resolution Sensitivity Control ($\Delta x = 0.10\text{ mm}$ vs. $\Delta x = 0.05\text{ mm}$ and $n_z = 200$)
+
+To confirm why refining the transverse grid from $N=500$ ($\Delta x=0.10\text{ mm}$) to $N=1000$ ($\Delta x=0.05\text{ mm}$) at $C_n^2 \ge 2.5\times 10^{-8}$ eliminates the legacy $500^2$ aliasing rebound while keeping the physical $1\text{ mm}\times 1\text{ mm}$ sensor bin identical (`sensor_pool = 10` vs. `20`), we propagated $\text{LG}_{0,1}$ fields under three grid resolutions:
+
+| Grid Configuration | $C_n^2 = 4.4\times 10^{-10}$ ($\sigma_{I,\text{bin}}^2$ / CosSim) | $C_n^2 = 1.4\times 10^{-8}$ ($\sigma_{I,\text{bin}}^2$ / CosSim) | $C_n^2 = 2.5\times 10^{-8}$ ($\sigma_{I,\text{bin}}^2$ / CosSim) | $C_n^2 = 4.4\times 10^{-8}$ ($\sigma_{I,\text{bin}}^2$ / CosSim) | $C_n^2 = 8.0\times 10^{-8}$ ($\sigma_{I,\text{bin}}^2$ / CosSim) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Default ($N=500, \Delta x=0.10\text{ mm}, n_z=100$)** | $0.087$ / $0.9656$ ($r_0/\Delta x=15.96$) | $0.533$ / $0.8126$ ($r_0/\Delta x=2.00$) | $0.450$ / $0.8202$ ($r_0/\Delta x=1.41$) | $0.249$ / $0.8974$ ($r_0/\Delta x=1.01$) | $0.195$ / $0.9021$ ($r_0/\Delta x=0.70$) |
+| **2x Axial ($N=500, \Delta x=0.10\text{ mm}, n_z=200$)** | $0.081$ / $0.9642$ ($r_0/\Delta x=15.96$) | $0.466$ / $0.7951$ ($r_0/\Delta x=2.00$) | $0.495$ / $0.7868$ ($r_0/\Delta x=1.41$) | $0.255$ / $0.8678$ ($r_0/\Delta x=1.01$) | $0.191$ / $0.8944$ ($r_0/\Delta x=0.70$) |
+| **2x Transverse ($N=1000, \Delta x=0.05\text{ mm}, n_z=100$)** | $0.087$ / $0.9571$ ($r_0/\Delta x=31.92$) | $0.422$ / $0.8339$ ($r_0/\Delta x=4.00$) | $0.486$ / $0.7855$ ($r_0/\Delta x=2.83$) | $0.382$ / $0.8105$ ($r_0/\Delta x=2.01$) | $0.343$ / $0.8203$ ($r_0/\Delta x=1.41$) |
+
+### 10.3 Diagnosis & Verification Summary
+
+- **Dealiased `study50_pilots_hrmix` resolution:** Refining from $500^2$ ($\Delta x=0.10\text{ mm}$) to $1000^2$ ($\Delta x=0.05\text{ mm}$) at $C_n^2 \ge 2.5\times 10^{-8}$ keeps both the nominal Kolmogorov Fried parameter ($r_0 / \Delta x \ge 1.41$) and the empirically measured path-integrated phase coherence length ($r_c / \Delta x \ge 2.18$ at $8.0\times 10^{-8}$, $3.86$ at $2.5\times 10^{-8}$, and $2.64$ at $1.4\times 10^{-8}$) well-resolved across all 13 levels.
+- **Monotonic unconditioned decay:** On `study50_pilots_hrmix`, 10-backbone mean `plain` accuracy decreases cleanly to **$34.54\%$** at $8.0\times 10^{-8}$ (LOO centroid accuracy **$21.20\%$**, within-class cosine similarity **$0.7838$**), eliminating the legacy $500^2$ sub-pixel speckle-averaging uptick.
+- **Resolution control:** Doubling axial steps ($n_z=200$) at $\Delta x=0.10\text{ mm}$ leaves the $500^2$ binning rebound intact ($\sigma_{I,\text{bin}}^2: 0.495 \to 0.191$, CosSim: $0.7868 \to 0.8944$), whereas halving $\Delta x$ to $0.05\text{ mm}$ ($N=1000$) keeps binned scintillation higher ($0.343$ vs. $0.195$ at $8.0\times 10^{-8}$) and prevents the sharp cosine-similarity rebound ($0.8203$ vs. $0.9021$).
+---
+
+## 11. Shuffled-Pilot Null Test (Experiment E5, 10k, N=5, val-selected)
+
+To verify that the gains of `same_real_global` (`FiLM` / `AdaLN-Zero`) and `same_real_spatial` (`channel_concat`) require pilots that traversed the *same* turbulence realization $\delta n(x, y, z)$ as the target symbol (rather than merely providing extra network activations or shard-level $C_n^2$ statistics), we evaluated all 100 validation-selected 10,000-step checkpoints ($10\text{ backbones} \times 2\text{ arms} \times 5\text{ seeds}$) under a batch-deranged pilot permutation (`csc-eval --shuffle-pilots`, ensuring $\text{realization\_id}(\pi(i)) \ne \text{realization\_id}(i)$ for every sample in every evaluation batch). Generated by [`scripts/paper/table_null.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/table_null.py) (`optics_letters/figures/tables/table_null.tex`).
+
+| Backbone | `plain` Overall / Strong (\%) | `same_real_global` Matched Overall / Strong (\%) | `same_real_global` **Shuffled** Overall / Strong (\%) | `same_real_spatial` Matched Overall / Strong (\%) | `same_real_spatial` **Shuffled** Overall / Strong (\%) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `cnn` (CNN-3) | $68.84 \pm 0.54$ / $36.67 \pm 0.99$ | **$87.33 \pm 0.52$** / **$73.39 \pm 1.05$** | $64.16 \pm 0.46$ / $33.99 \pm 0.90$ | **$99.33 \pm 0.15$** / **$98.47 \pm 0.26$** | $33.82 \pm 2.74$ / $16.37 \pm 2.21$ |
+| `resnet` (ResNet-18 (GN)) | $69.28 \pm 1.06$ / $38.55 \pm 1.16$ | **$89.20 \pm 0.53$** / **$76.31 \pm 1.24$** | $64.49 \pm 0.53$ / $34.27 \pm 0.58$ | **$99.64 \pm 0.03$** / **$99.22 \pm 0.12$** | $32.84 \pm 3.76$ / $14.79 \pm 3.42$ |
+| `convnext` (ConvNeXt-F) | $67.98 \pm 0.60$ / $37.89 \pm 0.91$ | **$86.00 \pm 1.18$** / **$72.21 \pm 1.60$** | $62.95 \pm 0.56$ / $32.99 \pm 0.47$ | **$98.88 \pm 0.11$** / **$97.43 \pm 0.28$** | $43.80 \pm 1.73$ / $20.73 \pm 2.53$ |
+| `shufflenet` (ShuffleNet-V2) | $69.36 \pm 0.77$ / $37.39 \pm 1.75$ | **$89.20 \pm 0.65$** / **$76.45 \pm 1.00$** | $64.13 \pm 0.49$ / $34.11 \pm 0.48$ | **$99.30 \pm 0.05$** / **$98.35 \pm 0.17$** | $35.29 \pm 5.11$ / $14.63 \pm 3.62$ |
+| `fno` (FNO-2D) | $71.19 \pm 0.34$ / $39.01 \pm 0.89$ | **$86.31 \pm 0.26$** / **$68.17 \pm 0.86$** | $68.11 \pm 0.41$ / $33.27 \pm 0.60$ | **$99.34 \pm 0.05$** / **$98.41 \pm 0.12$** | $32.37 \pm 2.83$ / $12.79 \pm 2.70$ |
+| `mixer` (MLP-Mixer) | $68.70 \pm 0.46$ / $37.04 \pm 0.34$ | **$87.76 \pm 0.65$** / **$73.36 \pm 1.37$** | $62.78 \pm 0.64$ / $31.19 \pm 0.54$ | **$98.21 \pm 0.35$** / **$96.51 \pm 0.64$** | $38.49 \pm 3.02$ / $13.65 \pm 2.84$ |
+| `vit` (ViT-Tiny) | $65.95 \pm 0.54$ / $34.57 \pm 1.27$ | **$85.75 \pm 1.08$** / **$70.89 \pm 2.01$** | $63.04 \pm 0.54$ / $32.59 \pm 0.40$ | **$97.43 \pm 0.25$** / **$96.68 \pm 0.54$** | $31.63 \pm 0.59$ / $14.29 \pm 0.91$ |
+| `swin` (Swin-Tiny) | $65.72 \pm 0.34$ / $33.03 \pm 0.82$ | **$87.52 \pm 0.35$** / **$73.69 \pm 0.46$** | $63.94 \pm 0.52$ / $32.93 \pm 0.31$ | **$95.69 \pm 0.32$** / **$93.96 \pm 0.27$** | $34.49 \pm 1.00$ / $15.30 \pm 1.51$ |
+| `funnel_vit` (Funnel-ViT) | $66.61 \pm 0.54$ / $34.64 \pm 0.70$ | **$85.00 \pm 0.91$** / **$70.39 \pm 1.48$** | $62.53 \pm 0.69$ / $32.16 \pm 0.57$ | **$97.35 \pm 0.37$** / **$96.46 \pm 0.36$** | $30.45 \pm 1.15$ / $13.37 \pm 1.39$ |
+| `vmamba` (VMamba) | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | **$85.05 \pm 0.67$** / **$70.25 \pm 1.21$** | $62.85 \pm 0.36$ / $33.42 \pm 0.35$ | **$96.48 \pm 0.34$** / **$94.91 \pm 0.20$** | $38.56 \pm 1.69$ / $17.55 \pm 2.48$ |
+---
+
+## 13. Pilot-Count Scaling $K \in \{0, 1, 2, 3, 4\}$ & Single-Pilot Identity (Experiment E2, 10k, N=5, val-selected)
+
+> [!IMPORTANT]
+> **Pilot selection convention for $K < 4$:** In Fixed-$K$ (E2a) and Variable-$K$ (E2b), `channel_concat` (`same_real_spatial`) takes the **first $K$ pilots in fixed basis order** ($\text{LG}_{0,1}$, then $\text{LG}_{1,4}$, then $\text{LG}_{0,-6}$, then $\text{LG}_{1,9}$), so $K=1$ `same_real_spatial` uses only the $\text{LG}_{0,1}$ pilot. Set-encoder arms (`same_real_global`) draw a uniform random subset of $K$ pilots. Experiment E2c (Section 13.3) isolates each individual basis pilot $p \in \{0, 1, 2, 3\}$ at $K=1$ for both arms.
+
+### 13.1 Fixed-$K$ Dedicated Models (`CSC_PILOT_K_MAX=K, k_train=fixed`, 10k steps, $N=5$ seeds, val-selected LR)
+
+| Backbone | Arm | $K=0$ (`plain`, Overall / Strong) | $K=1$ (Overall / Strong) | $K=2$ (Overall / Strong) | $K=3$ (Overall / Strong) | $K=4$ (Overall / Strong) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `cnn` (CNN-3) | `same_real_spatial` | $68.84 \pm 0.54$ / $36.67 \pm 0.99$ | $87.26 \pm 0.55$ / $74.55 \pm 1.49$ | $96.76 \pm 0.19$ / $92.67 \pm 0.53$ | $98.69 \pm 0.16$ / $96.91 \pm 0.46$ | $99.33 \pm 0.15$ / $98.47 \pm 0.26$ |
+| `cnn` (CNN-3) | `same_real_global` | $68.84 \pm 0.54$ / $36.67 \pm 0.99$ | $76.33 \pm 0.39$ / $56.00 \pm 1.25$ | $82.36 \pm 0.30$ / $65.23 \pm 0.88$ | $85.38 \pm 0.57$ / $70.19 \pm 1.36$ | $87.33 \pm 0.52$ / $73.39 \pm 1.05$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | $69.28 \pm 1.06$ / $38.55 \pm 1.16$ | $90.25 \pm 0.13$ / $80.05 \pm 0.59$ | $97.81 \pm 0.08$ / $94.82 \pm 0.12$ | $98.64 \pm 0.13$ / $96.85 \pm 0.30$ | $99.64 \pm 0.03$ / $99.22 \pm 0.12$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_global` | $69.28 \pm 1.06$ / $38.55 \pm 1.16$ | $75.85 \pm 1.53$ / $55.32 \pm 2.08$ | $84.08 \pm 0.58$ / $66.80 \pm 1.27$ | $87.35 \pm 0.61$ / $73.19 \pm 1.16$ | $89.20 \pm 0.53$ / $76.31 \pm 1.24$ |
+| `convnext` (ConvNeXt-F) | `same_real_spatial` | $67.98 \pm 0.60$ / $37.89 \pm 0.91$ | $82.53 \pm 0.67$ / $65.65 \pm 1.28$ | $93.78 \pm 0.23$ / $86.04 \pm 0.78$ | $97.30 \pm 0.34$ / $94.27 \pm 0.78$ | $98.88 \pm 0.11$ / $97.43 \pm 0.28$ |
+| `convnext` (ConvNeXt-F) | `same_real_global` | $67.98 \pm 0.60$ / $37.89 \pm 0.91$ | $76.44 \pm 0.51$ / $55.34 \pm 1.03$ | $82.26 \pm 0.43$ / $64.41 \pm 0.83$ | $84.20 \pm 0.46$ / $69.01 \pm 0.63$ | $86.00 \pm 1.18$ / $72.21 \pm 1.60$ |
+| `shufflenet` (ShuffleNet-V2) | `same_real_spatial` | $69.36 \pm 0.77$ / $37.39 \pm 1.75$ | $87.79 \pm 1.19$ / $75.83 \pm 1.71$ | $96.54 \pm 0.39$ / $92.26 \pm 0.93$ | $98.25 \pm 0.17$ / $95.89 \pm 0.47$ | $99.30 \pm 0.05$ / $98.35 \pm 0.17$ |
+| `shufflenet` (ShuffleNet-V2) | `same_real_global` | $69.36 \pm 0.77$ / $37.39 \pm 1.75$ | $78.33 \pm 0.68$ / $57.81 \pm 1.51$ | $84.43 \pm 0.60$ / $66.87 \pm 0.78$ | $87.03 \pm 0.51$ / $72.49 \pm 0.84$ | $89.20 \pm 0.65$ / $76.45 \pm 1.00$ |
+| `fno` (FNO-2D) | `same_real_spatial` | $71.19 \pm 0.34$ / $39.01 \pm 0.89$ | $85.78 \pm 0.19$ / $67.97 \pm 0.72$ | $95.95 \pm 0.26$ / $89.99 \pm 0.74$ | $98.84 \pm 0.14$ / $97.14 \pm 0.35$ | $99.34 \pm 0.05$ / $98.41 \pm 0.12$ |
+| `fno` (FNO-2D) | `same_real_global` | $71.19 \pm 0.34$ / $39.01 \pm 0.89$ | $76.18 \pm 0.15$ / $49.65 \pm 0.92$ | $81.48 \pm 0.27$ / $59.85 \pm 0.42$ | $84.46 \pm 0.54$ / $65.35 \pm 0.54$ | $86.31 \pm 0.26$ / $68.17 \pm 0.86$ |
+| `mixer` (MLP-Mixer) | `same_real_spatial` | $68.70 \pm 0.46$ / $37.04 \pm 0.34$ | $83.14 \pm 0.32$ / $66.29 \pm 0.46$ | $94.19 \pm 0.10$ / $87.25 \pm 0.38$ | $97.86 \pm 0.07$ / $95.30 \pm 0.19$ | $98.21 \pm 0.35$ / $96.51 \pm 0.64$ |
+| `mixer` (MLP-Mixer) | `same_real_global` | $68.70 \pm 0.46$ / $37.04 \pm 0.34$ | $77.62 \pm 0.47$ / $56.57 \pm 0.56$ | $83.14 \pm 0.75$ / $64.49 \pm 1.03$ | $86.14 \pm 0.39$ / $71.07 \pm 1.07$ | $87.76 \pm 0.65$ / $73.36 \pm 1.37$ |
+| `vit` (ViT-Tiny) | `same_real_spatial` | $65.95 \pm 0.54$ / $34.57 \pm 1.27$ | $77.67 \pm 0.45$ / $58.91 \pm 0.94$ | $91.47 \pm 0.76$ / $84.15 \pm 0.92$ | $94.32 \pm 0.41$ / $90.60 \pm 0.28$ | $97.43 \pm 0.25$ / $96.68 \pm 0.54$ |
+| `vit` (ViT-Tiny) | `same_real_global` | $65.95 \pm 0.54$ / $34.57 \pm 1.27$ | $75.43 \pm 0.65$ / $53.75 \pm 0.62$ | $81.35 \pm 0.83$ / $62.32 \pm 1.13$ | $84.28 \pm 0.59$ / $68.60 \pm 0.68$ | $85.75 \pm 1.08$ / $70.89 \pm 2.01$ |
+| `swin` (Swin-Tiny) | `same_real_spatial` | $65.72 \pm 0.34$ / $33.03 \pm 0.82$ | $78.85 \pm 0.44$ / $60.45 \pm 1.92$ | $91.18 \pm 1.00$ / $83.11 \pm 1.32$ | $94.10 \pm 0.88$ / $89.22 \pm 1.04$ | $95.69 \pm 0.32$ / $93.96 \pm 0.27$ |
+| `swin` (Swin-Tiny) | `same_real_global` | $65.72 \pm 0.34$ / $33.03 \pm 0.82$ | $76.88 \pm 0.21$ / $55.03 \pm 1.00$ | $83.11 \pm 0.30$ / $64.58 \pm 0.88$ | $85.73 \pm 0.32$ / $70.30 \pm 0.63$ | $87.52 \pm 0.35$ / $73.69 \pm 0.46$ |
+| `funnel_vit` (Funnel-ViT) | `same_real_spatial` | $66.61 \pm 0.54$ / $34.64 \pm 0.70$ | $77.79 \pm 0.73$ / $58.88 \pm 1.17$ | $91.68 \pm 0.33$ / $84.52 \pm 0.58$ | $94.64 \pm 0.32$ / $90.56 \pm 0.45$ | $97.35 \pm 0.37$ / $96.46 \pm 0.36$ |
+| `funnel_vit` (Funnel-ViT) | `same_real_global` | $66.61 \pm 0.54$ / $34.64 \pm 0.70$ | $74.11 \pm 0.68$ / $51.77 \pm 0.97$ | $80.44 \pm 0.58$ / $61.63 \pm 1.26$ | $83.47 \pm 0.65$ / $67.81 \pm 1.45$ | $85.00 \pm 0.91$ / $70.39 \pm 1.48$ |
+| `vmamba` (VMamba) | `same_real_spatial` | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | $78.71 \pm 0.45$ / $61.25 \pm 0.81$ | $91.03 \pm 0.43$ / $82.39 \pm 0.75$ | $94.79 \pm 0.23$ / $89.99 \pm 0.40$ | $96.48 \pm 0.34$ / $94.91 \pm 0.20$ |
+| `vmamba` (VMamba) | `same_real_global` | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | $74.97 \pm 0.57$ / $54.21 \pm 1.02$ | $80.62 \pm 0.81$ / $62.27 \pm 0.65$ | $83.02 \pm 0.39$ / $66.87 \pm 0.31$ | $85.05 \pm 0.67$ / $70.25 \pm 1.21$ |
+
+### 13.2 Variable-$K$ Models Evaluated at $K \in \{0, 1, 2, 3, 4\}$ (`k_train=uniform`, 10k steps, $N=5$ seeds, val-selected LR)
+
+| Backbone | Arm | $K=0$ (All-Masked, Overall / Strong) | $K=1$ (Overall / Strong) | $K=2$ (Overall / Strong) | $K=3$ (Overall / Strong) | $K=4$ (Overall / Strong) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `cnn` (CNN-3) | `same_real_spatial` | $8.00 \pm 1.73$ / $6.67 \pm 0.00$ | $83.32 \pm 0.47$ / $66.78 \pm 1.00$ | $94.86 \pm 0.43$ / $88.76 \pm 0.91$ | $97.50 \pm 0.24$ / $94.57 \pm 0.50$ | $98.12 \pm 0.16$ / $95.61 \pm 0.57$ |
+| `cnn` (CNN-3) | `same_real_global` | $10.63 \pm 3.17$ / $10.43 \pm 3.40$ | $76.34 \pm 0.91$ / $55.94 \pm 0.93$ | $81.78 \pm 1.08$ / $64.13 \pm 1.33$ | $83.98 \pm 1.09$ / $68.70 \pm 1.51$ | $85.07 \pm 1.43$ / $70.93 \pm 1.75$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | $6.88 \pm 0.48$ / $6.68 \pm 0.03$ | $86.08 \pm 0.55$ / $71.07 \pm 1.10$ | $96.40 \pm 0.17$ / $91.47 \pm 0.56$ | $98.35 \pm 0.19$ / $96.02 \pm 0.53$ | $98.81 \pm 0.16$ / $97.03 \pm 0.46$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_global` | $18.38 \pm 3.06$ / $11.89 \pm 2.89$ | $78.55 \pm 0.39$ / $58.17 \pm 0.46$ | $83.86 \pm 0.47$ / $66.19 \pm 0.90$ | $86.02 \pm 0.77$ / $71.50 \pm 1.64$ | $87.32 \pm 0.72$ / $73.93 \pm 1.42$ |
+| `convnext` (ConvNeXt-F) | `same_real_spatial` | $8.89 \pm 1.96$ / $6.87 \pm 0.25$ | $77.51 \pm 1.29$ / $59.26 \pm 1.30$ | $92.57 \pm 0.64$ / $83.99 \pm 0.79$ | $95.08 \pm 0.64$ / $88.89 \pm 1.53$ | $96.22 \pm 0.85$ / $90.99 \pm 1.96$ |
+| `convnext` (ConvNeXt-F) | `same_real_global` | $24.53 \pm 8.40$ / $31.47 \pm 9.07$ | $76.82 \pm 0.47$ / $56.01 \pm 1.00$ | $81.64 \pm 0.31$ / $62.99 \pm 0.61$ | $83.14 \pm 0.43$ / $67.44 \pm 0.81$ | $83.98 \pm 0.42$ / $69.05 \pm 0.82$ |
+| `shufflenet` (ShuffleNet-V2) | `same_real_spatial` | $7.12 \pm 3.75$ / $5.86 \pm 1.88$ | $82.05 \pm 1.08$ / $64.24 \pm 2.09$ | $94.20 \pm 0.65$ / $87.03 \pm 1.03$ | $97.05 \pm 0.24$ / $93.36 \pm 0.45$ | $97.56 \pm 0.13$ / $94.49 \pm 0.14$ |
+| `shufflenet` (ShuffleNet-V2) | `same_real_global` | $38.41 \pm 6.55$ / $20.33 \pm 1.74$ | $79.19 \pm 0.43$ / $58.51 \pm 1.52$ | $84.03 \pm 0.70$ / $66.09 \pm 1.17$ | $85.92 \pm 0.71$ / $70.81 \pm 1.57$ | $86.95 \pm 0.88$ / $73.07 \pm 1.63$ |
+| `fno` (FNO-2D) | `same_real_spatial` | $16.47 \pm 0.81$ / $12.53 \pm 1.87$ | $85.19 \pm 0.51$ / $67.06 \pm 1.35$ | $95.48 \pm 0.16$ / $88.57 \pm 0.28$ | $97.25 \pm 0.24$ / $93.03 \pm 0.59$ | $97.72 \pm 0.31$ / $94.11 \pm 0.66$ |
+| `fno` (FNO-2D) | `same_real_global` | $12.11 \pm 4.49$ / $9.92 \pm 2.83$ | $77.85 \pm 0.21$ / $52.97 \pm 0.72$ | $80.95 \pm 0.15$ / $58.40 \pm 0.70$ | $82.25 \pm 0.27$ / $61.65 \pm 0.73$ | $83.05 \pm 0.27$ / $63.29 \pm 0.62$ |
+| `mixer` (MLP-Mixer) | `same_real_spatial` | $14.03 \pm 5.42$ / $11.81 \pm 2.06$ | $77.69 \pm 0.99$ / $57.33 \pm 1.46$ | $91.98 \pm 0.33$ / $82.88 \pm 0.64$ | $96.24 \pm 0.43$ / $92.06 \pm 1.15$ | $97.57 \pm 0.25$ / $94.67 \pm 0.66$ |
+| `mixer` (MLP-Mixer) | `same_real_global` | $45.72 \pm 4.65$ / $19.82 \pm 1.21$ | $78.44 \pm 0.43$ / $57.13 \pm 0.95$ | $83.07 \pm 0.52$ / $64.87 \pm 0.97$ | $85.14 \pm 0.60$ / $69.47 \pm 1.13$ | $86.16 \pm 0.63$ / $71.67 \pm 1.04$ |
+| `vit` (ViT-Tiny) | `same_real_spatial` | $9.25 \pm 2.07$ / $6.91 \pm 0.30$ | $69.34 \pm 2.65$ / $52.58 \pm 1.20$ | $89.11 \pm 1.23$ / $81.60 \pm 1.49$ | $92.97 \pm 1.45$ / $88.78 \pm 1.31$ | $95.93 \pm 0.86$ / $93.97 \pm 1.11$ |
+| `vit` (ViT-Tiny) | `same_real_global` | $28.87 \pm 2.51$ / $25.47 \pm 2.77$ | $76.39 \pm 0.27$ / $55.75 \pm 1.30$ | $81.43 \pm 0.36$ / $61.97 \pm 0.99$ | $83.53 \pm 0.37$ / $67.83 \pm 0.67$ | $84.50 \pm 0.28$ / $69.12 \pm 0.99$ |
+| `swin` (Swin-Tiny) | `same_real_spatial` | $6.69 \pm 0.99$ / $5.94 \pm 1.64$ | $69.09 \pm 0.91$ / $49.59 \pm 0.60$ | $88.31 \pm 0.73$ / $79.23 \pm 1.29$ | $92.62 \pm 0.47$ / $86.42 \pm 0.78$ | $94.14 \pm 0.22$ / $89.17 \pm 0.40$ |
+| `swin` (Swin-Tiny) | `same_real_global` | $21.67 \pm 2.00$ / $32.62 \pm 2.95$ | $77.41 \pm 0.40$ / $55.90 \pm 0.47$ | $82.34 \pm 0.46$ / $63.65 \pm 1.12$ | $84.27 \pm 0.64$ / $68.52 \pm 1.12$ | $85.29 \pm 0.60$ / $70.20 \pm 1.33$ |
+| `funnel_vit` (Funnel-ViT) | `same_real_spatial` | $9.90 \pm 3.12$ / $7.23 \pm 1.16$ | $70.44 \pm 1.68$ / $52.93 \pm 0.78$ | $89.14 \pm 0.86$ / $81.19 \pm 0.73$ | $92.96 \pm 0.61$ / $88.37 \pm 0.32$ | $95.85 \pm 0.50$ / $93.83 \pm 0.40$ |
+| `funnel_vit` (Funnel-ViT) | `same_real_global` | $25.54 \pm 4.09$ / $26.99 \pm 5.08$ | $74.24 \pm 0.39$ / $53.99 \pm 0.80$ | $79.79 \pm 0.89$ / $60.54 \pm 1.76$ | $82.37 \pm 0.97$ / $65.53 \pm 1.82$ | $83.61 \pm 1.09$ / $68.15 \pm 2.15$ |
+| `vmamba` (VMamba) | `same_real_spatial` | $6.97 \pm 2.56$ / $6.36 \pm 1.14$ | $67.49 \pm 0.60$ / $48.92 \pm 0.95$ | $87.74 \pm 1.04$ / $78.73 \pm 1.08$ | $91.09 \pm 1.07$ / $84.33 \pm 0.89$ | $92.38 \pm 0.70$ / $85.87 \pm 0.79$ |
+| `vmamba` (VMamba) | `same_real_global` | $40.35 \pm 6.07$ / $19.02 \pm 1.78$ | $75.84 \pm 0.15$ / $55.48 \pm 0.89$ | $80.48 \pm 0.43$ / $62.29 \pm 0.75$ | $82.05 \pm 0.62$ / $65.91 \pm 1.35$ | $82.90 \pm 0.84$ / $67.43 \pm 1.73$ |
+
+### 13.3 Single-Pilot Mode Identity ($K=1$ Fixed to Each Basis Mode $p \in \{0, 1, 2, 3\}$, 10k steps, $N=5$ seeds)
+
+| Backbone | Arm | Pilot 0: $\text{LG}_{0,1}$ (Overall / Strong) | Pilot 1: $\text{LG}_{1,4}$ (Overall / Strong) | Pilot 2: $\text{LG}_{0,-6}$ (Overall / Strong) | Pilot 3: $\text{LG}_{1,9}$ (Overall / Strong) |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | $90.06 \pm 0.36$ / $79.51 \pm 0.95$ | $96.08 \pm 0.31$ / $90.87 \pm 0.83$ | $94.99 \pm 0.16$ / $90.03 \pm 0.48$ | $93.82 \pm 0.40$ / $86.28 \pm 0.94$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_global` | $73.78 \pm 0.82$ / $48.32 \pm 1.03$ | $82.64 \pm 0.59$ / $65.56 \pm 1.29$ | $82.74 \pm 0.72$ / $65.39 \pm 1.40$ | $75.89 \pm 1.24$ / $53.67 \pm 1.68$ |
+| `fno` (FNO-2D) | `same_real_spatial` | $85.90 \pm 0.49$ / $68.11 \pm 1.31$ | $94.08 \pm 0.09$ / $85.13 \pm 0.25$ | $92.67 \pm 0.33$ / $82.40 \pm 0.68$ | $91.49 \pm 0.37$ / $79.72 \pm 0.92$ |
+| `fno` (FNO-2D) | `same_real_global` | $75.43 \pm 0.32$ / $46.27 \pm 0.82$ | $81.92 \pm 0.57$ / $60.66 \pm 1.36$ | $81.28 \pm 0.27$ / $58.31 \pm 0.30$ | $78.42 \pm 0.25$ / $53.45 \pm 0.67$ |
+| `vit` (ViT-Tiny) | `same_real_spatial` | $77.81 \pm 0.23$ / $58.87 \pm 0.96$ | $90.32 \pm 0.49$ / $81.57 \pm 0.77$ | $90.59 \pm 0.33$ / $81.53 \pm 0.74$ | $88.05 \pm 0.49$ / $76.31 \pm 0.80$ |
+| `vit` (ViT-Tiny) | `same_real_global` | $71.58 \pm 0.62$ / $44.78 \pm 0.76$ | $79.31 \pm 1.11$ / $61.10 \pm 3.04$ | $79.30 \pm 0.50$ / $62.63 \pm 0.66$ | $73.29 \pm 0.78$ / $49.56 \pm 2.45$ |
+| `vmamba` (VMamba) | `same_real_spatial` | $79.07 \pm 0.76$ / $61.27 \pm 1.05$ | $89.64 \pm 0.90$ / $80.17 \pm 1.13$ | $90.05 \pm 0.90$ / $81.18 \pm 1.50$ | $87.49 \pm 0.37$ / $75.38 \pm 0.94$ |
+| `vmamba` (VMamba) | `same_real_global` | $71.77 \pm 0.73$ / $46.83 \pm 0.57$ | $80.99 \pm 0.48$ / $64.73 \pm 0.94$ | $80.28 \pm 0.44$ / $63.51 \pm 0.61$ | $74.57 \pm 0.74$ / $52.34 \pm 1.95$ |
+---
+
+## 14. Out-of-Distribution Extrapolation to Unseen Strong Turbulence (Experiment E3, 10k, N=5, val-selected)
+
+Models in this section are trained exclusively on the **first 10 turbulence levels** ($C_n^2 \in [4.4\times 10^{-10}, 6.0\times 10^{-8}]\text{ m}^{-2/3}$, `train/seen_extrap`) and evaluated on both the seen range (10 levels, 7,500 test samples) and the **3 held-out strongest levels** defined in [`csc/cn2.py::HELDOUT_EXTRAP`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/cn2.py#L57) ($C_n^2 \in \{7.0, 7.5, 8.0\}\times 10^{-8}\text{ m}^{-2/3}$, 2,250 test samples). Learning rates are selected on `val/seen_extrap` (`summary.json["best_value"]`). Generated by [`scripts/paper/plot_extrap.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/plot_extrap.py).
+
+| Backbone | `plain` (Seen 10 / Held-Out OOD 3) | `same_cn2_spatial` (Seen 10 / Held-Out OOD 3) | `same_real_global` (Seen 10 / Held-Out OOD 3) | `same_real_spatial` (Seen 10 / Held-Out OOD 3) |
+| :--- | :---: | :---: | :---: | :---: |
+| `cnn` (CNN-3) | $79.73 \pm 0.62$ / **$32.19 \pm 1.00$** | $80.12 \pm 0.15$ / **$40.05 \pm 0.85$** | $91.67 \pm 0.55$ / **$68.44 \pm 1.41$** | $99.38 \pm 0.11$ / **$97.40 \pm 0.47$** |
+| `resnet` (ResNet-18 (GN)) | $81.11 \pm 0.27$ / **$35.46 \pm 1.49$** | $81.27 \pm 0.81$ / **$42.65 \pm 0.60$** | $93.39 \pm 0.19$ / **$70.47 \pm 1.63$** | $99.66 \pm 0.08$ / **$98.24 \pm 0.21$** |
+| `convnext` (ConvNeXt-F) | $78.89 \pm 0.27$ / **$34.64 \pm 1.14$** | $78.03 \pm 0.45$ / **$39.65 \pm 1.11$** | $85.38 \pm 0.57$ / **$62.42 \pm 0.74$** | $98.99 \pm 0.13$ / **$94.74 \pm 0.95$** |
+| `shufflenet` (ShuffleNet-V2) | $80.15 \pm 0.58$ / **$32.40 \pm 0.29$** | $78.88 \pm 0.73$ / **$40.20 \pm 0.68$** | $92.37 \pm 0.46$ / **$68.08 \pm 1.15$** | $99.40 \pm 0.11$ / **$97.37 \pm 0.29$** |
+| `fno` (FNO-2D) | $80.96 \pm 0.27$ / **$32.34 \pm 1.15$** | $82.70 \pm 0.23$ / **$38.57 \pm 0.80$** | $89.97 \pm 0.28$ / **$52.88 \pm 1.52$** | $99.45 \pm 0.09$ / **$97.02 \pm 0.42$** |
+| `mixer` (MLP-Mixer) | $78.66 \pm 0.46$ / **$31.17 \pm 0.67$** | $80.09 \pm 0.59$ / **$39.70 \pm 0.42$** | $92.17 \pm 0.39$ / **$66.54 \pm 1.67$** | $98.39 \pm 0.28$ / **$93.78 \pm 0.62$** |
+| `vit` (ViT-Tiny) | $76.61 \pm 0.35$ / **$30.12 \pm 1.15$** | $77.28 \pm 0.90$ / **$40.44 \pm 0.65$** | $90.62 \pm 0.64$ / **$64.95 \pm 2.14$** | $97.66 \pm 0.42$ / **$95.46 \pm 0.57$** |
+| `swin` (Swin-Tiny) | $77.13 \pm 0.32$ / **$28.95 \pm 1.19$** | $78.49 \pm 0.17$ / **$40.11 \pm 0.73$** | $92.28 \pm 0.18$ / **$68.21 \pm 0.72$** | $96.49 \pm 0.69$ / **$92.59 \pm 0.78$** |
+| `funnel_vit` (Funnel-ViT) | $76.86 \pm 0.28$ / **$29.80 \pm 0.92$** | $77.72 \pm 0.57$ / **$40.73 \pm 0.72$** | $91.09 \pm 0.59$ / **$64.45 \pm 2.16$** | $97.58 \pm 0.30$ / **$95.39 \pm 0.71$** |
+| `vmamba` (VMamba) | $76.36 \pm 0.70$ / **$30.24 \pm 1.14$** | $76.84 \pm 0.56$ / **$39.23 \pm 0.39$** | $88.07 \pm 0.63$ / **$61.48 \pm 1.59$** | $97.18 \pm 0.48$ / **$93.48 \pm 0.82$** |
+---
+
+## 15. Compute-Matched 20,000-Step Plain Control vs. Warm-Start & From-Scratch Conditioning (Experiment E4, `study50_pilots_hrmix`, N=5)
+
+Because `warm_finetune` trains for $10,000$ `plain` pretraining steps followed by $10,000$ conditional fine-tuning steps (`lr=1e-3`, $20,000$ total gradient steps), we compare against a compute-matched **20,000-step `plain` baseline** (`warmup_steps=1000`, $N=5$ seeds) at each backbone's validation-selected best `plain` learning rate on `study50_pilots_hrmix`. Generated by [`scripts/paper/table_warmstart.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/table_warmstart.py) (`optics_letters/figures/tables/table_warmstart.tex`). Each cell reports Overall / Strong test accuracy (\%, mean $\pm$ sample std, `ddof=1`).
+
+| Backbone | `plain` 10k (Best LR) | `plain` 20k (Best LR) | `warm_frozen` Concat (10k+10k) | `warm_finetune` Concat (10k+10k) | From-Scratch Concat 10k | `warm_frozen` Global (10k+10k) | `warm_finetune` Global (10k+10k) | From-Scratch Global 10k |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `cnn` (CNN-3) | $68.84 \pm 0.54$ / $36.67 \pm 0.99$ | $70.43 \pm 0.38$ / $38.41 \pm 1.31$ | $82.63 \pm 1.17$ / $60.74 \pm 2.20$ | $94.86 \pm 0.46$ / $87.95 \pm 1.11$ | $99.33 \pm 0.15$ / $98.47 \pm 0.26$ | $82.27 \pm 0.71$ / $62.27 \pm 1.12$ | $86.35 \pm 0.65$ / $70.27 \pm 0.99$ | $87.33 \pm 0.52$ / $73.39 \pm 1.05$ |
+| `resnet` (ResNet-18 (GN)) | $69.28 \pm 1.06$ / $38.55 \pm 1.16$ | $69.91 \pm 0.98$ / $38.33 \pm 1.26$ | $85.42 \pm 1.58$ / $67.80 \pm 3.80$ | $94.80 \pm 1.33$ / $87.76 \pm 3.41$ | $99.64 \pm 0.03$ / $99.22 \pm 0.12$ | $83.87 \pm 1.26$ / $65.67 \pm 1.92$ | $78.45 \pm 2.79$ / $55.15 \pm 5.01$ | $89.20 \pm 0.53$ / $76.31 \pm 1.24$ |
+| `convnext` (ConvNeXt-F) | $67.98 \pm 0.60$ / $37.89 \pm 0.91$ | $70.21 \pm 0.57$ / $39.37 \pm 0.33$ | $76.92 \pm 0.34$ / $53.11 \pm 0.97$ | $93.36 \pm 0.32$ / $84.48 \pm 0.68$ | $98.88 \pm 0.11$ / $97.43 \pm 0.28$ | $82.11 \pm 0.44$ / $64.55 \pm 1.20$ | $86.15 \pm 0.33$ / $71.35 \pm 0.78$ | $86.00 \pm 1.18$ / $72.21 \pm 1.60$ |
+| `shufflenet` (ShuffleNet-V2) | $69.36 \pm 0.77$ / $37.39 \pm 1.75$ | $68.78 \pm 0.89$ / $38.61 \pm 2.23$ | $82.71 \pm 1.52$ / $60.77 \pm 3.43$ | $95.53 \pm 0.96$ / $88.94 \pm 2.77$ | $99.30 \pm 0.05$ / $98.35 \pm 0.17$ | $85.62 \pm 0.48$ / $68.31 \pm 1.37$ | $85.78 \pm 3.63$ / $68.85 \pm 7.07$ | $89.20 \pm 0.65$ / $76.45 \pm 1.00$ |
+| `fno` (FNO-2D) | $71.19 \pm 0.34$ / $39.01 \pm 0.89$ | $70.88 \pm 0.28$ / $38.59 \pm 0.88$ | $77.29 \pm 1.42$ / $48.66 \pm 3.02$ | $95.05 \pm 0.37$ / $87.21 \pm 0.88$ | $99.34 \pm 0.05$ / $98.41 \pm 0.12$ | $82.21 \pm 2.52$ / $60.19 \pm 5.11$ | $82.26 \pm 1.66$ / $59.32 \pm 3.06$ | $86.31 \pm 0.26$ / $68.17 \pm 0.86$ |
+| `mixer` (MLP-Mixer) | $68.70 \pm 0.46$ / $37.04 \pm 0.34$ | $69.82 \pm 0.37$ / $36.77 \pm 0.81$ | $81.63 \pm 0.72$ / $62.08 \pm 1.78$ | $95.71 \pm 0.30$ / $90.41 \pm 0.77$ | $98.21 \pm 0.35$ / $96.51 \pm 0.64$ | $84.35 \pm 0.66$ / $66.52 \pm 1.29$ | $87.55 \pm 0.49$ / $72.53 \pm 1.22$ | $87.76 \pm 0.65$ / $73.36 \pm 1.37$ |
+| `vit` (ViT-Tiny) | $65.95 \pm 0.54$ / $34.57 \pm 1.27$ | $67.83 \pm 0.38$ / $34.81 \pm 0.64$ | $88.04 \pm 0.74$ / $78.49 \pm 0.80$ | $97.80 \pm 0.13$ / $96.44 \pm 0.33$ | $97.43 \pm 0.25$ / $96.68 \pm 0.54$ | $84.85 \pm 0.67$ / $69.23 \pm 0.85$ | $87.25 \pm 0.43$ / $72.69 \pm 1.16$ | $85.75 \pm 1.08$ / $70.89 \pm 2.01$ |
+| `swin` (Swin-Tiny) | $65.72 \pm 0.34$ / $33.03 \pm 0.82$ | $67.54 \pm 0.24$ / $33.29 \pm 0.47$ | $79.71 \pm 0.74$ / $57.55 \pm 2.00$ | $98.00 \pm 0.09$ / $96.30 \pm 0.12$ | $95.69 \pm 0.32$ / $93.96 \pm 0.27$ | $84.54 \pm 0.74$ / $67.90 \pm 1.09$ | $87.49 \pm 0.31$ / $73.56 \pm 0.73$ | $87.52 \pm 0.35$ / $73.69 \pm 0.46$ |
+| `funnel_vit` (Funnel-ViT) | $66.61 \pm 0.54$ / $34.64 \pm 0.70$ | $68.26 \pm 0.35$ / $34.70 \pm 0.57$ | $87.07 \pm 0.52$ / $76.08 \pm 1.73$ | $97.59 \pm 0.23$ / $96.12 \pm 0.34$ | $97.35 \pm 0.37$ / $96.46 \pm 0.36$ | $85.37 \pm 0.43$ / $69.63 \pm 0.90$ | $87.44 \pm 0.69$ / $72.49 \pm 1.66$ | $85.00 \pm 0.91$ / $70.39 \pm 1.48$ |
+| `vmamba` (VMamba) | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | $67.54 \pm 0.18$ / $36.31 \pm 0.84$ | $76.65 \pm 0.59$ / $56.25 \pm 2.25$ | $96.69 \pm 0.26$ / $93.89 \pm 0.27$ | $96.48 \pm 0.34$ / $94.91 \pm 0.20$ | $79.99 \pm 1.75$ / $61.01 \pm 3.48$ | $85.69 \pm 0.62$ / $70.74 \pm 1.57$ | $85.05 \pm 0.67$ / $70.25 \pm 1.21$ |
+---
+
+## 16. Two-Grid Dataset Strong-Turbulence Benchmark (`study50_pilots_hrmix`, Experiment E10, 10k, N=5)
+
+All 18 shards (train/val/test) for $C_n^2 \in \{2.5, 4.4, 6.0, 7.0, 7.5, 8.0\}\times 10^{-8}\text{ m}^{-2/3}$ use **$\Delta x = 0.05\text{ mm}$ ($1000^2$ grid, PML $80$, `sensor_pool = 20`, preserving the exact $1\text{ mm}$ detector pixel)** in `data/v2/study50_pilots_hrmix/manifest.json`. Below are the 10,000-step 5-seed core arms (`plain`, `same_real_global`, `same_real_spatial`) on `study50_pilots_hrmix`. Generated by [`scripts/paper/table_hrmix.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/table_hrmix.py).
+
+| Backbone | `plain` (Overall / Strong) | `same_real_global` (Overall / Strong) | `same_real_spatial` (Overall / Strong) |
+| :--- | :---: | :---: | :---: |
+| `cnn` (CNN-3) | $68.84 \pm 0.54$ / **$36.67 \pm 0.99$** | $87.33 \pm 0.52$ / **$73.39 \pm 1.05$** | $99.33 \pm 0.15$ / **$98.47 \pm 0.26$** |
+| `resnet` (ResNet-18 (GN)) | $69.28 \pm 1.06$ / **$38.55 \pm 1.16$** | $89.20 \pm 0.53$ / **$76.31 \pm 1.24$** | $99.64 \pm 0.03$ / **$99.22 \pm 0.12$** |
+| `convnext` (ConvNeXt-F) | $67.98 \pm 0.60$ / **$37.89 \pm 0.91$** | $86.00 \pm 1.18$ / **$72.21 \pm 1.60$** | $98.88 \pm 0.11$ / **$97.43 \pm 0.28$** |
+| `shufflenet` (ShuffleNet-V2) | $69.36 \pm 0.77$ / **$37.39 \pm 1.75$** | $89.20 \pm 0.65$ / **$76.45 \pm 1.00$** | $99.30 \pm 0.05$ / **$98.35 \pm 0.17$** |
+| `fno` (FNO-2D) | $71.19 \pm 0.34$ / **$39.01 \pm 0.89$** | $86.31 \pm 0.26$ / **$68.17 \pm 0.86$** | $99.34 \pm 0.05$ / **$98.41 \pm 0.12$** |
+| `mixer` (MLP-Mixer) | $68.70 \pm 0.46$ / **$37.04 \pm 0.34$** | $87.76 \pm 0.65$ / **$73.36 \pm 1.37$** | $98.21 \pm 0.35$ / **$96.51 \pm 0.64$** |
+| `vit` (ViT-Tiny) | $65.95 \pm 0.54$ / **$34.57 \pm 1.27$** | $85.75 \pm 1.08$ / **$70.89 \pm 2.01$** | $97.43 \pm 0.25$ / **$96.68 \pm 0.54$** |
+| `swin` (Swin-Tiny) | $65.72 \pm 0.34$ / **$33.03 \pm 0.82$** | $87.52 \pm 0.35$ / **$73.69 \pm 0.46$** | $95.69 \pm 0.32$ / **$93.96 \pm 0.27$** |
+| `funnel_vit` (Funnel-ViT) | $66.61 \pm 0.54$ / **$34.64 \pm 0.70$** | $85.00 \pm 0.91$ / **$70.39 \pm 1.48$** | $97.35 \pm 0.37$ / **$96.46 \pm 0.36$** |
+| `vmamba` (VMamba) | $65.44 \pm 0.67$ / **$35.15 \pm 1.01$** | $85.05 \pm 0.67$ / **$70.25 \pm 1.21$** | $96.48 \pm 0.34$ / **$94.91 \pm 0.20$** |
+---
+
+## 17. Partial Channel Decorrelation $\rho \in [0, 1]$ (Experiment E7, 10k, N=5, val-selected)
+
+To quantify the temporal/spatial channel coherence required between the pilot beacon and the transmitted data symbol, pilots are propagated through a partially decorrelated refractive-index perturbation volume:
+$$\delta n_p(\mathbf{x}) = \rho\,\delta n(\mathbf{x}) + \sqrt{1 - \rho^2}\,\delta n'(\mathbf{x})$$
+where $\delta n$ is the symbol's medium realization and $\delta n'$ is an independent Von Kármán medium realization at the **same** $C_n^2$ (`seed ^ 0x9E3779B9`) on the two-grid dataset `study50_pilots_hrmix` ($500^2, \Delta x=0.1\text{ mm}$ for $C_n^2 < 2.5\times 10^{-8}$; $1000^2, \Delta x=0.05\text{ mm}$ for $C_n^2 \ge 2.5\times 10^{-8}$). Generated by [`scripts/paper/gen_e7_rho_data.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/gen_e7_rho_data.py) and [`scripts/paper/plot_e7_rho.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/plot_e7_rho.py).
+
+### 17.1 Zero-Shot Evaluation Across $\rho \in \{0, 0.25, 0.5, 0.75, 0.9, 0.95, 1.0\}$ (Overall / Strong Test Accuracy, %)
+
+| Backbone | Arm | `plain` (No Pilots) | $\rho = 0.0$ | $\rho = 0.25$ | $\rho = 0.50$ | $\rho = 0.75$ | $\rho = 0.90$ | $\rho = 0.95$ | $\rho = 1.00$ |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| `cnn` (CNN-3) | `same_real_spatial` | $68.84 \pm 0.54$ / $36.67 \pm 0.99$ | $33.94 \pm 2.95$ / $17.33 \pm 2.33$ | $38.38 \pm 2.42$ / $20.54 \pm 2.31$ | $44.89 \pm 2.09$ / $25.37 \pm 2.75$ | $55.12 \pm 1.74$ / $33.91 \pm 2.98$ | $67.42 \pm 1.04$ / $44.80 \pm 1.80$ | $75.84 \pm 1.07$ / $53.35 \pm 2.04$ | $99.33 \pm 0.15$ / $98.47 \pm 0.26$ |
+| `cnn` (CNN-3) | `same_real_global` | $68.84 \pm 0.54$ / $36.67 \pm 0.99$ | $63.94 \pm 0.68$ / $34.00 \pm 0.79$ | $66.17 \pm 0.62$ / $36.55 \pm 0.83$ | $69.25 \pm 0.63$ / $40.75 \pm 0.88$ | $74.31 \pm 0.40$ / $48.49 \pm 0.86$ | $79.94 \pm 0.33$ / $58.45 \pm 0.76$ | $82.85 \pm 0.53$ / $63.58 \pm 1.17$ | $87.33 \pm 0.52$ / $73.39 \pm 1.05$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | $69.28 \pm 1.06$ / $38.55 \pm 1.16$ | $32.84 \pm 3.53$ / $15.38 \pm 3.30$ | $36.97 \pm 3.51$ / $18.27 \pm 3.18$ | $42.84 \pm 3.27$ / $22.71 \pm 3.19$ | $52.22 \pm 3.20$ / $29.90 \pm 3.84$ | $63.30 \pm 2.06$ / $38.22 \pm 3.22$ | $71.72 \pm 1.21$ / $45.63 \pm 2.02$ | $99.64 \pm 0.03$ / $99.22 \pm 0.12$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_global` | $69.28 \pm 1.06$ / $38.55 \pm 1.16$ | $64.06 \pm 0.54$ / $34.17 \pm 0.92$ | $66.53 \pm 0.55$ / $37.38 \pm 0.93$ | $70.19 \pm 0.49$ / $42.33 \pm 0.72$ | $75.69 \pm 0.34$ / $50.29 \pm 0.86$ | $81.57 \pm 0.43$ / $60.76 \pm 1.04$ | $84.70 \pm 0.46$ / $66.57 \pm 1.01$ | $89.20 \pm 0.53$ / $76.31 \pm 1.24$ |
+| `convnext` (ConvNeXt-F) | `same_real_spatial` | $67.98 \pm 0.60$ / $37.89 \pm 0.91$ | $44.06 \pm 1.44$ / $20.89 \pm 1.91$ | $47.67 \pm 1.23$ / $22.99 \pm 1.77$ | $53.04 \pm 1.41$ / $26.83 \pm 2.00$ | $61.73 \pm 1.10$ / $35.25 \pm 1.67$ | $72.37 \pm 1.27$ / $47.51 \pm 1.99$ | $80.72 \pm 1.31$ / $59.16 \pm 2.41$ | $98.88 \pm 0.11$ / $97.43 \pm 0.28$ |
+| `convnext` (ConvNeXt-F) | `same_real_global` | $67.98 \pm 0.60$ / $37.89 \pm 0.91$ | $62.73 \pm 0.51$ / $32.99 \pm 0.72$ | $65.25 \pm 0.50$ / $35.86 \pm 0.87$ | $68.59 \pm 0.42$ / $40.25 \pm 0.85$ | $73.53 \pm 0.49$ / $47.79 \pm 0.40$ | $78.95 \pm 0.69$ / $57.14 \pm 0.75$ | $81.86 \pm 0.80$ / $62.85 \pm 1.08$ | $86.00 \pm 1.18$ / $72.21 \pm 1.60$ |
+| `shufflenet` (ShuffleNet-V2) | `same_real_spatial` | $69.36 \pm 0.77$ / $37.39 \pm 1.75$ | $35.34 \pm 5.41$ / $14.94 \pm 3.94$ | $39.28 \pm 5.28$ / $17.21 \pm 4.43$ | $45.06 \pm 4.70$ / $21.66 \pm 4.56$ | $54.50 \pm 3.21$ / $29.93 \pm 3.92$ | $65.95 \pm 2.17$ / $40.77 \pm 1.94$ | $73.99 \pm 1.91$ / $49.12 \pm 1.97$ | $99.30 \pm 0.05$ / $98.35 \pm 0.17$ |
+| `shufflenet` (ShuffleNet-V2) | `same_real_global` | $69.36 \pm 0.77$ / $37.39 \pm 1.75$ | $63.92 \pm 0.33$ / $34.19 \pm 0.35$ | $66.56 \pm 0.14$ / $37.35 \pm 0.15$ | $69.90 \pm 0.29$ / $41.71 \pm 0.15$ | $75.69 \pm 0.28$ / $50.62 \pm 0.22$ | $81.39 \pm 0.45$ / $60.14 \pm 0.53$ | $84.51 \pm 0.44$ / $65.90 \pm 0.22$ | $89.20 \pm 0.65$ / $76.45 \pm 1.00$ |
+| `fno` (FNO-2D) | `same_real_spatial` | $71.19 \pm 0.34$ / $39.01 \pm 0.89$ | $32.78 \pm 2.88$ / $12.97 \pm 2.66$ | $36.16 \pm 2.69$ / $14.53 \pm 3.02$ | $41.45 \pm 2.57$ / $17.57 \pm 2.90$ | $51.05 \pm 2.00$ / $25.25 \pm 2.24$ | $63.23 \pm 1.65$ / $36.99 \pm 1.61$ | $71.20 \pm 1.49$ / $45.04 \pm 1.54$ | $99.34 \pm 0.05$ / $98.41 \pm 0.12$ |
+| `fno` (FNO-2D) | `same_real_global` | $71.19 \pm 0.34$ / $39.01 \pm 0.89$ | $67.67 \pm 0.39$ / $32.86 \pm 0.39$ | $69.49 \pm 0.40$ / $35.46 \pm 0.60$ | $72.23 \pm 0.38$ / $39.69 \pm 0.82$ | $76.29 \pm 0.26$ / $47.38 \pm 0.88$ | $80.73 \pm 0.16$ / $55.79 \pm 0.40$ | $83.03 \pm 0.27$ / $60.74 \pm 0.63$ | $86.31 \pm 0.26$ / $68.17 \pm 0.86$ |
+| `mixer` (MLP-Mixer) | `same_real_spatial` | $68.70 \pm 0.46$ / $37.04 \pm 0.34$ | $38.52 \pm 3.20$ / $13.59 \pm 3.17$ | $42.95 \pm 3.39$ / $16.49 \pm 3.79$ | $49.00 \pm 3.19$ / $21.61 \pm 3.80$ | $59.16 \pm 2.58$ / $32.75 \pm 2.82$ | $70.47 \pm 1.93$ / $45.23 \pm 2.01$ | $78.20 \pm 1.56$ / $54.94 \pm 1.72$ | $98.21 \pm 0.35$ / $96.51 \pm 0.64$ |
+| `mixer` (MLP-Mixer) | `same_real_global` | $68.70 \pm 0.46$ / $37.04 \pm 0.34$ | $62.45 \pm 0.53$ / $31.58 \pm 0.37$ | $64.93 \pm 0.40$ / $33.90 \pm 0.45$ | $68.55 \pm 0.36$ / $38.59 \pm 0.70$ | $74.22 \pm 0.26$ / $47.18 \pm 0.59$ | $80.19 \pm 0.32$ / $57.53 \pm 0.67$ | $83.42 \pm 0.45$ / $63.63 \pm 0.96$ | $87.76 \pm 0.65$ / $73.36 \pm 1.37$ |
+| `vit` (ViT-Tiny) | `same_real_spatial` | $65.95 \pm 0.54$ / $34.57 \pm 1.27$ | $31.89 \pm 0.77$ / $14.47 \pm 0.93$ | $35.15 \pm 0.86$ / $16.25 \pm 1.23$ | $40.16 \pm 0.64$ / $19.93 \pm 0.82$ | $49.68 \pm 0.72$ / $29.55 \pm 0.64$ | $61.39 \pm 1.29$ / $40.13 \pm 1.51$ | $69.75 \pm 0.93$ / $47.79 \pm 1.02$ | $97.43 \pm 0.25$ / $96.68 \pm 0.54$ |
+| `vit` (ViT-Tiny) | `same_real_global` | $65.95 \pm 0.54$ / $34.57 \pm 1.27$ | $62.47 \pm 0.82$ / $31.90 \pm 0.75$ | $64.89 \pm 0.64$ / $34.62 \pm 0.67$ | $67.83 \pm 0.76$ / $38.75 \pm 1.05$ | $72.93 \pm 0.74$ / $46.82 \pm 1.38$ | $78.56 \pm 0.65$ / $56.31 \pm 1.64$ | $81.42 \pm 0.81$ / $61.95 \pm 1.99$ | $85.75 \pm 1.08$ / $70.89 \pm 2.01$ |
+| `swin` (Swin-Tiny) | `same_real_spatial` | $65.72 \pm 0.34$ / $33.03 \pm 0.82$ | $34.77 \pm 1.22$ / $15.65 \pm 1.26$ | $38.32 \pm 0.90$ / $18.08 \pm 1.33$ | $43.69 \pm 0.72$ / $22.17 \pm 1.28$ | $53.10 \pm 0.66$ / $31.43 \pm 0.93$ | $64.61 \pm 0.58$ / $42.91 \pm 0.62$ | $72.34 \pm 0.50$ / $50.91 \pm 0.52$ | $95.69 \pm 0.32$ / $93.96 \pm 0.27$ |
+| `swin` (Swin-Tiny) | `same_real_global` | $65.72 \pm 0.34$ / $33.03 \pm 0.82$ | $63.57 \pm 0.44$ / $33.17 \pm 0.33$ | $65.94 \pm 0.38$ / $35.93 \pm 0.29$ | $69.39 \pm 0.33$ / $40.23 \pm 0.45$ | $74.94 \pm 0.46$ / $48.77 \pm 0.59$ | $80.37 \pm 0.23$ / $58.50 \pm 0.60$ | $83.32 \pm 0.21$ / $64.25 \pm 0.38$ | $87.52 \pm 0.35$ / $73.69 \pm 0.46$ |
+| `funnel_vit` (Funnel-ViT) | `same_real_spatial` | $66.61 \pm 0.54$ / $34.64 \pm 0.70$ | $30.47 \pm 1.31$ / $13.39 \pm 1.45$ | $33.68 \pm 1.33$ / $14.79 \pm 1.72$ | $38.79 \pm 1.42$ / $18.23 \pm 2.40$ | $48.66 \pm 1.28$ / $28.19 \pm 3.11$ | $61.48 \pm 0.62$ / $41.35 \pm 0.89$ | $70.06 \pm 0.62$ / $48.80 \pm 0.96$ | $97.35 \pm 0.37$ / $96.46 \pm 0.36$ |
+| `funnel_vit` (Funnel-ViT) | `same_real_global` | $66.61 \pm 0.54$ / $34.64 \pm 0.70$ | $62.00 \pm 0.81$ / $32.13 \pm 0.45$ | $64.28 \pm 0.70$ / $34.69 \pm 0.26$ | $67.33 \pm 0.63$ / $38.58 \pm 0.38$ | $72.64 \pm 0.56$ / $47.07 \pm 0.76$ | $77.96 \pm 0.62$ / $55.79 \pm 1.16$ | $80.91 \pm 0.66$ / $61.61 \pm 1.12$ | $85.00 \pm 0.91$ / $70.39 \pm 1.48$ |
+| `vmamba` (VMamba) | `same_real_spatial` | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | $38.50 \pm 1.61$ / $17.69 \pm 2.23$ | $42.30 \pm 1.71$ / $20.49 \pm 2.67$ | $47.81 \pm 1.76$ / $25.16 \pm 1.92$ | $56.83 \pm 1.32$ / $34.52 \pm 1.07$ | $67.24 \pm 1.33$ / $45.40 \pm 1.06$ | $74.64 \pm 1.24$ / $54.03 \pm 1.15$ | $96.48 \pm 0.34$ / $94.91 \pm 0.20$ |
+| `vmamba` (VMamba) | `same_real_global` | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | $62.63 \pm 0.40$ / $33.17 \pm 0.48$ | $65.02 \pm 0.33$ / $35.78 \pm 0.45$ | $68.25 \pm 0.28$ / $40.03 \pm 0.62$ | $73.13 \pm 0.48$ / $47.43 \pm 1.06$ | $78.64 \pm 0.41$ / $56.78 \pm 0.82$ | $81.26 \pm 0.57$ / $61.74 \pm 0.93$ | $85.05 \pm 0.67$ / $70.25 \pm 1.21$ |
+
+### 17.2 Retrained Models at $\rho \in \{0.5, 0.9\}$ vs. Zero-Shot Evaluation (`resnet, vit, fno, vmamba`, 10k steps, $N=5$ seeds)
+
+| Backbone | Arm | $\rho = 0.5$ Zero-Shot (Overall / Strong) | $\rho = 0.5$ Retrained (Overall / Strong) | $\rho = 0.9$ Zero-Shot (Overall / Strong) | $\rho = 0.9$ Retrained (Overall / Strong) | $\rho = 1.0$ Baseline (Overall / Strong) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | $42.84 \pm 3.27$ / $22.71 \pm 3.19$ | **$75.05 \pm 1.00$ / $50.75 \pm 1.94$** | $63.30 \pm 2.06$ / $38.22 \pm 3.22$ | **$92.23 \pm 0.26$ / $81.89 \pm 0.65$** | $99.64 \pm 0.03$ / $99.22 \pm 0.12$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_global` | $70.19 \pm 0.49$ / $42.33 \pm 0.72$ | **$71.09 \pm 0.73$ / $46.82 \pm 1.42$** | $81.57 \pm 0.43$ / $60.76 \pm 1.04$ | **$80.06 \pm 1.06$ / $59.73 \pm 0.59$** | $89.20 \pm 0.53$ / $76.31 \pm 1.24$ |
+| `vit` (ViT-Tiny) | `same_real_spatial` | $40.16 \pm 0.64$ / $19.93 \pm 0.82$ | **$72.48 \pm 0.66$ / $48.35 \pm 0.54$** | $61.39 \pm 1.29$ / $40.13 \pm 1.51$ | **$86.28 \pm 1.05$ / $72.50 \pm 1.49$** | $97.43 \pm 0.25$ / $96.68 \pm 0.54$ |
+| `vit` (ViT-Tiny) | `same_real_global` | $67.83 \pm 0.76$ / $38.75 \pm 1.05$ | **$71.50 \pm 0.38$ / $45.50 \pm 0.55$** | $78.56 \pm 0.65$ / $56.31 \pm 1.64$ | **$79.34 \pm 0.80$ / $57.91 \pm 1.11$** | $85.75 \pm 1.08$ / $70.89 \pm 2.01$ |
+| `fno` (FNO-2D) | `same_real_spatial` | $41.45 \pm 2.57$ / $17.57 \pm 2.90$ | **$74.07 \pm 0.43$ / $44.01 \pm 1.34$** | $63.23 \pm 1.65$ / $36.99 \pm 1.61$ | **$89.31 \pm 0.13$ / $74.53 \pm 0.68$** | $99.34 \pm 0.05$ / $98.41 \pm 0.12$ |
+| `fno` (FNO-2D) | `same_real_global` | $72.23 \pm 0.38$ / $39.69 \pm 0.82$ | **$73.88 \pm 0.56$ / $44.87 \pm 0.91$** | $80.73 \pm 0.16$ / $55.79 \pm 0.40$ | **$79.68 \pm 0.34$ / $54.67 \pm 1.15$** | $86.31 \pm 0.26$ / $68.17 \pm 0.86$ |
+| `vmamba` (VMamba) | `same_real_spatial` | $47.81 \pm 1.76$ / $25.16 \pm 1.92$ | **$72.13 \pm 0.49$ / $46.78 \pm 0.64$** | $67.24 \pm 1.33$ / $45.40 \pm 1.06$ | **$86.64 \pm 0.44$ / $72.06 \pm 0.79$** | $96.48 \pm 0.34$ / $94.91 \pm 0.20$ |
+| `vmamba` (VMamba) | `same_real_global` | $68.25 \pm 0.28$ / $40.03 \pm 0.62$ | **$71.10 \pm 0.24$ / $46.09 \pm 1.07$** | $78.64 \pm 0.41$ / $56.78 \pm 0.82$ | **$78.20 \pm 1.20$ / $57.65 \pm 1.04$** | $85.05 \pm 0.67$ / $70.25 \pm 1.21$ |
+---
+
+## 18. Photon Budget & Detector Noise (Experiment E8, 10k, N=5, val-selected)
+
+Evaluates and trains models on `study50_pilots_hrmix` under Poisson shot noise at $N_{\text{phot}} \in \{10^2, 3\times 10^2, 10^3, 3\times 10^3, 10^4, 10^6\}$ photons (pure shot-noise limit, $\sigma_{\text{read}} = 0$, roll/shift disabled, `eval_detector_noise=True` across all $N_{\text{phot}}$ including $10^6$; VMamba $\eta=10^{-3}$). Two photon-budget regimes are compared:
+1. **Equal-per-frame photon budget (`per_frame`):** The target symbol and each of the $K=4$ pilots receive $N_{\text{phot}}$ photons per frame.
+2. **Equal-total-photon budget (`equal_total`):** The $K=4$ pilots take an equal share of the total photon budget $N_{\text{phot}}$, so each of the $1+K=5$ frames (symbol and 4 pilots) receives $N_{\text{phot}} / 5$ photons, matching the total photon budget of `plain` ($K=0$).
+
+Generated by [`scripts/paper/eval_e7_e8.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/eval_e7_e8.py) and [`scripts/paper/plot_e8_photons.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/plot_e8_photons.py).
+
+### 18.1 Zero-Shot Evaluation Across 4 Representative Backbones (`resnet, vit, fno, vmamba`) (Trained at $10^6$ Photons, Evaluated at $N_{\text{phot}}$, Overall / Strong %)
+
+| Backbone | Arm | Budget Mode | $10^2$ ph | $3\times 10^2$ ph | $10^3$ ph | $3\times 10^3$ ph | $10^4$ ph | $10^6$ ph |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `resnet` (ResNet-18 (GN)) | `plain` | Total=Frame | $17.89 \pm 5.59$ / $13.61 \pm 2.08$ | $30.53 \pm 5.50$ / $17.57 \pm 2.54$ | $49.97 \pm 4.49$ / $21.01 \pm 0.98$ | $61.63 \pm 1.38$ / $22.80 \pm 1.43$ | $69.05 \pm 1.21$ / $34.80 \pm 2.32$ | $75.09 \pm 0.49$ / $49.21 \pm 1.11$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | Per-Frame | $18.11 \pm 4.24$ / $12.10 \pm 3.19$ | $31.85 \pm 3.98$ / $21.40 \pm 4.11$ | $55.92 \pm 3.57$ / $36.73 \pm 2.80$ | $80.06 \pm 2.15$ / $55.67 \pm 2.90$ | $96.04 \pm 0.83$ / $89.31 \pm 2.19$ | $99.62 \pm 0.06$ / $99.06 \pm 0.16$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | Equal-Total ($P/5$) | $9.17 \pm 2.26$ / $7.87 \pm 1.51$ | $13.68 \pm 3.95$ / $9.95 \pm 2.53$ | $26.26 \pm 4.00$ / $17.22 \pm 4.72$ | $44.01 \pm 3.53$ / $30.53 \pm 3.88$ | $71.54 \pm 2.99$ / $46.13 \pm 2.82$ | $99.62 \pm 0.05$ / $99.07 \pm 0.13$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_global` | Per-Frame | $15.14 \pm 3.25$ / $10.45 \pm 3.16$ | $35.02 \pm 5.54$ / $18.04 \pm 4.18$ | $66.80 \pm 1.79$ / $34.27 \pm 3.17$ | $78.56 \pm 2.28$ / $49.64 \pm 5.32$ | $87.34 \pm 1.42$ / $69.69 \pm 3.59$ | $90.66 \pm 0.35$ / $78.12 \pm 0.76$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_global` | Equal-Total ($P/5$) | $7.54 \pm 3.14$ / $7.22 \pm 2.36$ | $10.70 \pm 0.90$ / $8.39 \pm 1.45$ | $26.67 \pm 8.31$ / $14.80 \pm 5.94$ | $55.62 \pm 1.98$ / $27.90 \pm 2.96$ | $74.98 \pm 2.14$ / $43.33 \pm 4.44$ | $90.61 \pm 0.38$ / $78.07 \pm 0.91$ |
+| `vit` (ViT-Tiny) | `plain` | Total=Frame | $27.63 \pm 3.05$ / $15.39 \pm 0.80$ | $49.12 \pm 1.70$ / $19.46 \pm 0.83$ | $62.70 \pm 1.02$ / $25.55 \pm 2.05$ | $67.93 \pm 0.44$ / $34.64 \pm 0.98$ | $70.12 \pm 0.38$ / $38.57 \pm 0.80$ | $70.62 \pm 0.30$ / $39.35 \pm 0.68$ |
+| `vit` (ViT-Tiny) | `same_real_spatial` | Per-Frame | $26.37 \pm 1.80$ / $16.99 \pm 2.05$ | $44.01 \pm 1.89$ / $30.51 \pm 1.90$ | $67.65 \pm 2.93$ / $48.67 \pm 2.00$ | $85.22 \pm 2.07$ / $69.28 \pm 3.34$ | $95.32 \pm 0.32$ / $89.46 \pm 0.71$ | $97.78 \pm 0.12$ / $94.97 \pm 0.25$ |
+| `vit` (ViT-Tiny) | `same_real_spatial` | Equal-Total ($P/5$) | $11.89 \pm 1.13$ / $9.52 \pm 1.59$ | $20.54 \pm 1.34$ / $13.99 \pm 1.61$ | $37.25 \pm 1.67$ / $25.13 \pm 1.82$ | $57.48 \pm 2.64$ / $39.65 \pm 1.72$ | $78.94 \pm 2.37$ / $60.15 \pm 2.88$ | $97.79 \pm 0.11$ / $95.00 \pm 0.26$ |
+| `vit` (ViT-Tiny) | `same_real_global` | Per-Frame | $26.44 \pm 2.61$ / $13.09 \pm 0.85$ | $56.78 \pm 1.15$ / $23.79 \pm 2.53$ | $76.45 \pm 2.18$ / $47.37 \pm 4.77$ | $83.20 \pm 0.88$ / $61.35 \pm 1.99$ | $85.54 \pm 0.43$ / $66.37 \pm 0.64$ | $86.51 \pm 0.38$ / $68.48 \pm 0.65$ |
+| `vit` (ViT-Tiny) | `same_real_global` | Equal-Total ($P/5$) | $9.62 \pm 1.57$ / $8.40 \pm 1.52$ | $17.11 \pm 1.87$ / $10.81 \pm 0.71$ | $46.51 \pm 1.23$ / $19.09 \pm 1.66$ | $70.13 \pm 2.36$ / $37.95 \pm 4.92$ | $81.34 \pm 1.31$ / $57.49 \pm 3.16$ | $86.56 \pm 0.41$ / $68.44 \pm 0.69$ |
+| `fno` (FNO-2D) | `plain` | Total=Frame | $27.85 \pm 3.90$ / $15.29 \pm 1.12$ | $39.54 \pm 2.62$ / $19.08 \pm 0.81$ | $61.24 \pm 0.45$ / $25.38 \pm 0.69$ | $68.86 \pm 0.20$ / $34.84 \pm 0.58$ | $71.59 \pm 0.17$ / $40.02 \pm 0.41$ | $72.52 \pm 0.06$ / $41.82 \pm 0.12$ |
+| `fno` (FNO-2D) | `same_real_spatial` | Per-Frame | $10.89 \pm 1.21$ / $7.97 \pm 1.50$ | $19.61 \pm 0.66$ / $10.31 \pm 1.66$ | $46.29 \pm 2.46$ / $20.27 \pm 1.61$ | $75.74 \pm 2.26$ / $44.51 \pm 3.40$ | $95.33 \pm 1.00$ / $87.27 \pm 2.53$ | $99.48 \pm 0.06$ / $98.68 \pm 0.07$ |
+| `fno` (FNO-2D) | `same_real_spatial` | Equal-Total ($P/5$) | $7.73 \pm 1.10$ / $7.30 \pm 0.92$ | $9.34 \pm 1.52$ / $7.51 \pm 1.12$ | $15.19 \pm 0.78$ / $9.09 \pm 1.96$ | $31.68 \pm 1.66$ / $14.19 \pm 1.85$ | $65.95 \pm 2.69$ / $32.79 \pm 2.27$ | $99.47 \pm 0.07$ / $98.63 \pm 0.18$ |
+| `fno` (FNO-2D) | `same_real_global` | Per-Frame | $21.17 \pm 2.72$ / $7.99 \pm 0.87$ | $36.96 \pm 2.37$ / $11.18 \pm 2.55$ | $62.99 \pm 1.60$ / $23.57 \pm 2.96$ | $79.58 \pm 0.77$ / $52.19 \pm 1.87$ | $85.59 \pm 0.43$ / $65.82 \pm 0.82$ | $87.04 \pm 0.14$ / $69.33 \pm 0.48$ |
+| `fno` (FNO-2D) | `same_real_global` | Equal-Total ($P/5$) | $10.79 \pm 1.45$ / $8.51 \pm 0.78$ | $16.78 \pm 2.69$ / $7.81 \pm 0.70$ | $29.92 \pm 2.87$ / $9.41 \pm 1.83$ | $52.17 \pm 1.68$ / $16.91 \pm 2.21$ | $74.59 \pm 1.10$ / $40.95 \pm 2.77$ | $87.01 \pm 0.17$ / $69.19 \pm 0.37$ |
+| `vmamba` (VMamba) | `plain` | Total=Frame | $24.38 \pm 2.67$ / $16.31 \pm 1.19$ | $45.18 \pm 2.15$ / $21.21 \pm 0.35$ | $60.24 \pm 0.83$ / $25.83 \pm 0.66$ | $65.76 \pm 0.36$ / $31.91 \pm 0.82$ | $68.25 \pm 0.36$ / $36.26 \pm 1.17$ | $69.08 \pm 0.38$ / $37.38 \pm 0.90$ |
+| `vmamba` (VMamba) | `same_real_spatial` | Per-Frame | $26.92 \pm 2.01$ / $16.77 \pm 1.59$ | $48.95 \pm 2.41$ / $32.02 \pm 2.49$ | $72.42 \pm 2.04$ / $52.91 \pm 2.44$ | $85.93 \pm 1.20$ / $70.69 \pm 1.92$ | $93.17 \pm 0.37$ / $84.92 \pm 0.77$ | $96.23 \pm 0.51$ / $91.59 \pm 1.10$ |
+| `vmamba` (VMamba) | `same_real_spatial` | Equal-Total ($P/5$) | $9.46 \pm 0.99$ / $8.12 \pm 0.78$ | $19.40 \pm 1.97$ / $12.93 \pm 1.79$ | $40.79 \pm 2.56$ / $26.35 \pm 2.43$ | $63.52 \pm 2.28$ / $43.32 \pm 2.10$ | $81.45 \pm 1.66$ / $63.54 \pm 2.73$ | $96.20 \pm 0.50$ / $91.59 \pm 1.30$ |
+| `vmamba` (VMamba) | `same_real_global` | Per-Frame | $13.37 \pm 2.65$ / $10.75 \pm 2.57$ | $48.41 \pm 3.68$ / $24.93 \pm 5.72$ | $74.44 \pm 1.84$ / $47.98 \pm 3.16$ | $82.12 \pm 0.43$ / $61.23 \pm 0.77$ | $85.00 \pm 0.40$ / $66.85 \pm 0.75$ | $85.96 \pm 0.23$ / $68.96 \pm 0.12$ |
+| `vmamba` (VMamba) | `same_real_global` | Equal-Total ($P/5$) | $6.60 \pm 0.20$ / $6.74 \pm 0.26$ | $7.18 \pm 1.04$ / $8.37 \pm 1.45$ | $33.40 \pm 3.41$ / $18.09 \pm 5.69$ | $67.38 \pm 3.02$ / $39.29 \pm 5.30$ | $79.80 \pm 0.96$ / $56.67 \pm 2.13$ | $85.87 \pm 0.25$ / $68.65 \pm 0.34$ |
+
+### 18.2 Retrained Models at Each Photon Budget & Allocation Regime (`resnet, vit, fno, vmamba`, 10k steps, $N=5$ seeds, Overall / Strong %)
+
+| Backbone | Arm | Budget Mode | $10^2$ ph | $3\times 10^2$ ph | $10^3$ ph | $3\times 10^3$ ph | $10^4$ ph | $10^6$ ph |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `resnet` (ResNet-18 (GN)) | `plain` | Total=Frame | $61.05 \pm 0.07$ / $28.55 \pm 0.32$ | $68.49 \pm 0.26$ / $36.27 \pm 0.28$ | $72.38 \pm 0.15$ / $41.41 \pm 0.40$ | $74.08 \pm 0.29$ / $46.14 \pm 0.31$ | $74.60 \pm 0.26$ / $47.35 \pm 0.38$ | $75.09 \pm 0.49$ / $49.21 \pm 1.11$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | Per-Frame | $70.62 \pm 0.21$ / $44.64 \pm 0.47$ | $83.90 \pm 0.09$ / $64.40 \pm 0.48$ | $93.98 \pm 0.20$ / $86.23 \pm 0.38$ | $98.19 \pm 0.10$ / $94.77 \pm 0.47$ | $99.17 \pm 0.06$ / $98.01 \pm 0.24$ | $99.62 \pm 0.06$ / $99.06 \pm 0.16$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | Equal-Total ($P/5$) | $43.64 \pm 0.47$ / $24.58 \pm 0.25$ | $61.77 \pm 0.24$ / $35.55 \pm 0.39$ | $79.48 \pm 0.27$ / $56.12 \pm 0.35$ | $90.76 \pm 0.09$ / $77.83 \pm 0.27$ | $96.93 \pm 0.12$ / $92.73 \pm 0.42$ | $99.61 \pm 0.02$ / $99.00 \pm 0.11$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_global` | Per-Frame | — | — | — | — | — | $90.66 \pm 0.35$ / $78.12 \pm 0.76$ |
+| `resnet` (ResNet-18 (GN)) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
+| `vit` (ViT-Tiny) | `plain` | Total=Frame | $60.19 \pm 0.15$ / $26.11 \pm 0.26$ | $66.54 \pm 0.26$ / $33.93 \pm 0.65$ | $70.34 \pm 0.31$ / $38.11 \pm 0.61$ | $71.31 \pm 0.14$ / $40.07 \pm 0.77$ | $71.02 \pm 0.16$ / $39.39 \pm 0.49$ | $70.62 \pm 0.30$ / $39.35 \pm 0.68$ |
+| `vit` (ViT-Tiny) | `same_real_spatial` | Per-Frame | $68.47 \pm 0.33$ / $40.55 \pm 0.72$ | $80.75 \pm 0.28$ / $58.31 \pm 0.51$ | $90.87 \pm 0.34$ / $78.87 \pm 0.99$ | $95.34 \pm 0.27$ / $88.55 \pm 0.61$ | $96.99 \pm 0.12$ / $92.91 \pm 0.24$ | $97.78 \pm 0.12$ / $94.97 \pm 0.25$ |
+| `vit` (ViT-Tiny) | `same_real_spatial` | Equal-Total ($P/5$) | $43.06 \pm 0.44$ / $23.55 \pm 0.38$ | $60.44 \pm 0.31$ / $34.70 \pm 0.64$ | $76.75 \pm 0.32$ / $50.63 \pm 0.87$ | $87.55 \pm 0.33$ / $71.25 \pm 1.13$ | $93.86 \pm 0.31$ / $86.13 \pm 0.28$ | $97.82 \pm 0.14$ / $94.96 \pm 0.47$ |
+| `vit` (ViT-Tiny) | `same_real_global` | Per-Frame | — | — | — | — | — | $86.51 \pm 0.38$ / $68.48 \pm 0.65$ |
+| `vit` (ViT-Tiny) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
+| `fno` (FNO-2D) | `plain` | Total=Frame | $58.94 \pm 0.18$ / $27.12 \pm 0.19$ | $67.17 \pm 0.30$ / $34.65 \pm 0.40$ | $71.14 \pm 0.23$ / $38.67 \pm 0.34$ | $72.00 \pm 0.31$ / $41.21 \pm 0.93$ | $72.47 \pm 0.13$ / $41.43 \pm 0.47$ | $72.52 \pm 0.06$ / $41.82 \pm 0.12$ |
+| `fno` (FNO-2D) | `same_real_spatial` | Per-Frame | $69.93 \pm 0.25$ / $42.87 \pm 0.25$ | $83.54 \pm 0.22$ / $62.91 \pm 0.47$ | $93.79 \pm 0.15$ / $85.95 \pm 0.24$ | $98.12 \pm 0.05$ / $94.37 \pm 0.18$ | $99.07 \pm 0.09$ / $97.67 \pm 0.23$ | $99.48 \pm 0.06$ / $98.68 \pm 0.07$ |
+| `fno` (FNO-2D) | `same_real_spatial` | Equal-Total ($P/5$) | $43.15 \pm 0.14$ / $23.53 \pm 0.43$ | $60.89 \pm 0.18$ / $35.29 \pm 0.49$ | $79.13 \pm 0.23$ / $54.88 \pm 0.71$ | $90.60 \pm 0.15$ / $77.19 \pm 0.48$ | $96.85 \pm 0.02$ / $91.25 \pm 0.37$ | $99.49 \pm 0.06$ / $98.71 \pm 0.13$ |
+| `fno` (FNO-2D) | `same_real_global` | Per-Frame | — | — | — | — | — | $87.04 \pm 0.14$ / $69.33 \pm 0.48$ |
+| `fno` (FNO-2D) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
+| `vmamba` (VMamba) | `plain` | Total=Frame | $56.83 \pm 0.50$ / $24.57 \pm 0.80$ | $65.14 \pm 0.41$ / $32.40 \pm 0.38$ | $69.04 \pm 0.34$ / $36.81 \pm 0.67$ | $70.35 \pm 0.26$ / $38.89 \pm 0.67$ | $70.00 \pm 0.66$ / $38.57 \pm 1.43$ | $69.08 \pm 0.38$ / $37.38 \pm 0.90$ |
+| `vmamba` (VMamba) | `same_real_spatial` | Per-Frame | $65.61 \pm 0.81$ / $39.42 \pm 0.61$ | $78.91 \pm 0.26$ / $56.37 \pm 0.34$ | $88.55 \pm 0.41$ / $73.54 \pm 0.42$ | $93.29 \pm 0.23$ / $84.00 \pm 1.03$ | $95.64 \pm 0.16$ / $89.45 \pm 0.69$ | $96.23 \pm 0.51$ / $91.59 \pm 1.10$ |
+| `vmamba` (VMamba) | `same_real_spatial` | Equal-Total ($P/5$) | $6.67 \pm 0.00$ / $6.67 \pm 0.00$ | $55.30 \pm 0.41$ / $32.21 \pm 0.80$ | $74.77 \pm 0.26$ / $48.87 \pm 0.51$ | $85.50 \pm 0.14$ / $67.23 \pm 0.89$ | $91.62 \pm 0.19$ / $81.18 \pm 0.76$ | $96.37 \pm 0.37$ / $91.80 \pm 0.79$ |
+| `vmamba` (VMamba) | `same_real_global` | Per-Frame | — | — | — | — | — | $85.96 \pm 0.23$ / $68.96 \pm 0.12$ |
+| `vmamba` (VMamba) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
+---
+
+## 7. Complete Codebase Catalog: All 11 Backbones & Conditioning Options [Codebase Reference]
+
+A full scan of `csc/models/backbones/`, `csc/models/conditioning/`, `csc/models/layers/modulation.py`, and `csc/configs/model.py` reveals **11 registered model backbones** and a multi-axis conditioning taxonomy controlled by `ConditioningConfig`.
+
+### 7.1 All 11 Registered Backbones & Their Supported Conditioning Mechanisms
+
+| Registry Name & Config Class | Source File | Architectural Family | Supported Conditioning Mechanisms (`config.supports`) | Stage-Selective Modulation (`ConditioningConfig.stages`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **`cnn`** (`CNNConfig`) | `csc/models/backbones/cnn.py` | Multi-stage 2D ConvNet with GroupNorm & $2\times 2$ max-pooling | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`len(channels)` sites):** Applies `FiLM` between GroupNorm and ReLU inside each selected `ConvBlock` (`0..S-1`). |
+| **`resnet18_gn`** (`ResNetConfig`) | `csc/models/backbones/resnet.py` | Residual network with $3\times 3$ stem, GroupNorm, and zero-init residual blocks | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`len(channels)` sites):** Applies `FiLM` on the final `BasicBlock` residual branch of each selected stage (`0..S-1`). |
+| **`convnext`** (`ConvNeXtConfig`) | `csc/models/backbones/convnext.py` | Modern ConvNet with $7\times 7$ depthwise convs, inverted bottlenecks, and LayerScale | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`len(channels)` sites):** Applies `FiLM` on the output of the last `ConvNeXtBlock` of each selected stage (`0..S-1`). |
+| **`shufflenet`** (`ShuffleNetV2Config`) | `csc/models/backbones/shufflenet.py` | Lightweight depthwise-separable ConvNet with channel split & channel shuffle | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`1 + len(stage_features)` sites):** Site `0` modulates after the stem; sites `1..S` modulate after each ShuffleNet stage. |
+| **`fno`** (`FNO2DConfig`) | `csc/models/backbones/fno.py` | 2D Fourier Neural Operator with truncated spectral convolutions (`SpectralConv2d`) | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`depth` sites):** Applies `FiLM` between GroupNorm and GELU inside each selected `FNOBlock2d` (`0..depth-1`). |
+| **`mixer`** (`MixerConfig`) | `csc/models/backbones/mixer.py` | All-MLP architecture alternating token-mixing and channel-mixing MLPs | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`depth` sites):** Applies `FiLM` after the channel-mixing MLP residual in each selected `MixerBlock` (`0..depth-1`). |
+| **`vit`** (`ViTConfig`) | `csc/models/backbones/vit.py` | Vision Transformer with `cartesian` or `logpolar` patches, register tokens, and 4 positional encodings | **All 11 transformer mechanisms:** `none`, `adaln`, `adaln_zero`, `xattn`, `xattn_rope`, `token_concat`, `token_concat_resampled`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`depth` sites):** Applies `AdaLN` or `AdaLN-Zero` inside each selected `TransformerBlock` (`0..depth-1`); `xattn` / `xattn_rope` applies every `xattn_every` blocks. |
+| **`swin`** (`SwinConfig`) | `csc/models/backbones/swin.py` | Hierarchical Vision Transformer with shifted local window attention & `PatchMerging` | `none`, `adaln`, `adaln_zero`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`len(blocks_per_stage)` sites):** Applies `AdaLN` or `AdaLN-Zero` across all `SwinBlock`s within each selected hierarchical stage (`0..S-1`). |
+| **`funnel_vit`** (`FunnelViTConfig`) | `csc/models/backbones/funnel_vit.py` | Hierarchical Transformer that progressively pools query token grids (`PooledQueryBlock`) | `none`, `adaln`, `adaln_zero`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`len(blocks_per_stage)` sites):** Applies `AdaLN` or `AdaLN-Zero` to selected funnel stages and transitions (`0..S-1`). |
+| **`vmamba`** (`VMambaConfig`) | `csc/models/backbones/vmamba.py` | 2D Vision Mamba (S6) with 4-way cross-scan parallel associative scan (`SelectiveScan2d`) | `none`, `adaln_zero`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`depth` sites):** Applies `AdaLN-Zero` or `FiLM` inside each selected `VMambaBlock` (`0..depth-1`). |
+| **`modal_projection`** (`ModalProjectionConfig`) | `csc/models/backbones/modal_projection.py` | Physics-informed analytic Laguerre-Gaussian mode intensity basis projection with Gram-matrix whitening | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` | Single modulation site (`FiLM` / `ConditionalLoRA` on the $2M$-dimensional whitened modal overlap vector before the MLP trunk). |
+
+### 7.2 Complete Taxonomy of Conditioning Options (`ConditioningConfig` in `csc/configs/model.py`)
+
+1. **Conditioning Mechanisms (`mechanism`, 12 options):**
+   - **`"none"`**: Unconditional baseline (`plain`).
+   - **`"film"`**: Feature-wise Linear Modulation $(1 + \gamma(z)) \odot h + \beta(z)$ generated from a pooled reference code $z \in \mathbb{R}^D$, zero-initialized (`init_scale=0.0`) or near-zero initialized (`init_scale=0.02`) so step 0 is the identity.
+   - **`"adaln"`**: Adaptive LayerNorm $\text{LN}(h) \odot (1 + \gamma(z)) + \beta(z)$ without residual gating.
+   - **`"adaln_zero"`**: DiT-style Adaptive LayerNorm-Zero producing 6 modulation vectors $(\gamma_1, \beta_1, \alpha_1, \gamma_2, \beta_2, \alpha_2)$ with zero-initialized residual gates $\alpha_1, \alpha_2$.
+   - **`"xattn"`**: Cross-attention sublayers inserted every `xattn_every` blocks in `ViT`, where target image tokens query the unpooled reference patch tokens.
+   - **`"xattn_rope"`**: Cross-attention equipped with **2D Axial Rotary Position Embeddings (`csc/models/layers/rope2d.py`)**, rotating query and key tokens by their $(y, x)$ grid coordinates so cross-attention is explicitly biased toward matching spatial locations.
+   - **`"token_concat"`**: Prepends all $K \times N_{\text{patches}}$ reference tokens (with learned modality + pilot character embeddings) directly to the target token sequence for joint self-attention.
+   - **`"token_concat_resampled"`**: Compresses the $K \times N_{\text{patches}}$ reference tokens into $M=16$ fixed latent summaries via a permutation-invariant **`PerceiverResampler`** (`csc/models/conditioning/resampler.py`) before concatenation, decoupling backbone attention cost from $K$.
+   - **`"channel_concat"`**: Stacks the $K$ reference images directly onto the input image along the channel axis $(B, H, W, 1 + K \cdot C)$, preserving exact pixel-to-pixel $(x, y)$ alignment from the very first layer.
+   - **`"hypernet_lora"`**: **`ConditionalLoRA`** (`csc/models/conditioning/hypernet.py`), applying a low-rank off-diagonal update $h + \frac{1}{r} B((1 + g(z)) \odot (A h))$ to the pooled feature vector immediately prior to the classification head.
+   - **`"oracle_cn2"`**: Scalar MLP (`OracleCn2Encoder`) encoding the ground-truth $\log_{10} C_n^2$ turbulence strength into $z \in \mathbb{R}^D$ to drive `FiLM` / `AdaLN-Zero` (statistical channel ceiling control).
+   - **`"bn_adapt"`**: Parameter-free renormalization of the input image using the mean and standard deviation computed over its $K$ reference pilot images.
+
+2. **Stage-Selective Modulation (`ConditioningConfig.stages`):**
+   - `stages: tuple[int, ...] | None = None` controls **which stages or blocks** receive `FiLM`, `AdaLN`, or `AdaLN-Zero` modulation via `ConditioningConfig.resolve_stages(num_stages)`:
+     - `stages=None`: Injects modulation at **all** stages/blocks (`0, 1, ..., S-1`).
+     - `stages=(0,)`: Injects modulation at the **first / earliest** stage only.
+     - `stages=(mid,)`: Injects modulation at the **middle** stage only.
+     - `stages=(-1,)`: Injects modulation at the **final / deepest** stage only (negative indices count backward from `num_stages`).
+
+3. **Reference Set Encoders (`ConditioningConfig.encoder`):**
+   - **`"cnn_deepsets"`**: `CNNSetEncoder(..., pooling="deepsets")` — 3-stage ConvNet per pilot followed by permutation-invariant masked `[mean, max, std]` moment concatenation and linear projection to `embed_dim`.
+   - **`"cnn_mean"`**: `CNNSetEncoder(..., pooling="mean")` — 3-stage ConvNet per pilot followed by masked mean pooling over $K$.
+   - **`"lct"`**: **`LightweightConditioningTransformer`** (`csc/models/conditioning/lct.py`) — shallow Pre-LN Transformer (`patch_size=10, dim=32, depth=2, num_heads=4`) that prepends a learned pilot character token to each pilot's patch sequence before DeepSets moment pooling across $K$.
+   - **`"fct"`**: **`FunnelConditioningTransformer`** (`csc/models/conditioning/fct.py`) — hierarchical multi-scale Transformer (`patch_size=5` $\to$ 100 fine tokens $\to$ $2\times 2$ funnel query pooling $\to$ 25 meso-scale tokens) with DeepSets pooling across $K$.
+
+4. **Reference Scopes (`ConditioningConfig.scope`) & Pilot Identity Fusion (`ConditioningConfig.pilot_char_type`):**
+   - **`scope`**: `"same_realization"` (pilots from the exact same atmospheric phase screen), `"same_cn2"` (pilots from a different random realization at the same $C_n^2$), `"global"` (any realization), `"shuffled"` (permuted control).
+   - **`pilot_char_type`**: `"index"` (learned `nnx.Embed` of the transmitted pilot mode/symbol index fused before set pooling), `"coeffs"` (`nnx.Linear` projection of the continuous modal coefficient vector), or `"none"` (unlabeled pilot intensities).
+
+---
+
+## Legacy (Aliased Data — Uniform 500x500 `study50_pilots`)
+
+> [!WARNING]
+> **Legacy Aliased Results (`data/v2/study50_pilots/manifest.json`):** Every section below (Sections 1–6, 8, 9, and 12) was computed on the original uniform $500 \times 500$ ($\Delta x = 0.10\text{ mm}$) dataset prior to the two-grid dealiasing fix (`study50_pilots_hrmix`). At $C_n^2 \ge 2.5 \times 10^{-8}\text{ m}^{-2/3}$, transverse-grid aliasing creates a non-monotonic speckle-averaging rebound (unconditioned `plain` strong-turbulence accuracy $\approx 68\text{--}74\%$ instead of $32\text{--}39\%$). Do **not** cite these numbers for the dealiased manuscript; they are retained solely for historical traceability (including Section 8's 6-LR sweep behind `configs/sweeps/best_lrs.json`).
+
+---
+
+## 1. Executive Summary & Answers to Core Questions [Legacy — Aliased 500×500]
 
 ### Q1: Does pilot conditioning improve performance over an unconditioned (`plain`) model, even when tuning the learning rate and training to 10,000 steps?
 **Yes — decisively across all 10 evaluated neural architectures (`cnn`, `resnet`, `fno`, `convnext`, `shufflenet`, `mixer`, `vit`, `swin`, `funnel_vit`, `vmamba`), all 5 random seeds (`seed = 0, 1, 2, 3, 4`), all 6 learning rates (`1e-4` to `1e-2`), and at full 10,000-step convergence (`warmup_steps = 500` + cosine decay).**
@@ -67,7 +448,7 @@ Across all 10 backbones (`seed = 0, 1, 2, 3, 4`), there is a strict, physically 
 
 ---
 
-## 2. Multi-Seed Sweep Across All 10 Neural Backbones & Conditioning Mechanisms (2,000-Step Baseline Sweep)
+## 2. Multi-Seed Sweep Across All 10 Neural Backbones & Conditioning Mechanisms (2,000-Step Baseline Sweep) [Legacy — Aliased 500×500]
 
 All runs below (`runs/pilot_study/all_per_image_zscore`, $N=5$ seeds `seed = 0, 1, 2, 3, 4` per cell, deduplicated by latest run per seed) use `peak_lr = 1e-3`, `batch_size = 64`, `num_steps = 2000`, `per_image_zscore` normalization, and $K=4$ basis pilots. *(See Section 8 for the full 10,000-step 5-seed sweeps.)*
 
@@ -105,7 +486,7 @@ All runs below (`runs/pilot_study/all_per_image_zscore`, $N=5$ seeds `seed = 0, 
 
 ---
 
-## 3. Pre-Trained `plain` Warm-Start Experiment (`from_scratch` vs. `warm_frozen` vs. `warm_finetune`, $N = 5$ Seeds)
+## 3. Pre-Trained `plain` Warm-Start Experiment (`from_scratch` vs. `warm_frozen` vs. `warm_finetune`, $N = 5$ Seeds) [Legacy — Aliased 500×500]
 
 To test whether conditioning can be added on top of an already-trained unconditional (`plain`) network, we took the 5 pre-trained `plain` `best` checkpoints (`seed = 0, 1, 2, 3, 4`) and trained conditional models on top under two regimes — both at **2,000 steps** (`runs/pilot_study/all_per_image_zscore_warm_frozen` and `runs/pilot_study/all_per_image_zscore_warm_finetune`, 130 runs across 4 backbones, **Table 3A**) and at **10,000 steps** (`runs/pilot_study/all_per_image_zscore_10k_warm_frozen` and `runs/pilot_study/all_per_image_zscore_10k_warm_finetune`, **310 / 310 runs across all 10 backbones**, **Table 3B**):
 1. **`from_scratch`**: Standard joint training of backbone + conditioning from random initialization.
@@ -178,7 +559,7 @@ To test whether conditioning can be added on top of an already-trained unconditi
 
 ---
 
-## 4. Scaling with the Number of Pilots ($K \in \{1, 2, 3, 4\}$, $N = 5$ Seeds)
+## 4. Scaling with the Number of Pilots ($K \in \{1, 2, 3, 4\}$, $N = 5$ Seeds) [Legacy — Aliased 500×500]
 
 To evaluate how performance scales with the pilot budget $K \in \{1, 2, 3, 4\}$, we trained 65 models (`runs/pilot_study/all_per_image_zscore_k_uniform`, $N=5$ seeds per cell) with `k_train="uniform"` ($K \sim \text{Uniform}\{1, 2, 3, 4\}$ sampled per batch during training) and evaluated each checkpoint at $K = 1, 2, 3, 4$ (`260` evaluations).
 
@@ -216,7 +597,7 @@ To evaluate how performance scales with the pilot budget $K \in \{1, 2, 3, 4\}$,
 
 ---
 
-## 5. Learning-Rate Ablation (`peak_lr` $\in \{10^{-3}, 3 \times 10^{-3}, 5 \times 10^{-3}, 10^{-2}\}$ at 2,000 Steps)
+## 5. Learning-Rate Ablation (`peak_lr` $\in \{10^{-3}, 3 \times 10^{-3}, 5 \times 10^{-3}, 10^{-2}\}$ at 2,000 Steps) [Legacy — Aliased 500×500]
 
 To test the hypothesis that increasing the learning rate improves the `plain` model and might close the gap with conditioning at 2,000 steps, we swept `peak_lr` $\in \{1\times 10^{-3}, 3\times 10^{-3}, 5\times 10^{-3}, 1\times 10^{-2}\}$ across `cnn`, `resnet`, `fno`, and `vit` (`runs/pilot_study/all_per_image_zscore_lr{3e-3,5e-3,1e-2}`, $N=2$ seeds `seed0, seed1` at `3e-3, 5e-3, 1e-2` vs. $N=5$ seeds at `1e-3`). *(See Section 8 for the full 5-seed 10,000-step learning-rate sweeps across all 10 backbones.)*
 
@@ -248,7 +629,7 @@ To test the hypothesis that increasing the learning rate improves the `plain` mo
 
 ---
 
-## 6. Out-of-Distribution Strong-Turbulence Extrapolation (`extrap_per_image_zscore`, $N = 3$ Seeds)
+## 6. Out-of-Distribution Strong-Turbulence Extrapolation (`extrap_per_image_zscore`, $N = 3$ Seeds) [Legacy — Aliased 500×500]
 
 In `runs/pilot_study/extrap_per_image_zscore` (96 runs across 6 backbones, `num_steps = 2000`, $N=3$ seeds `seed0, seed1, seed2`), models are trained **only** on the 9 weak-to-moderate turbulence levels ($C_n^2 \le 4.4 \times 10^{-8}\text{ m}^{-2/3}$) and evaluated zero-shot on the 4 unseen strong-turbulence levels ($C_n^2 \in \{6.0, 7.0, 7.5, 8.0\} \times 10^{-8}\text{ m}^{-2/3}$, 3,000 samples).
 
@@ -265,61 +646,7 @@ In `runs/pilot_study/extrap_per_image_zscore` (96 runs across 6 backbones, `num_
 
 ---
 
-## 7. Complete Codebase Catalog: All 11 Backbones & Conditioning Options
-
-A full scan of `csc/models/backbones/`, `csc/models/conditioning/`, `csc/models/layers/modulation.py`, and `csc/configs/model.py` reveals **11 registered model backbones** and a multi-axis conditioning taxonomy controlled by `ConditioningConfig`.
-
-### 7.1 All 11 Registered Backbones & Their Supported Conditioning Mechanisms
-
-| Registry Name & Config Class | Source File | Architectural Family | Supported Conditioning Mechanisms (`config.supports`) | Stage-Selective Modulation (`ConditioningConfig.stages`) |
-| :--- | :--- | :--- | :--- | :--- |
-| **`cnn`** (`CNNConfig`) | `csc/models/backbones/cnn.py` | Multi-stage 2D ConvNet with GroupNorm & $2\times 2$ max-pooling | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`len(channels)` sites):** Applies `FiLM` between GroupNorm and ReLU inside each selected `ConvBlock` (`0..S-1`). |
-| **`resnet18_gn`** (`ResNetConfig`) | `csc/models/backbones/resnet.py` | Residual network with $3\times 3$ stem, GroupNorm, and zero-init residual blocks | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`len(channels)` sites):** Applies `FiLM` on the final `BasicBlock` residual branch of each selected stage (`0..S-1`). |
-| **`convnext`** (`ConvNeXtConfig`) | `csc/models/backbones/convnext.py` | Modern ConvNet with $7\times 7$ depthwise convs, inverted bottlenecks, and LayerScale | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`len(channels)` sites):** Applies `FiLM` on the output of the last `ConvNeXtBlock` of each selected stage (`0..S-1`). |
-| **`shufflenet`** (`ShuffleNetV2Config`) | `csc/models/backbones/shufflenet.py` | Lightweight depthwise-separable ConvNet with channel split & channel shuffle | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`1 + len(stage_features)` sites):** Site `0` modulates after the stem; sites `1..S` modulate after each ShuffleNet stage. |
-| **`fno`** (`FNO2DConfig`) | `csc/models/backbones/fno.py` | 2D Fourier Neural Operator with truncated spectral convolutions (`SpectralConv2d`) | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`depth` sites):** Applies `FiLM` between GroupNorm and GELU inside each selected `FNOBlock2d` (`0..depth-1`). |
-| **`mixer`** (`MixerConfig`) | `csc/models/backbones/mixer.py` | All-MLP architecture alternating token-mixing and channel-mixing MLPs | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`depth` sites):** Applies `FiLM` after the channel-mixing MLP residual in each selected `MixerBlock` (`0..depth-1`). |
-| **`vit`** (`ViTConfig`) | `csc/models/backbones/vit.py` | Vision Transformer with `cartesian` or `logpolar` patches, register tokens, and 4 positional encodings | **All 11 transformer mechanisms:** `none`, `adaln`, `adaln_zero`, `xattn`, `xattn_rope`, `token_concat`, `token_concat_resampled`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`depth` sites):** Applies `AdaLN` or `AdaLN-Zero` inside each selected `TransformerBlock` (`0..depth-1`); `xattn` / `xattn_rope` applies every `xattn_every` blocks. |
-| **`swin`** (`SwinConfig`) | `csc/models/backbones/swin.py` | Hierarchical Vision Transformer with shifted local window attention & `PatchMerging` | `none`, `adaln`, `adaln_zero`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`len(blocks_per_stage)` sites):** Applies `AdaLN` or `AdaLN-Zero` across all `SwinBlock`s within each selected hierarchical stage (`0..S-1`). |
-| **`funnel_vit`** (`FunnelViTConfig`) | `csc/models/backbones/funnel_vit.py` | Hierarchical Transformer that progressively pools query token grids (`PooledQueryBlock`) | `none`, `adaln`, `adaln_zero`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`len(blocks_per_stage)` sites):** Applies `AdaLN` or `AdaLN-Zero` to selected funnel stages and transitions (`0..S-1`). |
-| **`vmamba`** (`VMambaConfig`) | `csc/models/backbones/vmamba.py` | 2D Vision Mamba (S6) with 4-way cross-scan parallel associative scan (`SelectiveScan2d`) | `none`, `adaln_zero`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora`, `channel_concat` | **Yes (`depth` sites):** Applies `AdaLN-Zero` or `FiLM` inside each selected `VMambaBlock` (`0..depth-1`). |
-| **`modal_projection`** (`ModalProjectionConfig`) | `csc/models/backbones/modal_projection.py` | Physics-informed analytic Laguerre-Gaussian mode intensity basis projection with Gram-matrix whitening | `none`, `film`, `oracle_cn2`, `bn_adapt`, `hypernet_lora` | Single modulation site (`FiLM` / `ConditionalLoRA` on the $2M$-dimensional whitened modal overlap vector before the MLP trunk). |
-
-### 7.2 Complete Taxonomy of Conditioning Options (`ConditioningConfig` in `csc/configs/model.py`)
-
-1. **Conditioning Mechanisms (`mechanism`, 12 options):**
-   - **`"none"`**: Unconditional baseline (`plain`).
-   - **`"film"`**: Feature-wise Linear Modulation $(1 + \gamma(z)) \odot h + \beta(z)$ generated from a pooled reference code $z \in \mathbb{R}^D$, zero-initialized (`init_scale=0.0`) or near-zero initialized (`init_scale=0.02`) so step 0 is the identity.
-   - **`"adaln"`**: Adaptive LayerNorm $\text{LN}(h) \odot (1 + \gamma(z)) + \beta(z)$ without residual gating.
-   - **`"adaln_zero"`**: DiT-style Adaptive LayerNorm-Zero producing 6 modulation vectors $(\gamma_1, \beta_1, \alpha_1, \gamma_2, \beta_2, \alpha_2)$ with zero-initialized residual gates $\alpha_1, \alpha_2$.
-   - **`"xattn"`**: Cross-attention sublayers inserted every `xattn_every` blocks in `ViT`, where target image tokens query the unpooled reference patch tokens.
-   - **`"xattn_rope"`**: Cross-attention equipped with **2D Axial Rotary Position Embeddings (`csc/models/layers/rope2d.py`)**, rotating query and key tokens by their $(y, x)$ grid coordinates so cross-attention is explicitly biased toward matching spatial locations.
-   - **`"token_concat"`**: Prepends all $K \times N_{\text{patches}}$ reference tokens (with learned modality + pilot character embeddings) directly to the target token sequence for joint self-attention.
-   - **`"token_concat_resampled"`**: Compresses the $K \times N_{\text{patches}}$ reference tokens into $M=16$ fixed latent summaries via a permutation-invariant **`PerceiverResampler`** (`csc/models/conditioning/resampler.py`) before concatenation, decoupling backbone attention cost from $K$.
-   - **`"channel_concat"`**: Stacks the $K$ reference images directly onto the input image along the channel axis $(B, H, W, 1 + K \cdot C)$, preserving exact pixel-to-pixel $(x, y)$ alignment from the very first layer.
-   - **`"hypernet_lora"`**: **`ConditionalLoRA`** (`csc/models/conditioning/hypernet.py`), applying a low-rank off-diagonal update $h + \frac{1}{r} B((1 + g(z)) \odot (A h))$ to the pooled feature vector immediately prior to the classification head.
-   - **`"oracle_cn2"`**: Scalar MLP (`OracleCn2Encoder`) encoding the ground-truth $\log_{10} C_n^2$ turbulence strength into $z \in \mathbb{R}^D$ to drive `FiLM` / `AdaLN-Zero` (statistical channel ceiling control).
-   - **`"bn_adapt"`**: Parameter-free renormalization of the input image using the mean and standard deviation computed over its $K$ reference pilot images.
-
-2. **Stage-Selective Modulation (`ConditioningConfig.stages`):**
-   - `stages: tuple[int, ...] | None = None` controls **which stages or blocks** receive `FiLM`, `AdaLN`, or `AdaLN-Zero` modulation via `ConditioningConfig.resolve_stages(num_stages)`:
-     - `stages=None`: Injects modulation at **all** stages/blocks (`0, 1, ..., S-1`).
-     - `stages=(0,)`: Injects modulation at the **first / earliest** stage only.
-     - `stages=(mid,)`: Injects modulation at the **middle** stage only.
-     - `stages=(-1,)`: Injects modulation at the **final / deepest** stage only (negative indices count backward from `num_stages`).
-
-3. **Reference Set Encoders (`ConditioningConfig.encoder`):**
-   - **`"cnn_deepsets"`**: `CNNSetEncoder(..., pooling="deepsets")` — 3-stage ConvNet per pilot followed by permutation-invariant masked `[mean, max, std]` moment concatenation and linear projection to `embed_dim`.
-   - **`"cnn_mean"`**: `CNNSetEncoder(..., pooling="mean")` — 3-stage ConvNet per pilot followed by masked mean pooling over $K$.
-   - **`"lct"`**: **`LightweightConditioningTransformer`** (`csc/models/conditioning/lct.py`) — shallow Pre-LN Transformer (`patch_size=10, dim=32, depth=2, num_heads=4`) that prepends a learned pilot character token to each pilot's patch sequence before DeepSets moment pooling across $K$.
-   - **`"fct"`**: **`FunnelConditioningTransformer`** (`csc/models/conditioning/fct.py`) — hierarchical multi-scale Transformer (`patch_size=5` $\to$ 100 fine tokens $\to$ $2\times 2$ funnel query pooling $\to$ 25 meso-scale tokens) with DeepSets pooling across $K$.
-
-4. **Reference Scopes (`ConditioningConfig.scope`) & Pilot Identity Fusion (`ConditioningConfig.pilot_char_type`):**
-   - **`scope`**: `"same_realization"` (pilots from the exact same atmospheric phase screen), `"same_cn2"` (pilots from a different random realization at the same $C_n^2$), `"global"` (any realization), `"shuffled"` (permuted control).
-   - **`pilot_char_type`**: `"index"` (learned `nnx.Embed` of the transmitted pilot mode/symbol index fused before set pooling), `"coeffs"` (`nnx.Linear` projection of the continuous modal coefficient vector), or `"none"` (unlabeled pilot intensities).
-
-
-## 8. 10,000-Step Convergence & Performance Study (`num_steps = 10000`, `warmup_steps = 500`, Cosine Decay)
+## 8. 10,000-Step Convergence & Performance Study (`num_steps = 10000`, `warmup_steps = 500`, Cosine Decay) [Legacy — Aliased 500×500]
 
 To verify that every architecture and conditioning mechanism is trained to full asymptotic convergence (`num_steps = 10000`, `warmup_steps = 500` linear warmup + cosine decay, `grad_clip_norm = 1.0`), we ran the complete 10-backbone $\times$ 5-seed core sweeps across all 6 learning rates: **`peak_lr = 1e-3`** (`runs/pilot_study/all_per_image_zscore_10k_lr1e-3`, **150/150 runs completed**, $N=5$ seeds), **`peak_lr = 3e-4`** (`runs/pilot_study/all_per_image_zscore_10k_lr3e-4`, **200/200 runs completed**, $N=5$ seeds), **`peak_lr = 1e-4`** (`runs/pilot_study/all_per_image_zscore_10k_lr1e-4`, **150/150 runs completed**, $N=5$ seeds), **`peak_lr = 3e-3`** (`runs/pilot_study/all_per_image_zscore_10k_lr3e-3`, **200/200 runs completed**, $N=5$ seeds), **`peak_lr = 5e-3`** (`runs/pilot_study/all_per_image_zscore_10k_lr5e-3`, **200/200 runs completed**, $N=5$ seeds), and **`peak_lr = 1e-2`** (`runs/pilot_study/all_per_image_zscore_10k_lr1e-2`, **200/200 runs completed**, $N=5$ seeds — **1,100 / 1,100 completed 10k-step core runs**, with 10k warm-start and ablation sweeps actively running) and audited every run's training/validation trajectory via [`scripts/verify_10k_convergence.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/verify_10k_convergence.py).
 
@@ -585,7 +912,7 @@ To verify that every architecture and conditioning mechanism is trained to full 
 
 ---
 
-## 9. Classical Pilot-Aided Baselines, Physical Scope Audit, and Methodological Considerations
+## 9. Classical Pilot-Aided Baselines, Physical Scope Audit, and Methodological Considerations [Legacy — Aliased 500×500]
 
 To cross-check the independent premise review in [`pilot_premise_review.md`](file:///home/lzepedanunez_google_com/.gemini/antigravity/brain/00e42769-f63f-47ea-9408-077cee83e943/pilot_premise_review.md) ([Atmospheric Communications Pilot Beam Review](conversation://00e42769-f63f-47ea-9408-077cee83e943)), we evaluated zero-parameter classical pilot-aided signal-processing baselines on the exact held-out test split (`data/v2/study50_pilots/test/*.h5`, 9,750 samples across all 13 $C_n^2$ levels / 3,000 samples across the top 4 strong-turbulence levels) and audited the physical simulator and evaluation protocol.
 
@@ -630,55 +957,7 @@ We evaluated two classical, zero-training-parameter pilot-aided decoders across 
 
 ---
 
----
-
-## 10. Turbulence Simulation Diagnostics & High-$C_n^2$ `plain` Accuracy Uptick (Experiment E6)
-
-All numbers in this section are computed programmatically from the physical split-step simulator ([`csc/generate/`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/)), the held-out test shards (`data/v2/study50_pilots/test/csc-v2_cn2-*_test.h5`), and the validation-selected 10,000-step `plain` evaluations (`runs/pilot_study/all_per_image_zscore_10k_lr*/**/results.h5`) by [`scripts/paper/turbulence_diagnostics.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/turbulence_diagnostics.py) (LaTeX table snippet exported to [`optics_letters/figures/tables/turbulence_diagnostics.tex`](file:///home/lzepedanunez_google_com/conditional_signal_classification/optics_letters/figures/tables/turbulence_diagnostics.tex)).
-
-### 10.1 Analytical Regime, Phase-Screen Sampling, Scintillation, and `plain` Accuracy Across All 13 $C_n^2$ Levels
-
-With propagation path $L = n_z \Delta z = 100 \times 0.025\text{ m} = 2.5\text{ m}$, refractive index $n_0 = 1.33$, wavelength $\lambda = 632.8\text{ nm}$ ($k = 2\pi n_0 / \lambda = 1.3204\times 10^7\text{ rad/m}$), transverse grid spacing $\Delta x = 0.10\text{ mm}$ ($500\times 500$ grid over $5\text{ cm}$), inner scale $l_0 = 1.0\text{ mm}$ ($l_0 / \Delta x = 10$), outer scale $L_0 = 2.0\text{ cm}$, and $10\times 10$ detector pooling ($\Delta x_{\text{bin}} = 1.0\text{ mm}$, $50\times 50$ pixels):
-
-| Shard | $C_n^2\;(\text{m}^{-2/3})$ | Rytov $\sigma_R^2$ | Fried $r_0\;(\text{mm})$ | $r_0 / \Delta x$ | $\max|\Delta\phi_{\text{adj}}|\;(\text{rad})$ | $\text{rms}(\Delta\phi_{\text{step}})\;(\text{rad})$ | Unbinned $\sigma_I^2(\text{LG}_{0,1})$ | $10\times 10$ Binned $\sigma_I^2(\text{LG}_{0,1})$ | Within-Class Cosine Sim. | LOO Centroid Acc. (\%) | 10-Backbone Mean `plain` Acc. (\%) |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `00` | $4.4\times 10^{-10}$ | $0.59$ | $1.134$ | $11.34$ | $0.044$ | $0.134$ | $0.195$ | $0.119$ | $0.9282$ | $98.27\%$ | **$99.31\%$** |
-| `01` | $8.0\times 10^{-10}$ | $1.07$ | $0.792$ | $7.92$ | $0.060$ | $0.181$ | $0.349$ | $0.211$ | $0.8944$ | $98.53\%$ | **$99.09\%$** |
-| `02` | $1.4\times 10^{-9}$ | $1.88$ | $0.566$ | $5.66$ | $0.079$ | $0.241$ | $0.513$ | $0.324$ | $0.8493$ | $96.13\%$ | **$98.18\%$** |
-| `03` | $2.5\times 10^{-9}$ | $3.35$ | $0.400$ | $4.00$ | $0.105$ | $0.321$ | $0.685$ | $0.486$ | $0.7996$ | $93.07\%$ | **$95.43\%$** |
-| `04` | $4.4\times 10^{-9}$ | $5.89$ | $0.285$ | $2.85$ | $0.141$ | $0.427$ | $0.868$ | $0.640$ | $0.7550$ | $83.20\%$ | **$88.92\%$** |
-| `05` | $8.0\times 10^{-9}$ | $10.72$ | $0.199$ | $1.99$ | $0.189$ | $0.575$ | $0.899$ | $0.759$ | $0.7305$ | $68.40\%$ | **$83.29\%$** |
-| `06` | $1.4\times 10^{-8}$ | $18.76$ | $0.142$ | $1.42$ | $0.249$ | $0.759$ | $0.942$ | $0.685$ | $0.7324$ | $51.33\%$ | **$75.02\%$** |
-| `07` | $2.5\times 10^{-8}$ | $33.49$ | $0.100$ | $1.00$ | $0.334$ | $1.016$ | $0.993$ | $0.625$ | $0.7520$ | $37.07\%$ | **$68.17\%$** |
-| `08` | $4.4\times 10^{-8}$ | $58.95$ | $0.072$ | $0.72$ | $0.445$ | $1.352$ | $0.825$ | $0.396$ | $0.8021$ | $35.73\%$ | **$63.27\%$** |
-| `09` | $6.0\times 10^{-8}$ | $80.38$ | $0.059$ | $0.59$ | $0.519$ | $1.570$ | $0.770$ | $0.345$ | $0.8383$ | $39.73\%$ | **$67.81\%$** |
-| `10` | $7.0\times 10^{-8}$ | $93.78$ | $0.054$ | $0.54$ | $0.560$ | $1.700$ | $0.759$ | $0.287$ | $0.8559$ | $43.60\%$ | **$69.33\%$** |
-| `11` | $7.5\times 10^{-8}$ | $100.48$ | $0.052$ | $0.52$ | $0.579$ | $1.761$ | $0.757$ | $0.248$ | $0.8642$ | $45.20\%$ | **$71.87\%$** |
-| `12` | $8.0\times 10^{-8}$ | $107.18$ | $0.050$ | $0.50$ | $0.599$ | $1.815$ | $0.731$ | $0.249$ | $0.8737$ | $43.60\%$ | **$73.96\%$** |
-
-### 10.2 Resolution Sensitivity Control ($\Delta x = 0.10\text{ mm}$ vs. $\Delta x = 0.05\text{ mm}$ and $n_z = 200$)
-
-To isolate whether the post-$2.5\times 10^{-8}$ rebound in within-class cosine similarity ($0.7305 \to 0.8737$) and `plain` classifier accuracy ($63.27\% \to 73.96\%$ mean across all 10 backbones) is caused by longitudinal split-step spacing ($\Delta z$) or transverse grid sampling ($r_0 / \Delta x < 1$) combined with $1\text{ mm}$ detector binning, we propagated $\text{LG}_{0,1}$ fields under three grid resolutions while keeping the physical $1\text{ mm} \times 1\text{ mm}$ sensor pixel size identical (`sensor_pool = 10` at $\Delta x = 0.10\text{ mm}$ vs. `sensor_pool = 20` at $\Delta x = 0.05\text{ mm}$):
-
-| Grid Configuration | $C_n^2 = 4.4\times 10^{-10}$ ($\sigma_{I,\text{bin}}^2$ / CosSim) | $C_n^2 = 1.4\times 10^{-8}$ ($\sigma_{I,\text{bin}}^2$ / CosSim) | $C_n^2 = 2.5\times 10^{-8}$ ($\sigma_{I,\text{bin}}^2$ / CosSim) | $C_n^2 = 4.4\times 10^{-8}$ ($\sigma_{I,\text{bin}}^2$ / CosSim) | $C_n^2 = 8.0\times 10^{-8}$ ($\sigma_{I,\text{bin}}^2$ / CosSim) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Default ($N=500, \Delta x=0.10\text{ mm}, n_z=100$)** | $0.087$ / $0.9656$ ($r_0/\Delta x=11.34$) | $0.533$ / $0.8126$ ($r_0/\Delta x=1.42$) | $0.450$ / $0.8202$ ($r_0/\Delta x=1.00$) | $0.249$ / $0.8974$ ($r_0/\Delta x=0.72$) | $0.195$ / $0.9021$ ($r_0/\Delta x=0.50$) |
-| **2x Axial ($N=500, \Delta x=0.10\text{ mm}, n_z=200$)** | $0.081$ / $0.9642$ ($r_0/\Delta x=11.34$) | $0.466$ / $0.7951$ ($r_0/\Delta x=1.42$) | $0.495$ / $0.7868$ ($r_0/\Delta x=1.00$) | $0.255$ / $0.8678$ ($r_0/\Delta x=0.72$) | $0.191$ / $0.8944$ ($r_0/\Delta x=0.50$) |
-| **2x Transverse ($N=1000, \Delta x=0.05\text{ mm}, n_z=100$)** | $0.087$ / $0.9571$ ($r_0/\Delta x=22.67$) | $0.422$ / $0.8339$ ($r_0/\Delta x=2.84$) | $0.486$ / $0.7855$ ($r_0/\Delta x=2.01$) | $0.382$ / $0.8105$ ($r_0/\Delta x=1.43$) | $0.343$ / $0.8203$ ($r_0/\Delta x=1.00$) |
-
-### 10.3 Diagnosis & Implications for the Paper
-
-1. **Exact Physical / Numerical Mechanism of the High-$C_n^2$ `plain` Uptick:**
-   - Each single phase screen is well-sampled ($\max|\Delta\phi_{\text{adj}}| \le 0.599\text{ rad} < \pi$ even at $C_n^2 = 8.0\times 10^{-8}$ because $l_0 = 1.0\text{ mm} = 10\Delta x$ damps high-wavenumber power in a single screen). However, over $n_z = 100$ screens, the cumulative plane-wave Fried parameter $r_0 = (0.423 k^2 C_n^2 L)^{-3/5}$ crosses the transverse pixel size $\Delta x = 0.10\text{ mm}$ at **$C_n^2 = 2.5\times 10^{-8}\text{ m}^{-2/3}$ ($r_0 / \Delta x = 1.00$)** and falls to **$r_0 / \Delta x = 0.50$** at $C_n^2 = 8.0\times 10^{-8}$, where the cumulative step phase difference reaches $\text{rms}(\Delta\phi_{\text{step}}) = 1.815\text{ rad}$.
-   - Above $C_n^2 = 2.5\times 10^{-8}$ ($r_0 / \Delta x < 1$), cumulative transverse wavevectors exceed the FFT Nyquist limit $\pi / \Delta x$ on the $500\times 500$ grid, converting coherent large-scale beam wander/breakup into high-spatial-frequency pixel-scale speckle ($l_c \lesssim \Delta x$). When the sensor subsequently pools $10\times 10$ grid cells into each $1\text{ mm}$ detector pixel ($\Delta x_{\text{bin}} / r_0 \in [10, 20]$), ~100 uncorrelated sub-pixel speckles average out inside each detector bin ($\sigma_{I,\text{bin}}^2$ drops from its focusing peak of $0.759$ down to $0.249$ at $8.0\times 10^{-8}$).
-   - This spatial self-averaging causes the `per_image_zscore`-normalized $50\times 50$ detector images to converge back toward their deterministic class-mean radial ring profile: within-class cosine similarity bottoms out at **$0.7305$** and rebounds monotonically to **$0.8737$** at $8.0\times 10^{-8}$, which directly drives both zero-parameter LOO centroid accuracy ($35.73\% \to 43.60\%$) and learned `plain` accuracy ($63.27\% \to 73.96\%$).
-   - The resolution control confirms this: doubling axial resolution ($n_z = 200$) at $\Delta x = 0.10\text{ mm}$ leaves the rebound intact ($\sigma_{I,\text{bin}}^2: 0.495 \to 0.191$, CosSim: $0.7868 \to 0.8944$), whereas halving $\Delta x$ to $0.05\text{ mm}$ ($N=1000$, where $r_0 / \Delta x \ge 1.00$ everywhere) keeps binned scintillation higher ($0.343$ vs. $0.195$ at $8.0\times 10^{-8}$) and prevents the sharp rebound in binned cosine similarity ($0.8203$ vs. $0.9021$ at $8.0\times 10^{-8}$).
-2. **Recommended Reporting in the Optics Letters Manuscript:**
-   - Plot the full 13-level $C_n^2$ curves transparently, mark the transverse Nyquist boundary **$C_n^2 = 2.5\times 10^{-8}\text{ m}^{-2/3}$ ($r_0 = \Delta x = 0.10\text{ mm}$)** with a vertical dashed line in Fig. 2, and note concisely that for $C_n^2 > 2.5\times 10^{-8}$ ($r_0 < \Delta x$), sub-pixel speckle averaging over the $10\times 10$ ($1\text{ mm}$) detector bins reduces variance around the mean ring profile, explaining the mild non-monotonicity of the unconditioned baseline while pilot conditioning (`same_real_spatial`) remains at **$>99.5\%$** across both regimes.
-
----
-
-## 12. Conditioning Mechanisms & Stage-Selective Modulation (Experiment E1, 10k, N=5, lr=1e-3)
+## 12. Conditioning Mechanisms & Stage-Selective Modulation (Experiment E1, 10k, N=5, lr=1e-3) [Legacy — Aliased 500×500]
 
 All values below are computed from the 10,000-step 5-seed Wave 5 evaluations (`runs/pilot_study/all_per_image_zscore_10k_lr1e-3/**/eval/best/results.h5`) by [`scripts/paper/plot_mechanisms.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/plot_mechanisms.py). Each cell reports overall (`test/all_cn2`) / strong-turbulence (top 4 $C_n^2$ levels) test accuracy (\%, mean $\pm$ sample std, `ddof=1`, $N=5$ seeds).
 
@@ -726,223 +1005,16 @@ All values below are computed from the 10,000-step 5-seed Wave 5 evaluations (`r
 | `vit / same_real_xattn_rope` (Same-realization Cross-Attn (RoPE)) | $87.40 \pm 0.85$ | $84.11 \pm 1.39$ |
 | `vit / same_real_token_concat` (Same-realization Token Concat) | $96.95 \pm 1.61$ | $96.65 \pm 2.25$ |
 
----
 
----
 
----
 
-## 16. Corrected High-Resolution Strong-Turbulence Benchmark (`study50_pilots_hrmix`, Experiment E10, 10k, N=5)
 
-All 18 shards (train/val/test) for $C_n^2 \in \{2.5, 4.4, 6.0, 7.0, 7.5, 8.0\}\times 10^{-8}\text{ m}^{-2/3}$ use **$\Delta x = 0.05\text{ mm}$ ($1000^2$ grid, PML $80$, `sensor_pool = 20`, preserving the exact $1\text{ mm}$ detector pixel)** in `data/v2/study50_pilots_hrmix/manifest.json`. Below are the 10,000-step 5-seed core arms (`plain`, `same_real_global`, `same_real_spatial`) on `study50_pilots_hrmix`. Generated by [`scripts/paper/table_hrmix.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/table_hrmix.py).
 
-| Backbone | `plain` (Overall / Strong) | `same_real_global` (Overall / Strong) | `same_real_spatial` (Overall / Strong) |
-| :--- | :---: | :---: | :---: |
-| `cnn` (CNN-3) | $68.84 \pm 0.54$ / **$36.67 \pm 0.99$** | $87.33 \pm 0.52$ / **$73.39 \pm 1.05$** | $99.33 \pm 0.15$ / **$98.47 \pm 0.26$** |
-| `resnet` (ResNet-18 (GN)) | $69.28 \pm 1.06$ / **$38.55 \pm 1.16$** | $87.25 \pm 2.67$ / **$71.93 \pm 5.49$** | $99.61 \pm 0.06$ / **$99.05 \pm 0.09$** |
-| `convnext` (ConvNeXt-F) | $67.98 \pm 0.60$ / **$37.89 \pm 0.91$** | $86.00 \pm 1.18$ / **$72.21 \pm 1.60$** | $98.91 \pm 0.06$ / **$97.41 \pm 0.17$** |
-| `shufflenet` (ShuffleNet-V2) | $68.68 \pm 0.81$ / **$36.96 \pm 1.23$** | $89.20 \pm 0.65$ / **$76.45 \pm 1.00$** | $99.30 \pm 0.05$ / **$98.35 \pm 0.17$** |
-| `fno` (FNO-2D) | $71.14 \pm 0.34$ / **$38.01 \pm 0.86$** | $86.31 \pm 0.26$ / **$68.17 \pm 0.86$** | $99.38 \pm 0.04$ / **$98.51 \pm 0.16$** |
-| `mixer` (MLP-Mixer) | $68.70 \pm 0.46$ / **$37.04 \pm 0.34$** | $87.76 \pm 0.65$ / **$73.36 \pm 1.37$** | $98.21 \pm 0.35$ / **$96.51 \pm 0.64$** |
-| `vit` (ViT-Tiny) | $65.37 \pm 0.68$ / **$33.52 \pm 1.08$** | $85.75 \pm 1.08$ / **$70.89 \pm 2.01$** | $97.43 \pm 0.25$ / **$96.68 \pm 0.54$** |
-| `swin` (Swin-Tiny) | $65.19 \pm 0.42$ / **$32.19 \pm 0.66$** | $87.52 \pm 0.35$ / **$73.69 \pm 0.46$** | $95.69 \pm 0.32$ / **$93.96 \pm 0.27$** |
-| `funnel_vit` (Funnel-ViT) | $65.81 \pm 0.48$ / **$32.77 \pm 1.03$** | $86.00 \pm 1.39$ / **$71.45 \pm 2.81$** | $97.35 \pm 0.37$ / **$96.46 \pm 0.36$** |
-| `vmamba` (VMamba) | $65.44 \pm 0.67$ / **$35.15 \pm 1.01$** | $85.05 \pm 0.67$ / **$70.25 \pm 1.21$** | $96.25 \pm 0.39$ / **$94.69 \pm 0.36$** |
 
----
 
-## 13. Pilot-Count Scaling $K \in \{0, 1, 2, 3, 4\}$ & Single-Pilot Identity (Experiment E2, 10k, N=5, val-selected)
 
-> [!IMPORTANT]
-> **Pilot selection convention for $K < 4$:** In Fixed-$K$ (E2a) and Variable-$K$ (E2b), `channel_concat` (`same_real_spatial`) takes the **first $K$ pilots in fixed basis order** ($\text{LG}_{0,1}$, then $\text{LG}_{1,4}$, then $\text{LG}_{0,-6}$, then $\text{LG}_{1,9}$), so $K=1$ `same_real_spatial` uses only the $\text{LG}_{0,1}$ pilot. Set-encoder arms (`same_real_global`) draw a uniform random subset of $K$ pilots. Experiment E2c (Section 13.3) isolates each individual basis pilot $p \in \{0, 1, 2, 3\}$ at $K=1$ for both arms.
 
-### 13.1 Fixed-$K$ Dedicated Models (`CSC_PILOT_K_MAX=K, k_train=fixed`, 10k steps, $N=5$ seeds, val-selected LR)
 
-| Backbone | Arm | $K=0$ (`plain`, Overall / Strong) | $K=1$ (Overall / Strong) | $K=2$ (Overall / Strong) | $K=3$ (Overall / Strong) | $K=4$ (Overall / Strong) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| `cnn` (CNN-3) | `same_real_spatial` | $68.84 \pm 0.54$ / $36.67 \pm 0.99$ | $87.26 \pm 0.55$ / $74.55 \pm 1.49$ | $96.76 \pm 0.19$ / $92.67 \pm 0.53$ | $98.69 \pm 0.16$ / $96.91 \pm 0.46$ | $99.33 \pm 0.15$ / $98.47 \pm 0.26$ |
-| `cnn` (CNN-3) | `same_real_global` | $68.84 \pm 0.54$ / $36.67 \pm 0.99$ | $76.33 \pm 0.39$ / $56.00 \pm 1.25$ | $82.36 \pm 0.30$ / $65.23 \pm 0.88$ | $85.38 \pm 0.57$ / $70.19 \pm 1.36$ | $87.33 \pm 0.52$ / $73.39 \pm 1.05$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | $69.28 \pm 1.06$ / $38.55 \pm 1.16$ | $89.88 \pm 0.29$ / $79.21 \pm 0.70$ | $97.76 \pm 0.17$ / $94.56 \pm 0.41$ | $98.72 \pm 0.08$ / $96.98 \pm 0.19$ | $99.61 \pm 0.06$ / $99.05 \pm 0.09$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_global` | $69.28 \pm 1.06$ / $38.55 \pm 1.16$ | $72.58 \pm 1.74$ / $49.83 \pm 2.98$ | $80.55 \pm 1.06$ / $61.67 \pm 2.35$ | $85.89 \pm 2.06$ / $69.29 \pm 3.31$ | $87.25 \pm 2.67$ / $71.93 \pm 5.49$ |
-| `convnext` (ConvNeXt-F) | `same_real_spatial` | $67.98 \pm 0.60$ / $37.89 \pm 0.91$ | $82.78 \pm 0.40$ / $66.07 \pm 1.68$ | $93.66 \pm 0.22$ / $86.01 \pm 0.22$ | $97.01 \pm 0.23$ / $93.51 \pm 0.51$ | $98.91 \pm 0.06$ / $97.41 \pm 0.17$ |
-| `convnext` (ConvNeXt-F) | `same_real_global` | $67.98 \pm 0.60$ / $37.89 \pm 0.91$ | $76.44 \pm 0.51$ / $55.34 \pm 1.03$ | $82.26 \pm 0.43$ / $64.41 \pm 0.83$ | $84.20 \pm 0.46$ / $69.01 \pm 0.63$ | $86.00 \pm 1.18$ / $72.21 \pm 1.60$ |
-| `shufflenet` (ShuffleNet-V2) | `same_real_spatial` | $68.68 \pm 0.81$ / $36.96 \pm 1.23$ | $87.79 \pm 1.19$ / $75.83 \pm 1.71$ | $96.54 \pm 0.39$ / $92.26 \pm 0.93$ | $98.25 \pm 0.17$ / $95.89 \pm 0.47$ | $99.30 \pm 0.05$ / $98.35 \pm 0.17$ |
-| `shufflenet` (ShuffleNet-V2) | `same_real_global` | $68.68 \pm 0.81$ / $36.96 \pm 1.23$ | $78.33 \pm 0.68$ / $57.81 \pm 1.51$ | $84.43 \pm 0.60$ / $66.87 \pm 0.78$ | $87.03 \pm 0.51$ / $72.49 \pm 0.84$ | $89.20 \pm 0.65$ / $76.45 \pm 1.00$ |
-| `fno` (FNO-2D) | `same_real_spatial` | $71.14 \pm 0.34$ / $38.01 \pm 0.86$ | $88.01 \pm 0.46$ / $72.98 \pm 1.26$ | $96.38 \pm 0.13$ / $91.03 \pm 0.35$ | $98.76 \pm 0.08$ / $96.93 \pm 0.14$ | $99.38 \pm 0.04$ / $98.51 \pm 0.16$ |
-| `fno` (FNO-2D) | `same_real_global` | $71.14 \pm 0.34$ / $38.01 \pm 0.86$ | $76.18 \pm 0.15$ / $49.65 \pm 0.92$ | $81.48 \pm 0.27$ / $59.85 \pm 0.42$ | $84.46 \pm 0.54$ / $65.35 \pm 0.54$ | $86.31 \pm 0.26$ / $68.17 \pm 0.86$ |
-| `mixer` (MLP-Mixer) | `same_real_spatial` | $68.70 \pm 0.46$ / $37.04 \pm 0.34$ | $83.14 \pm 0.32$ / $66.29 \pm 0.46$ | $94.19 \pm 0.10$ / $87.25 \pm 0.38$ | $97.86 \pm 0.07$ / $95.30 \pm 0.19$ | $98.21 \pm 0.35$ / $96.51 \pm 0.64$ |
-| `mixer` (MLP-Mixer) | `same_real_global` | $68.70 \pm 0.46$ / $37.04 \pm 0.34$ | $77.62 \pm 0.47$ / $56.57 \pm 0.56$ | $83.14 \pm 0.75$ / $64.49 \pm 1.03$ | $86.14 \pm 0.39$ / $71.07 \pm 1.07$ | $87.76 \pm 0.65$ / $73.36 \pm 1.37$ |
-| `vit` (ViT-Tiny) | `same_real_spatial` | $65.37 \pm 0.68$ / $33.52 \pm 1.08$ | $77.67 \pm 0.45$ / $58.91 \pm 0.94$ | $91.47 \pm 0.76$ / $84.15 \pm 0.92$ | $94.32 \pm 0.41$ / $90.60 \pm 0.28$ | $97.43 \pm 0.25$ / $96.68 \pm 0.54$ |
-| `vit` (ViT-Tiny) | `same_real_global` | $65.37 \pm 0.68$ / $33.52 \pm 1.08$ | $75.43 \pm 0.65$ / $53.75 \pm 0.62$ | $81.35 \pm 0.83$ / $62.32 \pm 1.13$ | $84.28 \pm 0.59$ / $68.60 \pm 0.68$ | $85.75 \pm 1.08$ / $70.89 \pm 2.01$ |
-| `swin` (Swin-Tiny) | `same_real_spatial` | $65.19 \pm 0.42$ / $32.19 \pm 0.66$ | $78.85 \pm 0.44$ / $60.45 \pm 1.92$ | $91.18 \pm 1.00$ / $83.11 \pm 1.32$ | $94.10 \pm 0.88$ / $89.22 \pm 1.04$ | $95.69 \pm 0.32$ / $93.96 \pm 0.27$ |
-| `swin` (Swin-Tiny) | `same_real_global` | $65.19 \pm 0.42$ / $32.19 \pm 0.66$ | $76.88 \pm 0.21$ / $55.03 \pm 1.00$ | $83.11 \pm 0.30$ / $64.58 \pm 0.88$ | $85.73 \pm 0.32$ / $70.30 \pm 0.63$ | $87.52 \pm 0.35$ / $73.69 \pm 0.46$ |
-| `funnel_vit` (Funnel-ViT) | `same_real_spatial` | $65.81 \pm 0.48$ / $32.77 \pm 1.03$ | $77.79 \pm 0.73$ / $58.88 \pm 1.17$ | $91.68 \pm 0.33$ / $84.52 \pm 0.58$ | $94.64 \pm 0.32$ / $90.56 \pm 0.45$ | $97.35 \pm 0.37$ / $96.46 \pm 0.36$ |
-| `funnel_vit` (Funnel-ViT) | `same_real_global` | $65.81 \pm 0.48$ / $32.77 \pm 1.03$ | $74.64 \pm 0.95$ / $53.75 \pm 1.66$ | $81.54 \pm 0.84$ / $63.08 \pm 1.28$ | $84.46 \pm 0.86$ / $69.71 \pm 1.57$ | $86.00 \pm 1.39$ / $71.45 \pm 2.81$ |
-| `vmamba` (VMamba) | `same_real_spatial` | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | $78.33 \pm 0.86$ / $59.90 \pm 1.16$ | $90.96 \pm 0.60$ / $82.65 \pm 0.68$ | $94.71 \pm 0.76$ / $90.03 \pm 0.97$ | $96.25 \pm 0.39$ / $94.69 \pm 0.36$ |
-| `vmamba` (VMamba) | `same_real_global` | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | $74.97 \pm 0.57$ / $54.21 \pm 1.02$ | $80.62 \pm 0.81$ / $62.27 \pm 0.65$ | $83.02 \pm 0.39$ / $66.87 \pm 0.31$ | $85.05 \pm 0.67$ / $70.25 \pm 1.21$ |
 
-### 13.2 Variable-$K$ Models Evaluated at $K \in \{0, 1, 2, 3, 4\}$ (`k_train=uniform`, 10k steps, $N=5$ seeds, val-selected LR)
 
-| Backbone | Arm | $K=0$ (All-Masked, Overall / Strong) | $K=1$ (Overall / Strong) | $K=2$ (Overall / Strong) | $K=3$ (Overall / Strong) | $K=4$ (Overall / Strong) |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| `cnn` (CNN-3) | `same_real_spatial` | $8.00 \pm 1.73$ / $6.67 \pm 0.00$ | $83.32 \pm 0.47$ / $66.78 \pm 1.00$ | $94.86 \pm 0.43$ / $88.76 \pm 0.91$ | $97.50 \pm 0.24$ / $94.57 \pm 0.50$ | $98.12 \pm 0.16$ / $95.61 \pm 0.57$ |
-| `cnn` (CNN-3) | `same_real_global` | $10.63 \pm 3.17$ / $10.43 \pm 3.40$ | $76.34 \pm 0.91$ / $55.94 \pm 0.93$ | $81.78 \pm 1.08$ / $64.13 \pm 1.33$ | $83.98 \pm 1.09$ / $68.70 \pm 1.51$ | $85.07 \pm 1.43$ / $70.93 \pm 1.75$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | $7.04 \pm 0.73$ / $6.68 \pm 0.03$ | $86.27 \pm 1.00$ / $71.55 \pm 1.55$ | $96.12 \pm 0.42$ / $91.03 \pm 0.61$ | $98.27 \pm 0.13$ / $95.91 \pm 0.24$ | $98.88 \pm 0.11$ / $97.18 \pm 0.22$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_global` | $27.58 \pm 3.38$ / $31.46 \pm 2.84$ | $77.04 \pm 2.30$ / $56.22 \pm 1.93$ | $81.19 \pm 2.63$ / $62.43 \pm 1.79$ | $82.85 \pm 2.65$ / $66.36 \pm 2.02$ | $83.80 \pm 2.77$ / $68.13 \pm 2.37$ |
-| `convnext` (ConvNeXt-F) | `same_real_spatial` | $7.36 \pm 1.51$ / $6.68 \pm 0.03$ | $77.16 \pm 1.05$ / $59.50 \pm 0.40$ | $92.06 \pm 0.35$ / $82.90 \pm 0.76$ | $94.52 \pm 0.59$ / $88.01 \pm 1.09$ | $95.68 \pm 0.47$ / $89.77 \pm 1.13$ |
-| `convnext` (ConvNeXt-F) | `same_real_global` | $24.53 \pm 8.40$ / $31.47 \pm 9.07$ | $76.82 \pm 0.47$ / $56.01 \pm 1.00$ | $81.64 \pm 0.31$ / $62.99 \pm 0.61$ | $83.14 \pm 0.43$ / $67.44 \pm 0.81$ | $83.98 \pm 0.42$ / $69.05 \pm 0.82$ |
-| `shufflenet` (ShuffleNet-V2) | `same_real_spatial` | $7.12 \pm 3.75$ / $5.86 \pm 1.88$ | $82.05 \pm 1.08$ / $64.24 \pm 2.09$ | $94.20 \pm 0.65$ / $87.03 \pm 1.03$ | $97.05 \pm 0.24$ / $93.36 \pm 0.45$ | $97.56 \pm 0.13$ / $94.49 \pm 0.14$ |
-| `shufflenet` (ShuffleNet-V2) | `same_real_global` | $38.41 \pm 6.55$ / $20.33 \pm 1.74$ | $79.19 \pm 0.43$ / $58.51 \pm 1.52$ | $84.03 \pm 0.70$ / $66.09 \pm 1.17$ | $85.92 \pm 0.71$ / $70.81 \pm 1.57$ | $86.95 \pm 0.88$ / $73.07 \pm 1.63$ |
-| `fno` (FNO-2D) | `same_real_spatial` | $14.83 \pm 0.29$ / $9.49 \pm 0.85$ | $86.00 \pm 0.39$ / $69.47 \pm 0.89$ | $95.49 \pm 0.23$ / $88.95 \pm 0.43$ | $97.65 \pm 0.09$ / $94.14 \pm 0.19$ | $98.41 \pm 0.16$ / $95.85 \pm 0.39$ |
-| `fno` (FNO-2D) | `same_real_global` | $12.11 \pm 4.49$ / $9.92 \pm 2.83$ | $77.85 \pm 0.21$ / $52.97 \pm 0.72$ | $80.95 \pm 0.15$ / $58.40 \pm 0.70$ | $82.25 \pm 0.27$ / $61.65 \pm 0.73$ | $83.05 \pm 0.27$ / $63.29 \pm 0.62$ |
-| `mixer` (MLP-Mixer) | `same_real_spatial` | $14.03 \pm 5.42$ / $11.81 \pm 2.06$ | $77.69 \pm 0.99$ / $57.33 \pm 1.46$ | $91.98 \pm 0.33$ / $82.88 \pm 0.64$ | $96.24 \pm 0.43$ / $92.06 \pm 1.15$ | $97.57 \pm 0.25$ / $94.67 \pm 0.66$ |
-| `mixer` (MLP-Mixer) | `same_real_global` | $45.72 \pm 4.65$ / $19.82 \pm 1.21$ | $78.44 \pm 0.43$ / $57.13 \pm 0.95$ | $83.07 \pm 0.52$ / $64.87 \pm 0.97$ | $85.14 \pm 0.60$ / $69.47 \pm 1.13$ | $86.16 \pm 0.63$ / $71.67 \pm 1.04$ |
-| `vit` (ViT-Tiny) | `same_real_spatial` | $9.25 \pm 2.07$ / $6.91 \pm 0.30$ | $69.34 \pm 2.65$ / $52.58 \pm 1.20$ | $89.11 \pm 1.23$ / $81.60 \pm 1.49$ | $92.97 \pm 1.45$ / $88.78 \pm 1.31$ | $95.93 \pm 0.86$ / $93.97 \pm 1.11$ |
-| `vit` (ViT-Tiny) | `same_real_global` | $28.87 \pm 2.51$ / $25.47 \pm 2.77$ | $76.39 \pm 0.27$ / $55.75 \pm 1.30$ | $81.43 \pm 0.36$ / $61.97 \pm 0.99$ | $83.53 \pm 0.37$ / $67.83 \pm 0.67$ | $84.50 \pm 0.28$ / $69.12 \pm 0.99$ |
-| `swin` (Swin-Tiny) | `same_real_spatial` | $6.69 \pm 0.99$ / $5.94 \pm 1.64$ | $69.09 \pm 0.91$ / $49.59 \pm 0.60$ | $88.31 \pm 0.73$ / $79.23 \pm 1.29$ | $92.62 \pm 0.47$ / $86.42 \pm 0.78$ | $94.14 \pm 0.22$ / $89.17 \pm 0.40$ |
-| `swin` (Swin-Tiny) | `same_real_global` | $21.67 \pm 2.00$ / $32.62 \pm 2.95$ | $77.41 \pm 0.40$ / $55.90 \pm 0.47$ | $82.34 \pm 0.46$ / $63.65 \pm 1.12$ | $84.27 \pm 0.64$ / $68.52 \pm 1.12$ | $85.29 \pm 0.60$ / $70.20 \pm 1.33$ |
-| `funnel_vit` (Funnel-ViT) | `same_real_spatial` | $9.90 \pm 3.12$ / $7.23 \pm 1.16$ | $70.44 \pm 1.68$ / $52.93 \pm 0.78$ | $89.14 \pm 0.86$ / $81.19 \pm 0.73$ | $92.96 \pm 0.61$ / $88.37 \pm 0.32$ | $95.85 \pm 0.50$ / $93.83 \pm 0.40$ |
-| `funnel_vit` (Funnel-ViT) | `same_real_global` | $28.73 \pm 3.88$ / $24.37 \pm 2.25$ | $75.98 \pm 0.94$ / $55.09 \pm 0.64$ | $81.26 \pm 1.51$ / $62.71 \pm 1.51$ | $83.58 \pm 1.39$ / $68.19 \pm 2.11$ | $84.63 \pm 1.57$ / $69.89 \pm 2.50$ |
-| `vmamba` (VMamba) | `same_real_spatial` | $6.45 \pm 1.33$ / $5.29 \pm 1.88$ | $67.61 \pm 1.18$ / $47.73 \pm 1.35$ | $87.26 \pm 0.42$ / $77.97 \pm 0.75$ | $91.03 \pm 0.43$ / $84.71 \pm 1.25$ | $92.26 \pm 0.47$ / $85.78 \pm 1.13$ |
-| `vmamba` (VMamba) | `same_real_global` | $40.35 \pm 6.07$ / $19.02 \pm 1.78$ | $75.84 \pm 0.15$ / $55.48 \pm 0.89$ | $80.48 \pm 0.43$ / $62.29 \pm 0.75$ | $82.05 \pm 0.62$ / $65.91 \pm 1.35$ | $82.90 \pm 0.84$ / $67.43 \pm 1.73$ |
 
-### 13.3 Single-Pilot Mode Identity ($K=1$ Fixed to Each Basis Mode $p \in \{0, 1, 2, 3\}$, 10k steps, $N=5$ seeds)
-
-| Backbone | Arm | Pilot 0: $\text{LG}_{0,1}$ (Overall / Strong) | Pilot 1: $\text{LG}_{1,4}$ (Overall / Strong) | Pilot 2: $\text{LG}_{0,-6}$ (Overall / Strong) | Pilot 3: $\text{LG}_{1,9}$ (Overall / Strong) |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | $90.26 \pm 0.42$ / $79.71 \pm 0.93$ | $95.45 \pm 0.63$ / $89.67 \pm 1.28$ | $95.22 \pm 0.08$ / $89.99 \pm 0.28$ | $93.98 \pm 0.82$ / $86.27 \pm 1.77$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_global` | $72.20 \pm 1.10$ / $47.21 \pm 1.79$ | $84.43 \pm 0.73$ / $67.29 \pm 1.46$ | $82.24 \pm 1.76$ / $63.29 \pm 3.57$ | $73.65 \pm 1.23$ / $52.13 \pm 3.16$ |
-| `fno` (FNO-2D) | `same_real_spatial` | $87.65 \pm 0.48$ / $72.54 \pm 0.95$ | $94.50 \pm 0.30$ / $86.21 \pm 0.78$ | $93.60 \pm 0.19$ / $84.81 \pm 0.66$ | $91.93 \pm 0.19$ / $80.71 \pm 0.65$ |
-| `fno` (FNO-2D) | `same_real_global` | $75.43 \pm 0.32$ / $46.27 \pm 0.82$ | $81.92 \pm 0.57$ / $60.66 \pm 1.36$ | $81.28 \pm 0.27$ / $58.31 \pm 0.30$ | $78.42 \pm 0.25$ / $53.45 \pm 0.67$ |
-| `vit` (ViT-Tiny) | `same_real_spatial` | $77.81 \pm 0.23$ / $58.87 \pm 0.96$ | $90.32 \pm 0.49$ / $81.57 \pm 0.77$ | $90.59 \pm 0.33$ / $81.53 \pm 0.74$ | $88.05 \pm 0.49$ / $76.31 \pm 0.80$ |
-| `vit` (ViT-Tiny) | `same_real_global` | $71.58 \pm 0.62$ / $44.78 \pm 0.76$ | $79.31 \pm 1.11$ / $61.10 \pm 3.04$ | $79.30 \pm 0.50$ / $62.63 \pm 0.66$ | $73.29 \pm 0.78$ / $49.56 \pm 2.45$ |
-| `vmamba` (VMamba) | `same_real_spatial` | $78.54 \pm 1.02$ / $59.83 \pm 0.98$ | $89.28 \pm 0.85$ / $79.50 \pm 1.38$ | $89.93 \pm 0.63$ / $80.77 \pm 0.79$ | $87.61 \pm 0.56$ / $75.32 \pm 0.57$ |
-| `vmamba` (VMamba) | `same_real_global` | $71.77 \pm 0.73$ / $46.83 \pm 0.57$ | $80.99 \pm 0.48$ / $64.73 \pm 0.94$ | $80.28 \pm 0.44$ / $63.51 \pm 0.61$ | $74.57 \pm 0.74$ / $52.34 \pm 1.95$ |
-
----
-
-## 14. Out-of-Distribution Extrapolation to Unseen Strong Turbulence (Experiment E3, 10k, N=5, val-selected)
-
-Models in this section are trained exclusively on the **first 10 turbulence levels** ($C_n^2 \in [4.4\times 10^{-10}, 6.0\times 10^{-8}]\text{ m}^{-2/3}$, `train/seen_extrap`) and evaluated on both the seen range (10 levels, 7,500 test samples) and the **3 held-out strongest levels** defined in [`csc/cn2.py::HELDOUT_EXTRAP`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/cn2.py#L57) ($C_n^2 \in \{7.0, 7.5, 8.0\}\times 10^{-8}\text{ m}^{-2/3}$, 2,250 test samples). Learning rates are selected on `val/seen_extrap` (`summary.json["best_value"]`). Generated by [`scripts/paper/plot_extrap.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/plot_extrap.py).
-
-| Backbone | `plain` (Seen 10 / Held-Out OOD 3) | `same_cn2_spatial` (Seen 10 / Held-Out OOD 3) | `same_real_global` (Seen 10 / Held-Out OOD 3) | `same_real_spatial` (Seen 10 / Held-Out OOD 3) |
-| :--- | :---: | :---: | :---: | :---: |
-| `cnn` (CNN-3) | $79.73 \pm 0.62$ / **$32.19 \pm 1.00$** | $80.12 \pm 0.15$ / **$40.05 \pm 0.85$** | $91.67 \pm 0.55$ / **$68.44 \pm 1.41$** | $99.38 \pm 0.11$ / **$97.40 \pm 0.47$** |
-| `resnet` (ResNet-18 (GN)) | $81.11 \pm 0.27$ / **$35.46 \pm 1.49$** | $81.27 \pm 0.81$ / **$42.65 \pm 0.60$** | $93.39 \pm 0.19$ / **$70.47 \pm 1.63$** | $99.70 \pm 0.06$ / **$98.55 \pm 0.20$** |
-| `convnext` (ConvNeXt-F) | $78.89 \pm 0.27$ / **$34.64 \pm 1.14$** | $78.03 \pm 0.45$ / **$39.65 \pm 1.11$** | $85.38 \pm 0.57$ / **$62.42 \pm 0.74$** | $98.87 \pm 0.32$ / **$94.12 \pm 1.85$** |
-| `shufflenet` (ShuffleNet-V2) | $79.51 \pm 0.44$ / **$32.04 \pm 1.39$** | $78.88 \pm 0.73$ / **$40.20 \pm 0.68$** | $92.37 \pm 0.46$ / **$68.08 \pm 1.15$** | $99.40 \pm 0.11$ / **$97.37 \pm 0.29$** |
-| `fno` (FNO-2D) | $81.30 \pm 0.32$ / **$32.17 \pm 0.44$** | $82.70 \pm 0.23$ / **$38.57 \pm 0.80$** | $89.97 \pm 0.28$ / **$52.88 \pm 1.52$** | $99.45 \pm 0.09$ / **$97.02 \pm 0.42$** |
-| `mixer` (MLP-Mixer) | $78.66 \pm 0.46$ / **$31.17 \pm 0.67$** | $80.09 \pm 0.59$ / **$39.70 \pm 0.42$** | $92.17 \pm 0.39$ / **$66.54 \pm 1.67$** | $98.39 \pm 0.28$ / **$93.78 \pm 0.62$** |
-| `vit` (ViT-Tiny) | $76.47 \pm 0.71$ / **$28.99 \pm 0.36$** | $77.28 \pm 0.90$ / **$40.44 \pm 0.65$** | $90.62 \pm 0.64$ / **$64.95 \pm 2.14$** | $97.66 \pm 0.42$ / **$95.46 \pm 0.57$** |
-| `swin` (Swin-Tiny) | $76.74 \pm 0.31$ / **$29.38 \pm 1.02$** | $78.49 \pm 0.17$ / **$40.11 \pm 0.73$** | $92.28 \pm 0.18$ / **$68.21 \pm 0.72$** | $96.49 \pm 0.69$ / **$92.59 \pm 0.78$** |
-| `funnel_vit` (Funnel-ViT) | $76.86 \pm 0.28$ / **$29.80 \pm 0.92$** | $77.72 \pm 0.57$ / **$40.73 \pm 0.72$** | $91.09 \pm 0.59$ / **$64.45 \pm 2.16$** | $97.58 \pm 0.30$ / **$95.39 \pm 0.71$** |
-| `vmamba` (VMamba) | $76.36 \pm 0.70$ / **$30.24 \pm 1.14$** | $76.84 \pm 0.56$ / **$39.23 \pm 0.39$** | $88.07 \pm 0.63$ / **$61.48 \pm 1.59$** | $97.10 \pm 0.41$ / **$93.14 \pm 0.54$** |
-
----
-
-## 15. Compute-Matched 20,000-Step Plain Control vs. Warm-Start & From-Scratch Conditioning (Experiment E4, `study50_pilots_hrmix`, N=5)
-
-Because `warm_finetune` trains for $10,000$ `plain` pretraining steps followed by $10,000$ conditional fine-tuning steps (`lr=1e-3`, $20,000$ total gradient steps), we compare against a compute-matched **20,000-step `plain` baseline** (`warmup_steps=1000`, $N=5$ seeds) at each backbone's validation-selected best `plain` learning rate on `study50_pilots_hrmix`. Generated by [`scripts/paper/table_warmstart.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/table_warmstart.py) (`optics_letters/figures/tables/table_warmstart.tex`). Each cell reports Overall / Strong test accuracy (\%, mean $\pm$ sample std, `ddof=1`).
-
-| Backbone | `plain` 10k (Best LR) | `plain` 20k (Best LR) | `warm_frozen` Concat (10k+10k) | `warm_finetune` Concat (10k+10k) | From-Scratch Concat 10k | `warm_frozen` Global (10k+10k) | `warm_finetune` Global (10k+10k) | From-Scratch Global 10k |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `cnn` (CNN-3) | $68.84 \pm 0.54$ / $36.67 \pm 0.99$ | $70.43 \pm 0.38$ / $38.41 \pm 1.31$ | $82.63 \pm 1.17$ / $60.74 \pm 2.20$ | $94.86 \pm 0.46$ / $87.95 \pm 1.11$ | $99.33 \pm 0.15$ / $98.47 \pm 0.26$ | $82.27 \pm 0.71$ / $62.27 \pm 1.12$ | $86.35 \pm 0.65$ / $70.27 \pm 0.99$ | $87.33 \pm 0.52$ / $73.39 \pm 1.05$ |
-| `resnet` (ResNet-18 (GN)) | $69.28 \pm 1.06$ / $38.55 \pm 1.16$ | $69.91 \pm 0.98$ / $38.33 \pm 1.26$ | $85.42 \pm 1.58$ / $67.80 \pm 3.80$ | $94.80 \pm 1.33$ / $87.76 \pm 3.41$ | $99.61 \pm 0.06$ / $99.05 \pm 0.09$ | $83.87 \pm 1.26$ / $65.67 \pm 1.92$ | $78.45 \pm 2.79$ / $55.15 \pm 5.01$ | $87.25 \pm 2.67$ / $71.93 \pm 5.49$ |
-| `convnext` (ConvNeXt-F) | $67.98 \pm 0.60$ / $37.89 \pm 0.91$ | $70.21 \pm 0.57$ / $39.37 \pm 0.33$ | $76.92 \pm 0.34$ / $53.11 \pm 0.97$ | $93.36 \pm 0.32$ / $84.48 \pm 0.68$ | $98.91 \pm 0.06$ / $97.41 \pm 0.17$ | $82.11 \pm 0.44$ / $64.55 \pm 1.20$ | $86.15 \pm 0.33$ / $71.35 \pm 0.78$ | $86.00 \pm 1.18$ / $72.21 \pm 1.60$ |
-| `shufflenet` (ShuffleNet-V2) | $68.68 \pm 0.81$ / $36.96 \pm 1.23$ | $67.49 \pm 1.61$ / $37.66 \pm 1.58$ | $85.17 \pm 1.06$ / $66.95 \pm 3.08$ | $95.52 \pm 2.88$ / $89.79 \pm 5.97$ | $99.30 \pm 0.05$ / $98.35 \pm 0.17$ | $85.43 \pm 0.68$ / $68.20 \pm 2.58$ | $78.94 \pm 7.59$ / $56.37 \pm 13.08$ | $89.20 \pm 0.65$ / $76.45 \pm 1.00$ |
-| `fno` (FNO-2D) | $71.14 \pm 0.34$ / $38.01 \pm 0.86$ | $70.97 \pm 0.18$ / $38.05 \pm 0.65$ | $79.78 \pm 0.58$ / $53.91 \pm 1.29$ | $97.41 \pm 0.59$ / $93.32 \pm 1.53$ | $99.38 \pm 0.04$ / $98.51 \pm 0.16$ | $81.43 \pm 0.64$ / $58.23 \pm 1.18$ | $84.75 \pm 0.18$ / $63.71 \pm 0.60$ | $86.31 \pm 0.26$ / $68.17 \pm 0.86$ |
-| `mixer` (MLP-Mixer) | $68.70 \pm 0.46$ / $37.04 \pm 0.34$ | $69.82 \pm 0.37$ / $36.77 \pm 0.81$ | $81.63 \pm 0.72$ / $62.08 \pm 1.78$ | $95.71 \pm 0.30$ / $90.41 \pm 0.77$ | $98.21 \pm 0.35$ / $96.51 \pm 0.64$ | $84.35 \pm 0.66$ / $66.52 \pm 1.29$ | $87.55 \pm 0.49$ / $72.53 \pm 1.22$ | $87.76 \pm 0.65$ / $73.36 \pm 1.37$ |
-| `vit` (ViT-Tiny) | $65.37 \pm 0.68$ / $33.52 \pm 1.08$ | $66.42 \pm 0.53$ / $32.52 \pm 0.66$ | $82.93 \pm 1.28$ / $69.18 \pm 2.69$ | $97.63 \pm 0.07$ / $95.81 \pm 0.28$ | $97.43 \pm 0.25$ / $96.68 \pm 0.54$ | $83.62 \pm 0.97$ / $66.24 \pm 2.21$ | $86.79 \pm 0.49$ / $72.04 \pm 1.00$ | $85.75 \pm 1.08$ / $70.89 \pm 2.01$ |
-| `swin` (Swin-Tiny) | $65.19 \pm 0.42$ / $32.19 \pm 0.66$ | $68.01 \pm 0.42$ / $33.34 \pm 0.85$ | $78.54 \pm 0.84$ / $56.51 \pm 1.68$ | $98.14 \pm 0.16$ / $96.43 \pm 0.29$ | $95.69 \pm 0.32$ / $93.96 \pm 0.27$ | $84.86 \pm 0.44$ / $69.19 \pm 1.11$ | $87.79 \pm 0.45$ / $73.69 \pm 1.03$ | $87.52 \pm 0.35$ / $73.69 \pm 0.46$ |
-| `funnel_vit` (Funnel-ViT) | $65.81 \pm 0.48$ / $32.77 \pm 1.03$ | $67.27 \pm 0.41$ / $33.41 \pm 0.56$ | $81.51 \pm 1.23$ / $66.08 \pm 3.70$ | $98.00 \pm 0.16$ / $96.11 \pm 0.30$ | $97.35 \pm 0.37$ / $96.46 \pm 0.36$ | $85.34 \pm 0.38$ / $69.49 \pm 1.33$ | $87.33 \pm 0.45$ / $72.52 \pm 1.39$ | $86.00 \pm 1.39$ / $71.45 \pm 2.81$ |
-| `vmamba` (VMamba) | $65.44 \pm 0.67$ / $35.15 \pm 1.01$ | $67.54 \pm 0.18$ / $36.31 \pm 0.84$ | $76.65 \pm 0.59$ / $56.25 \pm 2.25$ | $96.69 \pm 0.26$ / $93.89 \pm 0.27$ | $96.25 \pm 0.39$ / $94.69 \pm 0.36$ | $79.99 \pm 1.75$ / $61.01 \pm 3.48$ | $85.69 \pm 0.62$ / $70.74 \pm 1.57$ | $85.05 \pm 0.67$ / $70.25 \pm 1.21$ |
-
----
-
-## 18. Photon Budget & Detector Noise (Experiment E8, 10k, N=5, val-selected)
-
-Evaluates and trains models on `study50_pilots_hrmix` under Poisson shot noise at $N_{\text{phot}} \in \{10^2, 3\times 10^2, 10^3, 3\times 10^3, 10^4, 10^6\}$ photons (pure shot-noise limit, $\sigma_{\text{read}} = 0$, roll/shift disabled, `eval_detector_noise=True` across all $N_{\text{phot}}$ including $10^6$; VMamba $\eta=10^{-3}$). Two photon-budget regimes are compared:
-1. **Equal-per-frame photon budget (`per_frame`):** The target symbol and each of the $K=4$ pilots receive $N_{\text{phot}}$ photons per frame.
-2. **Equal-total-photon budget (`equal_total`):** The $K=4$ pilots take an equal share of the total photon budget $N_{\text{phot}}$, so each of the $1+K=5$ frames (symbol and 4 pilots) receives $N_{\text{phot}} / 5$ photons, matching the total photon budget of `plain` ($K=0$).
-
-Generated by [`scripts/paper/eval_e7_e8.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/eval_e7_e8.py) and [`scripts/paper/plot_e8_photons.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/plot_e8_photons.py).
-
-### 18.1 Zero-Shot Evaluation Across All 10 Backbones (Trained at $10^6$ Photons, Evaluated at $N_{\text{phot}}$, Overall / Strong %)
-
-| Backbone | Arm | Budget Mode | $10^2$ ph | $3\times 10^2$ ph | $10^3$ ph | $3\times 10^3$ ph | $10^4$ ph | $10^6$ ph |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `cnn` (CNN-3) | `plain` | Total=Frame | — | — | — | — | — | — |
-| `cnn` (CNN-3) | `same_real_spatial` | Per-Frame | — | — | — | — | — | — |
-| `cnn` (CNN-3) | `same_real_spatial` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `cnn` (CNN-3) | `same_real_global` | Per-Frame | — | — | — | — | — | — |
-| `cnn` (CNN-3) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `resnet` (ResNet-18 (GN)) | `plain` | Total=Frame | $17.89 \pm 5.59$ / $13.61 \pm 2.08$ | $30.53 \pm 5.50$ / $17.57 \pm 2.54$ | $49.97 \pm 4.49$ / $21.01 \pm 0.98$ | $61.63 \pm 1.38$ / $22.80 \pm 1.43$ | $69.05 \pm 1.21$ / $34.80 \pm 2.32$ | $75.09 \pm 0.49$ / $49.21 \pm 1.11$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | Per-Frame | $19.96 \pm 4.13$ / $12.39 \pm 3.14$ | $33.17 \pm 4.20$ / $22.19 \pm 4.67$ | $57.11 \pm 1.68$ / $37.28 \pm 2.17$ | $80.31 \pm 1.31$ / $55.91 \pm 1.80$ | $96.14 \pm 0.76$ / $89.46 \pm 2.03$ | $99.58 \pm 0.10$ / $98.96 \pm 0.25$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | Equal-Total ($P/5$) | $10.25 \pm 1.62$ / $8.29 \pm 0.79$ | $15.61 \pm 3.30$ / $10.25 \pm 2.26$ | $27.81 \pm 4.38$ / $17.64 \pm 4.35$ | $45.64 \pm 3.03$ / $31.07 \pm 3.99$ | $72.17 \pm 1.56$ / $46.54 \pm 1.92$ | $99.55 \pm 0.10$ / $98.95 \pm 0.28$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_global` | Per-Frame | $18.07 \pm 8.30$ / $11.79 \pm 2.86$ | $39.42 \pm 4.82$ / $21.17 \pm 4.83$ | $68.10 \pm 1.60$ / $36.17 \pm 4.88$ | $78.56 \pm 2.75$ / $49.21 \pm 7.07$ | $86.85 \pm 1.78$ / $68.45 \pm 5.08$ | $90.62 \pm 0.30$ / $78.13 \pm 0.45$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_global` | Equal-Total ($P/5$) | $6.54 \pm 0.87$ / $6.39 \pm 0.47$ | $11.53 \pm 5.01$ / $8.82 \pm 1.97$ | $28.96 \pm 7.04$ / $15.71 \pm 4.63$ | $58.67 \pm 2.25$ / $30.93 \pm 5.13$ | $75.01 \pm 2.34$ / $43.15 \pm 5.67$ | $90.49 \pm 0.40$ / $78.01 \pm 0.71$ |
-| `convnext` (ConvNeXt-F) | `plain` | Total=Frame | — | — | — | — | — | — |
-| `convnext` (ConvNeXt-F) | `same_real_spatial` | Per-Frame | — | — | — | — | — | — |
-| `convnext` (ConvNeXt-F) | `same_real_spatial` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `convnext` (ConvNeXt-F) | `same_real_global` | Per-Frame | — | — | — | — | — | — |
-| `convnext` (ConvNeXt-F) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `shufflenet` (ShuffleNet-V2) | `plain` | Total=Frame | — | — | — | — | — | — |
-| `shufflenet` (ShuffleNet-V2) | `same_real_spatial` | Per-Frame | — | — | — | — | — | — |
-| `shufflenet` (ShuffleNet-V2) | `same_real_spatial` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `shufflenet` (ShuffleNet-V2) | `same_real_global` | Per-Frame | — | — | — | — | — | — |
-| `shufflenet` (ShuffleNet-V2) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `fno` (FNO-2D) | `plain` | Total=Frame | $30.82 \pm 1.85$ / $16.55 \pm 1.35$ | $42.29 \pm 1.37$ / $20.59 \pm 1.08$ | $62.71 \pm 0.40$ / $27.77 \pm 0.40$ | $69.79 \pm 0.57$ / $36.64 \pm 0.88$ | $71.75 \pm 0.46$ / $39.77 \pm 0.88$ | $72.30 \pm 0.41$ / $40.37 \pm 0.98$ |
-| `fno` (FNO-2D) | `same_real_spatial` | Per-Frame | $15.84 \pm 4.11$ / $9.77 \pm 1.98$ | $28.11 \pm 4.63$ / $14.21 \pm 3.80$ | $58.33 \pm 4.20$ / $28.97 \pm 5.81$ | $83.51 \pm 1.64$ / $60.19 \pm 4.14$ | $96.99 \pm 0.44$ / $91.90 \pm 1.29$ | $99.42 \pm 0.08$ / $98.57 \pm 0.22$ |
-| `fno` (FNO-2D) | `same_real_spatial` | Equal-Total ($P/5$) | $9.35 \pm 1.52$ / $7.88 \pm 0.87$ | $13.07 \pm 3.15$ / $9.10 \pm 1.55$ | $22.25 \pm 4.91$ / $12.59 \pm 3.29$ | $43.74 \pm 4.68$ / $20.49 \pm 5.17$ | $75.60 \pm 2.52$ / $46.93 \pm 5.49$ | $99.42 \pm 0.10$ / $98.54 \pm 0.24$ |
-| `fno` (FNO-2D) | `same_real_global` | Per-Frame | $21.17 \pm 2.72$ / $7.99 \pm 0.87$ | $36.96 \pm 2.37$ / $11.18 \pm 2.55$ | $62.99 \pm 1.60$ / $23.57 \pm 2.96$ | $79.58 \pm 0.77$ / $52.19 \pm 1.87$ | $85.59 \pm 0.43$ / $65.82 \pm 0.82$ | $87.04 \pm 0.14$ / $69.33 \pm 0.48$ |
-| `fno` (FNO-2D) | `same_real_global` | Equal-Total ($P/5$) | $10.79 \pm 1.45$ / $8.51 \pm 0.78$ | $16.78 \pm 2.69$ / $7.81 \pm 0.70$ | $29.92 \pm 2.87$ / $9.41 \pm 1.83$ | $52.17 \pm 1.68$ / $16.91 \pm 2.21$ | $74.59 \pm 1.10$ / $40.95 \pm 2.77$ | $87.01 \pm 0.17$ / $69.19 \pm 0.37$ |
-| `mixer` (MLP-Mixer) | `plain` | Total=Frame | — | — | — | — | — | — |
-| `mixer` (MLP-Mixer) | `same_real_spatial` | Per-Frame | — | — | — | — | — | — |
-| `mixer` (MLP-Mixer) | `same_real_spatial` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `mixer` (MLP-Mixer) | `same_real_global` | Per-Frame | — | — | — | — | — | — |
-| `mixer` (MLP-Mixer) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `vit` (ViT-Tiny) | `plain` | Total=Frame | $29.48 \pm 2.36$ / $15.67 \pm 1.13$ | $52.88 \pm 1.03$ / $20.97 \pm 0.19$ | $64.85 \pm 0.28$ / $28.02 \pm 1.14$ | $69.49 \pm 0.31$ / $36.40 \pm 1.03$ | $71.19 \pm 0.22$ / $39.43 \pm 0.64$ | $71.74 \pm 0.30$ / $40.54 \pm 0.92$ |
-| `vit` (ViT-Tiny) | `same_real_spatial` | Per-Frame | $26.37 \pm 1.80$ / $16.99 \pm 2.05$ | $44.01 \pm 1.89$ / $30.51 \pm 1.90$ | $67.65 \pm 2.93$ / $48.67 \pm 2.00$ | $85.22 \pm 2.07$ / $69.28 \pm 3.34$ | $95.32 \pm 0.32$ / $89.46 \pm 0.71$ | $97.78 \pm 0.12$ / $94.97 \pm 0.25$ |
-| `vit` (ViT-Tiny) | `same_real_spatial` | Equal-Total ($P/5$) | $11.89 \pm 1.13$ / $9.52 \pm 1.59$ | $20.54 \pm 1.34$ / $13.99 \pm 1.61$ | $37.25 \pm 1.67$ / $25.13 \pm 1.82$ | $57.48 \pm 2.64$ / $39.65 \pm 1.72$ | $78.94 \pm 2.37$ / $60.15 \pm 2.88$ | $97.79 \pm 0.11$ / $95.00 \pm 0.26$ |
-| `vit` (ViT-Tiny) | `same_real_global` | Per-Frame | $26.44 \pm 2.61$ / $13.09 \pm 0.85$ | $56.78 \pm 1.15$ / $23.79 \pm 2.53$ | $76.45 \pm 2.18$ / $47.37 \pm 4.77$ | $83.20 \pm 0.88$ / $61.35 \pm 1.99$ | $85.54 \pm 0.43$ / $66.37 \pm 0.64$ | $86.51 \pm 0.38$ / $68.48 \pm 0.65$ |
-| `vit` (ViT-Tiny) | `same_real_global` | Equal-Total ($P/5$) | $9.62 \pm 1.57$ / $8.40 \pm 1.52$ | $17.11 \pm 1.87$ / $10.81 \pm 0.71$ | $46.51 \pm 1.23$ / $19.09 \pm 1.66$ | $70.13 \pm 2.36$ / $37.95 \pm 4.92$ | $81.34 \pm 1.31$ / $57.49 \pm 3.16$ | $86.56 \pm 0.41$ / $68.44 \pm 0.69$ |
-| `swin` (Swin-Tiny) | `plain` | Total=Frame | — | — | — | — | — | — |
-| `swin` (Swin-Tiny) | `same_real_spatial` | Per-Frame | — | — | — | — | — | — |
-| `swin` (Swin-Tiny) | `same_real_spatial` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `swin` (Swin-Tiny) | `same_real_global` | Per-Frame | — | — | — | — | — | — |
-| `swin` (Swin-Tiny) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `funnel_vit` (Funnel-ViT) | `plain` | Total=Frame | — | — | — | — | — | — |
-| `funnel_vit` (Funnel-ViT) | `same_real_spatial` | Per-Frame | — | — | — | — | — | — |
-| `funnel_vit` (Funnel-ViT) | `same_real_spatial` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `funnel_vit` (Funnel-ViT) | `same_real_global` | Per-Frame | — | — | — | — | — | — |
-| `funnel_vit` (Funnel-ViT) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `vmamba` (VMamba) | `plain` | Total=Frame | $24.38 \pm 2.67$ / $16.31 \pm 1.19$ | $45.18 \pm 2.15$ / $21.21 \pm 0.35$ | $60.24 \pm 0.83$ / $25.83 \pm 0.66$ | $65.76 \pm 0.36$ / $31.91 \pm 0.82$ | $68.25 \pm 0.36$ / $36.26 \pm 1.17$ | $69.08 \pm 0.38$ / $37.38 \pm 0.90$ |
-| `vmamba` (VMamba) | `same_real_spatial` | Per-Frame | $26.92 \pm 2.01$ / $16.77 \pm 1.59$ | $48.95 \pm 2.41$ / $32.02 \pm 2.49$ | $72.42 \pm 2.04$ / $52.91 \pm 2.44$ | $85.93 \pm 1.20$ / $70.69 \pm 1.92$ | $93.17 \pm 0.37$ / $84.92 \pm 0.77$ | $96.23 \pm 0.51$ / $91.59 \pm 1.10$ |
-| `vmamba` (VMamba) | `same_real_spatial` | Equal-Total ($P/5$) | $9.46 \pm 0.99$ / $8.12 \pm 0.78$ | $19.40 \pm 1.97$ / $12.93 \pm 1.79$ | $40.79 \pm 2.56$ / $26.35 \pm 2.43$ | $63.52 \pm 2.28$ / $43.32 \pm 2.10$ | $81.45 \pm 1.66$ / $63.54 \pm 2.73$ | $96.20 \pm 0.50$ / $91.59 \pm 1.30$ |
-| `vmamba` (VMamba) | `same_real_global` | Per-Frame | $13.37 \pm 2.65$ / $10.75 \pm 2.57$ | $48.41 \pm 3.68$ / $24.93 \pm 5.72$ | $74.44 \pm 1.84$ / $47.98 \pm 3.16$ | $82.12 \pm 0.43$ / $61.23 \pm 0.77$ | $85.00 \pm 0.40$ / $66.85 \pm 0.75$ | $85.96 \pm 0.23$ / $68.96 \pm 0.12$ |
-| `vmamba` (VMamba) | `same_real_global` | Equal-Total ($P/5$) | $6.60 \pm 0.20$ / $6.74 \pm 0.26$ | $7.18 \pm 1.04$ / $8.37 \pm 1.45$ | $33.40 \pm 3.41$ / $18.09 \pm 5.69$ | $67.38 \pm 3.02$ / $39.29 \pm 5.30$ | $79.80 \pm 0.96$ / $56.67 \pm 2.13$ | $85.87 \pm 0.25$ / $68.65 \pm 0.34$ |
-
-### 18.2 Retrained Models at Each Photon Budget & Allocation Regime (`resnet, vit, fno, vmamba`, 10k steps, $N=5$ seeds, Overall / Strong %)
-
-| Backbone | Arm | Budget Mode | $10^2$ ph | $3\times 10^2$ ph | $10^3$ ph | $3\times 10^3$ ph | $10^4$ ph | $10^6$ ph |
-| :--- | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `resnet` (ResNet-18 (GN)) | `plain` | Total=Frame | $61.05 \pm 0.07$ / $28.55 \pm 0.32$ | $68.49 \pm 0.26$ / $36.27 \pm 0.28$ | $72.38 \pm 0.15$ / $41.41 \pm 0.40$ | $74.08 \pm 0.29$ / $46.14 \pm 0.31$ | $74.60 \pm 0.26$ / $47.35 \pm 0.38$ | $75.09 \pm 0.49$ / $49.21 \pm 1.11$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | Per-Frame | $70.73 \pm 0.25$ / $44.53 \pm 0.20$ | $84.11 \pm 0.14$ / $64.40 \pm 0.84$ | $94.05 \pm 0.18$ / $86.15 \pm 0.44$ | $98.11 \pm 0.13$ / $94.43 \pm 0.16$ | $99.12 \pm 0.06$ / $97.81 \pm 0.34$ | $99.58 \pm 0.10$ / $98.96 \pm 0.25$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_spatial` | Equal-Total ($P/5$) | $43.83 \pm 0.49$ / $24.75 \pm 0.46$ | $61.93 \pm 0.24$ / $36.35 \pm 0.20$ | $79.87 \pm 0.22$ / $56.29 \pm 0.19$ | $90.96 \pm 0.12$ / $78.32 \pm 0.47$ | $96.91 \pm 0.16$ / $92.87 \pm 0.18$ | $99.63 \pm 0.02$ / $98.97 \pm 0.20$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_global` | Per-Frame | — | — | — | — | — | $90.62 \pm 0.30$ / $78.13 \pm 0.45$ |
-| `resnet` (ResNet-18 (GN)) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `vit` (ViT-Tiny) | `plain` | Total=Frame | $60.39 \pm 0.27$ / $26.53 \pm 0.70$ | $66.57 \pm 0.28$ / $33.07 \pm 0.33$ | $70.58 \pm 0.13$ / $38.07 \pm 0.59$ | $71.69 \pm 0.34$ / $40.46 \pm 0.74$ | $71.86 \pm 0.15$ / $40.41 \pm 0.74$ | $71.74 \pm 0.30$ / $40.54 \pm 0.92$ |
-| `vit` (ViT-Tiny) | `same_real_spatial` | Per-Frame | $68.47 \pm 0.33$ / $40.55 \pm 0.72$ | $80.75 \pm 0.28$ / $58.31 \pm 0.51$ | $90.87 \pm 0.34$ / $78.87 \pm 0.99$ | $95.34 \pm 0.27$ / $88.55 \pm 0.61$ | $96.99 \pm 0.12$ / $92.91 \pm 0.24$ | $97.78 \pm 0.12$ / $94.97 \pm 0.25$ |
-| `vit` (ViT-Tiny) | `same_real_spatial` | Equal-Total ($P/5$) | $43.06 \pm 0.44$ / $23.55 \pm 0.38$ | $60.44 \pm 0.31$ / $34.70 \pm 0.64$ | $76.75 \pm 0.32$ / $50.63 \pm 0.87$ | $87.55 \pm 0.33$ / $71.25 \pm 1.13$ | $93.86 \pm 0.31$ / $86.13 \pm 0.28$ | $97.82 \pm 0.14$ / $94.96 \pm 0.47$ |
-| `vit` (ViT-Tiny) | `same_real_global` | Per-Frame | — | — | — | — | — | $86.51 \pm 0.38$ / $68.48 \pm 0.65$ |
-| `vit` (ViT-Tiny) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `fno` (FNO-2D) | `plain` | Total=Frame | $57.60 \pm 0.22$ / $25.27 \pm 0.33$ | $66.20 \pm 0.22$ / $33.16 \pm 0.63$ | $70.22 \pm 0.32$ / $36.16 \pm 0.46$ | $71.28 \pm 0.29$ / $39.04 \pm 0.43$ | $72.09 \pm 0.41$ / $40.00 \pm 1.24$ | $72.30 \pm 0.41$ / $40.37 \pm 0.98$ |
-| `fno` (FNO-2D) | `same_real_spatial` | Per-Frame | $69.94 \pm 0.30$ / $43.71 \pm 0.32$ | $83.69 \pm 0.19$ / $63.55 \pm 0.20$ | $93.91 \pm 0.09$ / $86.16 \pm 0.28$ | $98.14 \pm 0.07$ / $94.87 \pm 0.26$ | $99.09 \pm 0.07$ / $97.61 \pm 0.18$ | $99.42 \pm 0.08$ / $98.57 \pm 0.22$ |
-| `fno` (FNO-2D) | `same_real_spatial` | Equal-Total ($P/5$) | $41.58 \pm 0.29$ / $23.85 \pm 0.28$ | $60.73 \pm 0.19$ / $35.93 \pm 0.31$ | $79.39 \pm 0.20$ / $55.41 \pm 0.62$ | $90.71 \pm 0.29$ / $77.20 \pm 0.34$ | $97.12 \pm 0.13$ / $91.73 \pm 0.45$ | $99.44 \pm 0.02$ / $98.47 \pm 0.08$ |
-| `fno` (FNO-2D) | `same_real_global` | Per-Frame | — | — | — | — | — | $87.04 \pm 0.14$ / $69.33 \pm 0.48$ |
-| `fno` (FNO-2D) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |
-| `vmamba` (VMamba) | `plain` | Total=Frame | $56.83 \pm 0.50$ / $24.57 \pm 0.80$ | $65.14 \pm 0.41$ / $32.40 \pm 0.38$ | $69.04 \pm 0.34$ / $36.81 \pm 0.67$ | $70.35 \pm 0.26$ / $38.89 \pm 0.67$ | $70.00 \pm 0.66$ / $38.57 \pm 1.43$ | $69.08 \pm 0.38$ / $37.38 \pm 0.90$ |
-| `vmamba` (VMamba) | `same_real_spatial` | Per-Frame | $65.61 \pm 0.81$ / $39.42 \pm 0.61$ | $78.91 \pm 0.26$ / $56.37 \pm 0.34$ | $88.55 \pm 0.41$ / $73.54 \pm 0.42$ | $93.29 \pm 0.23$ / $84.00 \pm 1.03$ | $95.64 \pm 0.16$ / $89.45 \pm 0.69$ | $96.23 \pm 0.51$ / $91.59 \pm 1.10$ |
-| `vmamba` (VMamba) | `same_real_spatial` | Equal-Total ($P/5$) | $6.67 \pm 0.00$ / $6.67 \pm 0.00$ | $55.30 \pm 0.41$ / $32.21 \pm 0.80$ | $74.77 \pm 0.26$ / $48.87 \pm 0.51$ | $85.50 \pm 0.14$ / $67.23 \pm 0.89$ | $91.62 \pm 0.19$ / $81.18 \pm 0.76$ | $96.37 \pm 0.37$ / $91.80 \pm 0.79$ |
-| `vmamba` (VMamba) | `same_real_global` | Per-Frame | — | — | — | — | — | $85.96 \pm 0.23$ / $68.96 \pm 0.12$ |
-| `vmamba` (VMamba) | `same_real_global` | Equal-Total ($P/5$) | — | — | — | — | — | — |

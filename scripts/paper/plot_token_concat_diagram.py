@@ -6,7 +6,7 @@ diagram.  Checked against csc/models/backbones/vit.py (``_reference_tokens``, ``
 (a) token_concat: signal and each pilot are patchified by the SAME patch embedding (which adds the
     positional code p(x)); every pilot token additionally gets a learned modality vector m and the
     learned embedding e(k) of its mode label.  The pilot tokens are appended to the signal tokens and
-    every block attends jointly; only signal tokens are pooled for the head.
+    every block mixes jointly; signal tokens (plus registers where present) are pooled for the head.
 (b) token_concat_mid (ViT): the first half of the blocks sees the signal tokens alone; the pilot
     tokens join at block L/2.
 
@@ -24,7 +24,13 @@ from matplotlib.patches import Rectangle
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.paper.plot_conditioning_diagram import (  # noqa: E402
-  C_ENC, C_PIL, C_SIG, MODES, arrow, box, load, thumb,
+  C_PIL,
+  C_SIG,
+  MODES,
+  arrow,
+  box,
+  load,
+  thumb,
 )
 from scripts.paper.plot_hero import ROOT, set_style  # noqa: E402
 
@@ -72,11 +78,11 @@ def panel_input(ax, sig, pil):
   xe = sequence(ax, 2.9, 0.78)
   ax.text((2.9 + xe) / 2, 1.08, "joint token sequence", ha="center", va="bottom", fontsize=6.0)
   arrow(ax, xe + 0.05, 0.82, xe + 0.25, 0.82)
-  box(ax, xe + 0.27, 0.55, 1.35, 0.55, "blocks $1\\ldots L$\njoint attention", fs=6.0, fc="#D5EFE6", ec=C_TOK)
+  box(ax, xe + 0.27, 0.55, 1.35, 0.55, "blocks $1\\ldots L$\njoint mixing", fs=6.0, fc="#D5EFE6", ec=C_TOK)
   arrow(ax, xe + 1.64, 0.82, xe + 1.85, 0.82)
-  box(ax, xe + 1.87, 0.6, 0.75, 0.45, "pool\nsignal only", fs=5.6)
-  arrow(ax, xe + 2.64, 0.82, xe + 2.85, 0.82)
-  ax.text(xe + 2.9, 0.82, r"$\hat{s}$", ha="left", va="center", fontsize=8)
+  box(ax, xe + 1.87, 0.6, 0.95, 0.45, "pool signal\n(+ registers)", fs=5.5)
+  arrow(ax, xe + 2.84, 0.82, xe + 3.05, 0.82)
+  ax.text(xe + 3.1, 0.82, r"$\hat{s}$", ha="left", va="center", fontsize=8)
 
 
 def panel_mid(ax, sig, pil):
@@ -98,12 +104,12 @@ def panel_mid(ax, sig, pil):
   ax.text(xj + 0.1, 0.85, r"$\oplus$", ha="center", va="center", fontsize=6.5, color=C_TOK, zorder=4)
   ax.text(xj + 0.1, 0.71, "append\nat $L/2$", ha="center", va="top", fontsize=5.4, color=C_TOK)
   arrow(ax, xj + 0.2, 0.85, xj + 0.4, 0.85)
-  box(ax, xj + 0.42, 0.6, 1.35, 0.5, "blocks $L/2{+}1\\ldots L$\njoint attention", fs=6.0, fc="#D5EFE6",
+  box(ax, xj + 0.42, 0.6, 1.35, 0.5, "blocks $L/2{+}1\\ldots L$\njoint mixing", fs=6.0, fc="#D5EFE6",
       ec=C_TOK)
   arrow(ax, xj + 1.79, 0.85, xj + 2.0, 0.85)
-  box(ax, xj + 2.02, 0.63, 0.75, 0.45, "pool\nsignal only", fs=5.6)
-  arrow(ax, xj + 2.79, 0.85, xj + 2.98, 0.85)
-  ax.text(xj + 3.03, 0.85, r"$\hat{s}$", ha="left", va="center", fontsize=8)
+  box(ax, xj + 2.02, 0.63, 0.95, 0.45, "pool signal\n(+ registers)", fs=5.5)
+  arrow(ax, xj + 2.99, 0.85, xj + 3.18, 0.85)
+  ax.text(xj + 3.23, 0.85, r"$\hat{s}$", ha="left", va="center", fontsize=8)
 
 
 def main() -> None:

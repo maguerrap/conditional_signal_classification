@@ -612,7 +612,7 @@ def _get_single_sweep(env_overrides: dict[str, str] | None = None) -> list[Exper
     for seed in seeds:
       for backbone in backbones:
         base_model = _scale_backbone(
-          _build_backbone(backbone, RESOLUTION), backbone, os.environ.get("CSC_PILOT_SIZE", "base")
+          _build_backbone(backbone, RESOLUTION), backbone, env.get("CSC_PILOT_SIZE", "base")
         )
         base_model.validate_for_input(RESOLUTION, RESOLUTION)
         pretrained_ckpt = _resolve_warmstart_ckpt(warmstart_spec, backbone, seed)
@@ -930,10 +930,254 @@ def get_sweep() -> list[ExperimentConfig]:
       out_e8c.extend(_get_single_sweep(b))
     return out_e8c
 
+  if multi == "hrmix_lrsweep":
+    # Full 6-LR validation sweep directly on `study50_pilots_hrmix` (seed=0) for all 30
+    # (backbone, arm) pairs, skipping the 1 LR per pair already trained in `10k_hrmix`.
+    import json
+
+    best_lrs_json = CONFIG_ROOT / "sweeps" / "best_lrs.json"
+    existing_lrs = {str(k): float(v) for k, v in json.loads(best_lrs_json.read_text()).items()}
+    lr_grid = ("1e-4", "3e-4", "1e-3", "3e-3", "5e-3", "1e-2")
+    core_arms = ("plain", "same_real_global", "same_real_spatial")
+    out_lr: list[ExperimentConfig] = []
+    for bb in DEFAULT_BACKBONES:
+      for arm in core_arms:
+        cur = existing_lrs.get(f"{bb}/{arm}")
+        for lr_str in lr_grid:
+          if cur is not None and abs(float(lr_str) - cur) < 1e-12:
+            continue
+          out_lr.extend(
+            _get_single_sweep(
+              {
+                "CSC_PILOT_STEPS": "10000",
+                "CSC_PILOT_WARMUP": "500",
+                "CSC_PILOT_SEEDS": "0",
+                "CSC_PILOT_SCENARIO": "all",
+                "CSC_PILOT_K_MAX": "4",
+                "CSC_PILOT_K_TRAIN": "fixed",
+                "CSC_PILOT_LR": lr_str,
+                "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_lrsweep_lr{lr_str}",
+                "CSC_PILOT_BACKBONES": bb,
+                "CSC_PILOT_ARMS": arm,
+                "CSC_PILOT_SUBSET": "",
+                "CSC_PILOT_SUBSETS": "",
+              }
+            )
+          )
+    return out_lr
+
+  if multi in ("hrmix_rerun_core", "hrmix_rerun_downstream"):
+    # Packed mega-queues for Option 3 targeted re-runs (zero idle drain between small sweeps).
+    import json
+
+    sweep_json = CONFIG_ROOT.parent / "optics_letters" / "figures" / "hrmix_lr_sweep.json"
+    changed = json.loads(sweep_json.read_text())["changed"]
+    changed_plain = [c for c in changed if c["arm"] == "plain"]
+    changed_spatial = [c for c in changed if c["arm"] == "same_real_spatial"]
+    changed_global = [c for c in changed if c["arm"] == "same_real_global"]
+    lr_grid = ("1e-4", "3e-4", "1e-3", "3e-3", "5e-3", "1e-2")
+    bb4_set = {"resnet", "vit", "fno", "vmamba"}
+    e8_bestlr_set = {"resnet", "vit", "fno"}
+
+    base_rerun = {
+      "CSC_PILOT_STEPS": "10000",
+      "CSC_PILOT_WARMUP": "500",
+      "CSC_PILOT_SEEDS": "0,1,2,3,4",
+      "CSC_PILOT_SCENARIO": "all",
+      "CSC_PILOT_K_MAX": "4",
+      "CSC_PILOT_K_TRAIN": "fixed",
+      "CSC_PILOT_LR": "best",
+      "CSC_PILOT_SUBSET": "",
+      "CSC_PILOT_SUBSETS": "",
+      "CSC_PILOT_PHOTONS": "",
+      "CSC_PILOT_EQUAL_PHOTONS": "0",
+      "CSC_PILOT_READ_SIGMA": "0.02",
+      "CSC_PILOT_WARMSTART_ROOT": "",
+      "CSC_PILOT_FREEZE_BACKBONE": "0",
+      "CSC_PILOT_SIZE": "base",
+    }
+
+    blocks: list[dict[str, str]] = []
+    if multi == "hrmix_rerun_core":
+      for arm_name, subset in (
+        ("plain", changed_plain),
+        ("same_real_global", changed_global),
+        ("same_real_spatial", changed_spatial),
+      ):
+        if subset:
+          blocks.append(
+            {
+              **base_rerun,
+              "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix",
+              "CSC_PILOT_BACKBONES": ",".join(c["backbone"] for c in subset),
+              "CSC_PILOT_ARMS": arm_name,
+            }
+          )
+    else:
+      # Downstream hrmix-manifest sweeps packed into one continuous 48-slot queue
+      if changed_plain:
+        bbs_p = ",".join(c["backbone"] for c in changed_plain)
+        blocks.append(
+          {
+            **base_rerun,
+            "CSC_PILOT_STEPS": "20000",
+            "CSC_PILOT_WARMUP": "1000",
+            "CSC_PILOT_TAG_SUFFIX": "_20k_hrmix_bestlr",
+            "CSC_PILOT_BACKBONES": bbs_p,
+            "CSC_PILOT_ARMS": "plain",
+          }
+        )
+        for freeze, tag_sfx in (("1", "_10k_hrmix_warm_frozen"), ("0", "_10k_hrmix_warm_finetune")):
+          blocks.append(
+            {
+              **base_rerun,
+              "CSC_PILOT_LR": "1e-3",
+              "CSC_PILOT_WARMSTART_ROOT": "runs/pilot_study/all_per_image_zscore_10k_hrmix",
+              "CSC_PILOT_FREEZE_BACKBONE": freeze,
+              "CSC_PILOT_TAG_SUFFIX": tag_sfx,
+              "CSC_PILOT_BACKBONES": bbs_p,
+              "CSC_PILOT_ARMS": "same_real_global,same_real_spatial",
+            }
+          )
+        blocks.append(
+          {
+            **base_rerun,
+            "CSC_PILOT_SCENARIO": "extrap",
+            "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_bestlr",
+            "CSC_PILOT_BACKBONES": bbs_p,
+            "CSC_PILOT_ARMS": "plain",
+          }
+        )
+        runs_root = CONFIG_ROOT.parent / "runs" / "pilot_study"
+        for c in changed_plain:
+          bb = c["backbone"]
+          idx = lr_grid.index(c["new_lr"])
+          for lr_n in lr_grid[max(0, idx - 1) : min(len(lr_grid), idx + 2)]:
+            d = runs_root / f"all_per_image_zscore_10k_hrmix_large_lr{lr_n}" / bb / "plain"
+            n_done = len(list(d.glob("seed*/*/DONE"))) if d.exists() else 0
+            if n_done < 5:
+              blocks.append(
+                {
+                  **base_rerun,
+                  "CSC_PILOT_SIZE": "large",
+                  "CSC_PILOT_LR": lr_n,
+                  "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_large_lr{lr_n}",
+                  "CSC_PILOT_BACKBONES": bb,
+                  "CSC_PILOT_ARMS": "plain",
+                }
+              )
+
+      for arm_name, subset in (
+        ("same_real_global", changed_global),
+        ("same_real_spatial", changed_spatial),
+      ):
+        if not subset:
+          continue
+        bbs = ",".join(c["backbone"] for c in subset)
+        for k in (1, 2, 3):
+          blocks.append(
+            {
+              **base_rerun,
+              "CSC_PILOT_K_MAX": str(k),
+              "CSC_PILOT_K_TRAIN": "fixed",
+              "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_kfix{k}",
+              "CSC_PILOT_BACKBONES": bbs,
+              "CSC_PILOT_ARMS": arm_name,
+            }
+          )
+        blocks.append(
+          {
+            **base_rerun,
+            "CSC_PILOT_K_MAX": "4",
+            "CSC_PILOT_K_TRAIN": "uniform",
+            "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_kuni",
+            "CSC_PILOT_BACKBONES": bbs,
+            "CSC_PILOT_ARMS": arm_name,
+          }
+        )
+        bbs4 = ",".join(c["backbone"] for c in subset if c["backbone"] in bb4_set)
+        if bbs4:
+          blocks.append(
+            {
+              **base_rerun,
+              "CSC_PILOT_K_MAX": "1",
+              "CSC_PILOT_K_TRAIN": "fixed",
+              "CSC_PILOT_SUBSETS": "0,1,2,3",
+              "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_k1",
+              "CSC_PILOT_BACKBONES": bbs4,
+              "CSC_PILOT_ARMS": arm_name,
+            }
+          )
+        if arm_name == "same_real_spatial":
+          blocks.append(
+            {
+              **base_rerun,
+              "CSC_PILOT_SCENARIO": "extrap",
+              "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_bestlr",
+              "CSC_PILOT_BACKBONES": bbs,
+              "CSC_PILOT_ARMS": "same_real_spatial",
+            }
+          )
+
+      # Include clean E8 for any changed resnet/vit/fno arms (--resume skips untouched cells)
+      e8_changed = [c for c in changed if c["backbone"] in e8_bestlr_set]
+      if e8_changed:
+        photon_levels_low = ("1e2", "3e2", "1e3", "3e3", "1e4")
+        e8c_base = {
+          **base_rerun,
+          "CSC_PILOT_LR": "best_e8clean",
+          "CSC_PILOT_READ_SIGMA": "0.0",
+          "CSC_PILOT_BACKBONES": bb4,
+        }
+        blocks.extend(
+          [
+            {
+              **e8c_base,
+              "CSC_PILOT_PHOTONS": "1e6",
+              "CSC_PILOT_EQUAL_PHOTONS": "0",
+              "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_e8clean_phot1e6",
+              "CSC_PILOT_ARMS": "plain,same_real_spatial,same_real_global",
+            },
+            {
+              **e8c_base,
+              "CSC_PILOT_PHOTONS": "1e6",
+              "CSC_PILOT_EQUAL_PHOTONS": "1",
+              "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_e8clean_eqphot1e6",
+              "CSC_PILOT_ARMS": "same_real_spatial",
+            },
+            *(
+              {
+                **e8c_base,
+                "CSC_PILOT_PHOTONS": p,
+                "CSC_PILOT_EQUAL_PHOTONS": "0",
+                "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_e8clean_phot{p}",
+                "CSC_PILOT_ARMS": "plain,same_real_spatial",
+              }
+              for p in photon_levels_low
+            ),
+            *(
+              {
+                **e8c_base,
+                "CSC_PILOT_PHOTONS": p,
+                "CSC_PILOT_EQUAL_PHOTONS": "1",
+                "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_e8clean_eqphot{p}",
+                "CSC_PILOT_ARMS": "same_real_spatial",
+              }
+              for p in photon_levels_low
+            ),
+          ]
+        )
+
+    out_rerun: list[ExperimentConfig] = []
+    for b in blocks:
+      out_rerun.extend(_get_single_sweep(b))
+    return out_rerun
+
   if multi:
     raise ValueError(
       f"Unknown CSC_PILOT_MULTI_QUEUE={multi!r}; expected one of "
-      "'hrmix_all', 'e4_hrmix', 'e8_all', 'e8_clean', or empty"
+      "'hrmix_all', 'e4_hrmix', 'e8_all', 'e8_clean', 'hrmix_lrsweep', "
+      "'hrmix_rerun_core', 'hrmix_rerun_downstream', or empty"
     )
 
   return _get_single_sweep()

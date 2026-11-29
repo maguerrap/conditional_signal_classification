@@ -68,8 +68,8 @@ HELDOUT_SLICE = slice(10, 13) # HELDOUT_EXTRAP = {7.0e-8, 7.5e-8, 8.0e-8} (3 lev
 EXTRAP_ARMS = [
   ("plain", "No pilots", "#000000", "-", "o"),
   ("same_cn2_spatial", r"Pilots, same $C_n^2$ only", "#999999", "--", "s"),
-  ("same_real_global", "Same-realization pilots, FiLM/AdaLN", "#0072B2", "-", "^"),
-  ("same_real_spatial", "Same-realization pilots, concat", "#D55E00", "-", "D"),
+  ("same_real_global", "Same-realization pilots, FiLM/AdaLN-Zero", "#0072B2", "-", "^"),
+  ("same_real_spatial", "Same-realization pilots, channel concat", "#D55E00", "-", "D"),
 ]
 
 
@@ -188,7 +188,7 @@ def main() -> int:
     "% Held-out extrapolation set: csc.cn2.HELDOUT_EXTRAP = (7.0e-8, 7.5e-8, 8.0e-8) (3 levels, 2,250 test samples).",
     "\\begin{tabular}{lcccc}",
     "\\hline",
-    "Backbone & Plain (OOD) & Same-$C_n^2$ Spat.\\ (OOD) & Global (OOD) & Concat (OOD) \\\\",
+    "Backbone & No pilots (OOD) & Same-$C_n^2$ Channel concat (OOD) & Global (OOD) & Channel concat (OOD) \\\\",
     "\\hline",
   ]
   for bb, bb_label in BACKBONES.items():

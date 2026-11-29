@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paper figures on the corrected high-resolution dataset (study50_pilots_hrmix):
+"""Paper figures on the two-grid dataset (study50_pilots_hrmix):
 per-backbone accuracy (hero) and cross-entropy (appendix) vs. C_n^2.
 
 Generates:
@@ -157,7 +157,7 @@ def plot_hrmix(
         color=CLASSICAL_COLOR,
         ls=":",
         lw=1.2,
-        label="Classical pilot decoder (no training)",
+        label="Template-matching decoder",
       )
     if metric == "xent":
       ax.axhline(np.log2(15), color="0.45", ls="--", lw=0.8, zorder=1)

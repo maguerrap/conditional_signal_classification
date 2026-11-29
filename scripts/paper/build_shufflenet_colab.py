@@ -19,6 +19,7 @@ This script creates a self-contained Colab/Jupyter notebook that:
 from __future__ import annotations
 
 from pathlib import Path
+
 import nbformat
 from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
 

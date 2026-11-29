@@ -10,7 +10,7 @@ Produces:
 
 All 15 nontrivial superpositions of the 4 basis modes ((0,1), (1,4), (0,-6), (1,9)) are
 propagated cleanly (no transmitter jitter) through one shared 3D modified von Karman
-turbulence realization per C_n^2 level using the exact anti-aliased `study50_pilots_hrmix`
+turbulence realization per C_n^2 level using the two-grid dataset `study50_pilots_hrmix`
 grid parameters. Because the linear paraxial wave equation (n_2 = 0) obeys superposition,
 the 4 basis modes are propagated through the medium once and combined linearly at z = Z;
 a linearity check against direct propagation of class [1111] is run automatically.
@@ -102,30 +102,33 @@ def _mode_subtitle(bits: np.ndarray) -> str:
 
 def _render_grid(
   intensities: np.ndarray,
-  suptitle: str,
   out_path: Path,
   *,
   gamma: float = 1.0,
+  vmax_pct: float = 100.0,
 ) -> None:
-  """Plot a 3x5 grid of the 15 LG superposition intensity frames."""
+  """Plot a 3x5 grid of the 15 LG superposition intensity frames without a figure suptitle."""
   bits_table = class_bit_table(len(DEFAULT_MODES))
   labels = class_labels(len(DEFAULT_MODES))
 
-  fig, axes = plt.subplots(3, 5, figsize=(16.5, 10.4), dpi=150)
+  fig, axes = plt.subplots(3, 5, figsize=(16.5, 9.6), dpi=150)
   fig.patch.set_facecolor("white")
 
   for idx, ax in enumerate(axes.flat):
     # Transpose so x is horizontal and y is vertical (standard Cartesian orientation).
     img = np.maximum(intensities[idx].T, 0.0)
-    vmax = float(img.max()) or 1.0
+    vmax = float(np.percentile(img, vmax_pct)) if vmax_pct < 100.0 else float(img.max())
+    if vmax <= 0.0:
+      vmax = float(img.max()) or 1.0
+    img_norm = np.clip(img / vmax, 0.0, 1.0)
     if gamma != 1.0:
-      norm = PowerNorm(gamma=gamma, vmin=0.0, vmax=vmax)
-      ax.imshow(img, cmap="inferno", origin="lower", norm=norm, interpolation="bilinear")
+      norm = PowerNorm(gamma=gamma, vmin=0.0, vmax=1.0)
+      ax.imshow(img_norm, cmap="inferno", origin="lower", norm=norm, interpolation="bilinear")
     else:
-      ax.imshow(img, cmap="inferno", origin="lower", vmin=0.0, vmax=vmax, interpolation="bilinear")
+      ax.imshow(img_norm, cmap="inferno", origin="lower", vmin=0.0, vmax=1.0, interpolation="bilinear")
     ax.set_title(
       f"LG [{labels[idx]}]\n{_mode_subtitle(bits_table[idx])}",
-      fontsize=11,
+      fontsize=11.5,
       pad=5,
     )
     ax.set_xticks([])
@@ -133,8 +136,7 @@ def _render_grid(
     for spine in ax.spines.values():
       spine.set_visible(False)
 
-  fig.suptitle(suptitle, fontsize=15, fontweight="bold", y=0.975)
-  fig.subplots_adjust(left=0.015, right=0.985, bottom=0.02, top=0.845, wspace=0.10, hspace=0.22)
+  fig.subplots_adjust(left=0.012, right=0.988, bottom=0.015, top=0.935, wspace=0.09, hspace=0.20)
 
   out_path.parent.mkdir(parents=True, exist_ok=True)
   fig.savefig(out_path, dpi=150, facecolor="white")
@@ -183,6 +185,12 @@ def main() -> int:
   ap = argparse.ArgumentParser()
   ap.add_argument("--out-dir", type=Path, default=OUT_DIR)
   ap.add_argument("--gamma", type=float, default=0.5, help="PowerNorm gamma for turbulent panels")
+  ap.add_argument(
+    "--vmax-pct",
+    type=float,
+    default=99.7,
+    help="Per-panel upper percentile for normalizing turbulent intensity panels",
+  )
   args = ap.parse_args()
 
   bits_table = class_bit_table(len(DEFAULT_MODES)).astype(np.complex64)
@@ -196,13 +204,9 @@ def main() -> int:
   init_intensities = (np.abs(init_fields) ** 2).astype(np.float32)
   _render_grid(
     init_intensities,
-    (
-      "Initial Intensity Profiles of 15 Nontrivial LG Mode Superpositions ($z = 0\\,\\mathrm{m}$)\n"
-      "Modes: $(0,1),\\,(1,4),\\,(0,-6),\\,(1,9)$  |  "
-      "$w_0 = 3.0\\,\\mathrm{mm},\\ I_0 = 2.0\\,\\mathrm{mW}$"
-    ),
     args.out_dir / "all_lg_beams_initial.png",
     gamma=1.0,
+    vmax_pct=100.0,
   )
 
   # 2. Propagated turbulent intensities at Z = 2.50 m on exact hrmix grids.
@@ -227,19 +231,11 @@ def main() -> int:
     intensities = _propagate_all_15(cfg, cn2, seed, verify_linearity=verify)
     verified_res.add(res)
 
-    dx_mm = dx * 1.0e3
-    suptitle = (
-      "Turbulent Intensity Profiles of 15 Nontrivial LG Mode Superpositions "
-      "($Z = 2.50\\,\\mathrm{m}$, $\\sqrt{I}$ scale)\n"
-      f"$C_n^2 = {spec['cn2_tex']}\\,\\mathrm{{m}}^{{-2/3}},\\ "
-      f"L_0 = 2.0\\,\\mathrm{{cm}},\\ l_0 = 1.0\\,\\mathrm{{mm}}$  |  "
-      f"Grid ${res}\\times{res}$ ($\\Delta x = {dx_mm:.2f}\\,\\mathrm{{mm}}$)"
-    )
     _render_grid(
       intensities,
-      suptitle,
       args.out_dir / f"all_lg_beams_turbulent_cn2_{spec['tag']}.png",
       gamma=args.gamma,
+      vmax_pct=args.vmax_pct,
     )
 
   return 0

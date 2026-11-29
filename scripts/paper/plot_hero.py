@@ -3,7 +3,7 @@
 
 This module defines the shared style, constants (`BACKBONES`, `CN2`, `STRONG`, `RYTOV_COEF`,
 `ARMS`), and run-loading helpers imported by the other `scripts/paper/` scripts. Running it as a
-CLI delegates to `scripts/paper/plot_hero_hrmix.py` (anti-aliased `study50_pilots_hrmix` data).
+CLI delegates to `scripts/paper/plot_hero_hrmix.py` (two-grid dataset `study50_pilots_hrmix`).
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ ARMS = {
   "plain": ("No pilots", "#000000", "-", "o", ("plain",)),
   "same_cn2_best": (r"Pilots from other realizations (same $C_n^2$), best mechanism",
                     "#999999", "--", "s", ("same_cn2_spatial", "same_cn2_global")),
-  "same_real_global": ("Same-realization pilots: set encoder + FiLM/AdaLN", "#0072B2", "-", "^",
+  "same_real_global": ("Same-realization pilots: set encoder + FiLM/AdaLN-Zero", "#0072B2", "-", "^",
                        ("same_real_global",)),
   "same_real_spatial": ("Same-realization pilots: channel concatenation", "#D55E00", "-", "D",
                         ("same_real_spatial",)),
@@ -159,7 +159,7 @@ def plot(curves: dict, arms: list[str], classical: np.ndarray | None, backbones:
               mfc="white" if key == "same_cn2_best" else color, mew=0.7)
     if metric == "acc" and classical is not None:
       ax.plot(CN2, classical, color=CLASSICAL_COLOR, ls=":", lw=1.2,
-              label="Classical pilot decoder (no training)")
+              label="Template-matching decoder")
     ax.set_xscale("log")
     ax.set_xlim(3.5e-10, 1.0e-7)
     ax.set_ylim((55, 101.5) if metric == "acc" else (0, 1.9))

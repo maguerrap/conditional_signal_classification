@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Appendix figure: is it capacity? Unconditioned base vs. ~4x larger models vs. pilot conditioning.
+"""Appendix figure: is it capacity? Unconditioned base vs. 3.5-4.0x larger models vs. pilot conditioning.
 
-Corrected data (study50_pilots_hrmix), 10k steps, 5 seeds.
+Two-grid dataset (study50_pilots_hrmix), 10k steps, 5 seeds.
   - base unconditioned:   runs/.../all_per_image_zscore_10k_hrmix/{bb}/plain
   - large unconditioned:  runs/.../all_per_image_zscore_10k_hrmix_large_lr{lr}/{bb}/plain, LR chosen
                           on validation among the (up to) three LRs that were run
@@ -21,20 +21,25 @@ import json
 import sys
 from pathlib import Path
 
-import h5py
 import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.paper.plot_hero import (  # noqa: E402
-  BACKBONES, ROOT, RUNS, STRONG, _latest_finished_run_per_seed, _read_run, set_style,
+  BACKBONES,
+  ROOT,
+  RUNS,
+  STRONG,
+  _latest_finished_run_per_seed,
+  _read_run,
+  set_style,
 )
 
 OUT = ROOT / "optics_letters" / "figures" / "capacity"
 MODELS = [
   # key, label, colour, marker
   ("base", "No pilots, base size", "#000000", "o"),
-  ("large", r"No pilots, large ($\approx$4$\times$ parameters)", "#7F7F7F", "s"),
+  ("large", r"No pilots, large (3.5–4.0$\times$ parameters)", "#7F7F7F", "s"),
   ("global", "Pilots: set encoder + FiLM/AdaLN-Zero (base size)", "#0072B2", "^"),
   ("concat", "Pilots: channel concatenation (base size)", "#D55E00", "D"),
 ]
@@ -176,7 +181,7 @@ def write_table(data: dict) -> None:
     return (f"{p:.2f}" if p < 10 else f"{p:.1f}"), f"${v.mean():.1f}\\pm{v.std(ddof=1):.1f}$"
   lines = [r"\begin{tabular}{l" + "rr" * len(MODELS) + "c}", r"\hline",
            "Backbone & " + " & ".join(rf"\multicolumn{{2}}{{c}}{{{h}}}" for h in
-                                      ["No pilots, base", "No pilots, large", "FiLM/AdaLN-Zero", "Concat"])
+                                      ["No pilots, base", "No pilots, large", "Global (FiLM/AdaLN-Zero)", "Channel concat"])
            + r" & $\eta_\mathrm{large}$ \\",
            " & " + " & ".join(["Params (M) & Acc. (\\%)"] * len(MODELS)) + r" & \\", r"\hline"]
   for bb in BACKBONES:
@@ -184,7 +189,8 @@ def write_table(data: dict) -> None:
     for key, *_ in MODELS:
       cells += fmt(data[(bb, key)])
     lr = data[(bb, "large")]["lr"] if data[(bb, "large")] else "--"
-    lr_tex = f"${lr.replace('e-', r'\times10^{-')}}}$" if lr != "--" else lr
+    lr_body = lr.replace("e-", r"\times10^{-")
+    lr_tex = f"${lr_body}}}$" if lr != "--" else lr
     lines.append(f"{BACKBONES[bb]} & " + " & ".join(cells) + f" & {lr_tex} \\\\")
   lines += [r"\hline", r"\end{tabular}"]
   path = ROOT / "optics_letters" / "figures" / "tables" / "table_capacity.tex"

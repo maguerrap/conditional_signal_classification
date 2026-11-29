@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Appendix figure: confusion matrices at the strongest turbulence level, without and with pilots.
 
-Corrected data (study50_pilots_hrmix), one backbone (default ShuffleNet-V2), C_n^2 = 8.0e-8 m^-2/3.
+Two-grid dataset (study50_pilots_hrmix), one backbone (default ShuffleNet-V2), C_n^2 = 8.0e-8 m^-2/3.
 Counts are summed over the five training seeds (5 x 750 = 3750 test samples per model) and
-row-normalised, so that entry (i, j) is the fraction of transmitted symbol i classified as j.
+row-normalised, so that entry (i, j) is the fraction of transmitted class i classified as j.
 Read from eval/best/results.h5 (checkpoint selected on validation).
 
 Panels: (a) no pilots, (b) set encoder + FiLM/AdaLN-Zero, (c) channel concatenation.
@@ -23,7 +23,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.paper.plot_hero import BACKBONES, ROOT, RUNS, _latest_finished_run_per_seed, set_style  # noqa: E402
+from scripts.paper.plot_hero import (  # noqa: E402
+  BACKBONES,
+  ROOT,
+  RUNS,
+  _latest_finished_run_per_seed,
+  set_style,
+)
 
 OUT = ROOT / "optics_letters" / "figures" / "confusion"
 ARMS = [
@@ -74,16 +80,16 @@ def main() -> None:
     ax.set_yticks(ticks)
     ax.set_yticklabels(labels if k == 0 else [], fontsize=4.5, family="monospace")
     ax.tick_params(length=1.5, width=0.4, pad=1)
-    ax.set_xlabel("Predicted symbol", fontsize=6, labelpad=2)
+    ax.set_xlabel("Predicted class", fontsize=6, labelpad=2)
     if k == 0:
-      ax.set_ylabel("Transmitted symbol", fontsize=6, labelpad=2)
+      ax.set_ylabel("Transmitted class", fontsize=6, labelpad=2)
     acc = d["acc"]
     ax.set_title(f"({'abc'[k]})", fontsize=7, fontweight="bold", loc="left")
     summary[arm] = {"row_norm": norm.tolist(), "counts": d["counts"].tolist(), "acc_per_seed": acc.tolist(),
                     "n_seeds": d["n_seeds"]}
   cax = fig.add_subplot(gs[3])
   cb = fig.colorbar(im, cax=cax)
-  cb.set_label("Fraction of transmitted symbol", fontsize=6)
+  cb.set_label("Fraction of transmitted class", fontsize=6)
   cb.ax.tick_params(labelsize=5, length=1.5, width=0.4)
 
   OUT.mkdir(parents=True, exist_ok=True)
