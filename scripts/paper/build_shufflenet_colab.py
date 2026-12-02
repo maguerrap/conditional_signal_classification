@@ -174,7 +174,7 @@ We load the test shard for $C_n^2 = 8.0 \\times 10^{-8}\\,\\mathrm{m}^{-2/3}$ ($
   cells.append(
     new_code_cell(
       """manifest = DatasetManifest.load(MANIFEST_PATH)
-dataset_key = f"lg15/res50_bin10/test/cn2_{CN2_TAG}"
+dataset_key = f"lg15/res50_bin20/test/cn2_{CN2_TAG}"
 shard_info = resolve_dataset(dataset_key, manifest)[0]
 shard_path = manifest.resolve(shard_info)
 print(f"Loaded test shard: {shard_path.relative_to(ROOT)} (C_n^2 = {shard_info.cn2:.1e} m^-2/3)")

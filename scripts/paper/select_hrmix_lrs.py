@@ -63,7 +63,7 @@ def _read_metrics(run_dir: Path) -> dict:
   peak_lr = float(cfg["optim"]["schedule"]["peak"])
   val_acc = float(summary["best_value"]) * 100.0
   with h5py.File(run_dir / "eval" / "best" / "results.h5", "r") as f:
-    overall = float(f["scalars/lg15/res50_bin10/test/all_cn2/accuracy"][()]) * 100.0
+    overall = float(f["scalars/lg15/res50_bin20/test/all_cn2/accuracy"][()]) * 100.0
     strong_vals = [
       float(row["value"]) * 100.0
       for row in f["table"][:]
@@ -83,6 +83,11 @@ def _read_metrics(run_dir: Path) -> dict:
 def main() -> int:
   ap = argparse.ArgumentParser()
   ap.add_argument("--apply", action="store_true", help="update configs/sweeps/best_lrs.json")
+  ap.add_argument(
+    "--from-lrsweep-only",
+    action="store_true",
+    help="read all 6 LRs strictly from all_per_image_zscore_10k_hrmix_lrsweep_lr{lr} (fresh sweep)",
+  )
   args = ap.parse_args()
 
   old_lrs = {str(k): str(v) for k, v in json.loads(BEST_LRS_PATH.read_text()).items()}
@@ -103,7 +108,7 @@ def main() -> int:
       old_lr_str = old_lrs[key]
       per_lr: dict[str, dict] = {}
       for lr_str in LR_GRID:
-        if abs(float(lr_str) - float(old_lr_str)) < 1e-12:
+        if (not args.from_lrsweep_only) and abs(float(lr_str) - float(old_lr_str)) < 1e-12:
           seed_dir = RUNS / "all_per_image_zscore_10k_hrmix" / bb / arm / "seed0"
         else:
           seed_dir = RUNS / f"all_per_image_zscore_10k_hrmix_lrsweep_lr{lr_str}" / bb / arm / "seed0"

@@ -72,17 +72,19 @@ def run_worker(split: str, cn2: float, rel_path: str, rhos_str: str) -> int:
 
   n_realizations, num_classes = ref_symbols.shape[:2]
   seed_start = int(attrs["seed_start"])
-  sim_res = int(attrs.get("sim_resolution", 1000 if cn2 >= CN2_MIN_HR * 0.999 else 500))
-  dx = float(attrs.get("dx", 5e-5 if sim_res == 1000 else 1e-4))
-  pool = int(attrs.get("sensor_pool", 20 if sim_res == 1000 else 10))
-  if sim_res == 1000 and pool == 10:
-    pool = 20
-  pml_width = 80 if sim_res == 1000 else 40
+  sim_res = int(attrs.get("sim_resolution", 1000))
+  dx = float(attrs.get("dx", 5e-5))
+  dz = float(attrs.get("dz", 1.25e-2))
+  nz = int(attrs.get("nz", 200))
+  pool = int(attrs.get("sensor_pool", sim_res // 50))
+  pml_width = int(round(0.004 / dx))
 
   base_cfg = dataclasses.replace(
     PRESETS["study"],
     resolution=sim_res,
     dx=dx,
+    dz=dz,
+    nz=nz,
     pml_width=pml_width,
     sensor_pool=pool,
     n_pilots=int(attrs["n_pilots"]),

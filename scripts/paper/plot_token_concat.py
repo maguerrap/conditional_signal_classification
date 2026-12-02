@@ -85,7 +85,7 @@ def collect(min_seeds: int) -> dict:
 def plot(data: dict) -> None:
   set_style()
   fig, axes = plt.subplots(1, 4, figsize=(7.0, 2.3), sharey=True)
-  fig.subplots_adjust(left=0.07, right=0.995, bottom=0.2, top=0.78, wspace=0.08)
+  fig.subplots_adjust(left=0.07, right=0.982, bottom=0.2, top=0.78, wspace=0.08)
   for ax, bb, letter in zip(axes, TOK_BACKBONES, "abcd"):
     for key, _arm, label, color, marker, _src in ARMS:
       c = data.get((bb, key))

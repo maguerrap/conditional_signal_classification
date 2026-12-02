@@ -1,8 +1,9 @@
-"""The 50x50 binned anti-aliased study dataset (`study50_pilots_hrmix`) with 4 basis-mode pilots.
+"""The 50x50 binned study dataset (`study50_pilots_hrmix`) with 4 basis-mode pilots.
 
-Uses mixed-resolution paraxial propagation with identical 1 mm detector pixels (50x50 grid):
-  - ``C_n^2 < 2.5e-8 m^-2/3``: 500x500x100 solver grid (``dx = 0.10 mm``, ``sensor_pool = 10``)
-  - ``C_n^2 >= 2.5e-8 m^-2/3``: 1000x1000x100 solver grid (``dx = 0.05 mm``, ``sensor_pool = 20``)
+Uses uniform high-resolution paraxial propagation across all 13 turbulence levels with
+1 mm detector pixels (50x50 grid):
+  - All 13 C_n^2 levels: 1000x1000x200 solver grid (``dx = 0.05 mm``, ``dz = 1.25 cm``,
+    ``pml_width = 80``, ``sensor_pool = 20``)
 and ``n_pilots = 4`` LG basis modes propagated through each sample's own 3D refractive-index
 realization. Pass ``--manifest data/v2/study50_pilots_hrmix/manifest.json`` to train/eval CLIs.
 """
@@ -10,7 +11,7 @@ realization. Pass ``--manifest data/v2/study50_pilots_hrmix/manifest.json`` to t
 from csc.cn2 import CN2_GRID
 from csc.configs.data import AugmentConfig, DataConfig, MixtureConfig, NormaliseConfig
 
-FAMILY = "lg15/res50_bin10"
+FAMILY = "lg15/res50_bin20"
 RESOLUTION = 50
 
 PER_CN2_TEST = tuple(f"{FAMILY}/test/cn2_{cn2:.1e}" for cn2 in CN2_GRID)

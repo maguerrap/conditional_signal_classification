@@ -147,6 +147,41 @@ def test_the_slice_index_is_clamped() -> None:
   np.testing.assert_allclose(delta_n(-99.0, volume), volume[:, :, 0])
 
 
+@pytest.mark.parametrize("nz", [8, 40, 100, 200, 250, 500])
+def test_midpoint_plane_lookup_is_bijective_in_float32(nz: int) -> None:
+  """Regression test: Strang split-step midpoints (m + 0.5) * dz must visit every plane once.
+
+  With ``jnp.round(z / dz)``, half-integers trigger IEEE-754 round-to-even in float32, visiting
+  only 64/100 planes (36 twice, 36 skipped) and inflating path-integrated phase variance by 1.72x.
+  """
+  import jax
+  import jax.numpy as jnp
+
+  dz = 2.5 / nz
+  volume = jnp.arange(nz, dtype=jnp.float32)[None, None, :]
+  delta_n = jax.jit(make_delta_n_fn(dz=dz, nz=nz))
+  zs = jnp.float32(0.0) + jnp.float32(dz) * jnp.arange(nz, dtype=jnp.float32)
+  z_mids = zs + jnp.float32(0.5) * jnp.float32(dz)
+  visited = np.array([int(delta_n(z_m, volume)[0, 0]) for z_m in z_mids])
+  np.testing.assert_array_equal(visited, np.arange(nz))
+
+
+def test_node_plane_lookup_handles_float32_underflow() -> None:
+  """Exact grid-node queries z = m * dz (even with -1e-6*dz float32 drift) map to plane m."""
+  import jax.numpy as jnp
+
+  nz = 200
+  dz = 2.5 / nz
+  volume = jnp.arange(nz, dtype=jnp.float32)[None, None, :]
+  delta_n = make_delta_n_fn(dz=dz, nz=nz)
+  for m in range(nz):
+    z_node = jnp.float32(m * dz)
+    assert int(delta_n(z_node, volume)[0, 0]) == m
+    if m > 0:
+      z_under = jnp.float32(m * dz - 1e-6 * dz)
+      assert int(delta_n(z_under, volume)[0, 0]) == m
+
+
 def test_turbulence_scales_are_validated() -> None:
   with pytest.raises(ValueError, match="0 < l0 < L0"):
     TurbulenceConfig(L0=1e-3, l0=2e-2)

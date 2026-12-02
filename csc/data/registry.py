@@ -189,5 +189,5 @@ def _register_family(resolution: int, sensor_pool: int) -> None:
   )
 
 
-for _resolution, _pool in ((500, 1), (250, 2), (100, 5), (50, 10)):
+for _resolution, _pool in ((500, 1), (250, 2), (100, 5), (50, 10), (50, 20)):
   _register_family(_resolution, _pool)

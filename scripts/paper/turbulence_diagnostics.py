@@ -97,7 +97,7 @@ def load_best_plain_per_cn2() -> tuple[np.ndarray, dict[str, dict]]:
           test_rows = [
             row
             for row in tbl
-            if row["dataset"].decode().startswith("lg15/res50_bin10/test/cn2_")
+            if row["dataset"].decode().startswith("lg15/res50_bin20/test/cn2_")
             and row["metric"] == b"accuracy"
           ]
           test_rows.sort(key=lambda r: float(r["cn2"]))
@@ -110,6 +110,9 @@ def load_best_plain_per_cn2() -> tuple[np.ndarray, dict[str, dict]]:
         "cn2_mean": arr.mean(axis=0),
         "cn2_std": arr.std(axis=0, ddof=1),
       }
+  if not per_bb_curves:
+    nan_arr = np.full(len(CN2_GRID), np.nan, dtype=np.float64)
+    return nan_arr, {"resnet": {"cn2_mean": nan_arr}, "fno": {"cn2_mean": nan_arr}}
   all_bb_mean = np.mean([v["cn2_mean"] for v in per_bb_curves.values()], axis=0)
   return all_bb_mean, per_bb_curves
 
@@ -183,13 +186,13 @@ def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> lis
   nz = int(base_cfg.nz)
 
   coeff_lg01 = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.complex64)
-  prop_cache: dict[tuple[int, float, int], tuple[GenerateConfig, Propagator, np.ndarray]] = {}
+  prop_cache: dict[tuple[int, float, int, float, int], tuple[GenerateConfig, Propagator, np.ndarray]] = {}
 
-  def _get_prop(sim_res: int, dx_val: float, pml_w: int):
-    key = (sim_res, dx_val, pml_w)
+  def _get_prop(sim_res: int, dx_val: float, pml_w: int, dz_val: float, nz_val: int):
+    key = (sim_res, dx_val, pml_w, dz_val, nz_val)
     if key not in prop_cache:
       cfg = GenerateConfig(
-        resolution=sim_res, dx=dx_val, dz=dz, nz=nz, pml_width=pml_w, n_pilots=1, sensor_pool=1
+        resolution=sim_res, dx=dx_val, dz=dz_val, nz=nz_val, pml_width=pml_w, n_pilots=1, sensor_pool=1
       )
       yy, xx = np.ogrid[:sim_res, :sim_res]
       r_phys = np.sqrt((xx - sim_res / 2) ** 2 + (yy - sim_res / 2) ** 2) * dx_val
@@ -213,15 +216,17 @@ def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> lis
     # Held-out test shard statistics (50 realizations x 15 classes = 750 samples)
     shard_path = test_shards[idx]
     with h5py.File(shard_path, "r") as f:
-      sim_res = int(f.attrs.get("sim_resolution", 500))
-      dx = float(f.attrs.get("dx", 1e-4))
-      pool = int(f.attrs.get("sensor_pool", 10))
+      sim_res = int(f.attrs.get("sim_resolution", 1000))
+      dx = float(f.attrs.get("dx", 5e-5))
+      dz = float(f.attrs.get("dz", 1.25e-2))
+      nz = int(f.attrs.get("nz", 200))
+      pool = int(f.attrs.get("sensor_pool", sim_res // 50))
       Nb = int(f.attrs.get("resolution", sim_res // pool))
       psi_sym = f["psi_symbol"][:]  # (50, 15, 50, 50)
       psi_pil = f["psi_pilot"][:, 0, 0, :, :]  # (50, 50, 50) for class 0, pilot 0 (LG_{0,1})
 
-    pml_w = 80 if sim_res >= 1000 else 40
-    cfg, prop_unbin, ring_mask_unbin = _get_prop(sim_res, dx, pml_w)
+    pml_w = int(round(0.004 / dx))
+    cfg, prop_unbin, ring_mask_unbin = _get_prop(sim_res, dx, pml_w, dz, nz)
     sim_cfg = cfg.simulation_config()
 
     db = dx * pool
@@ -249,7 +254,7 @@ def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> lis
     def _solver_plane_indices() -> jax.Array:
       zs = jnp.float32(0.0) + jnp.float32(dz) * jnp.arange(nz, dtype=jnp.float32)
       z_mids = zs + jnp.float32(0.5) * jnp.float32(dz)
-      return jnp.clip(jnp.round(z_mids / jnp.float32(dz)).astype(jnp.int32), 0, nz - 1)
+      return jnp.clip(jnp.floor(z_mids / jnp.float32(dz) + jnp.float32(1e-4)).astype(jnp.int32), 0, nz - 1)
 
     plane_idx = np.asarray(_solver_plane_indices(), dtype=np.int32)
     plane_counts = np.bincount(plane_idx, minlength=nz).astype(np.float64)
@@ -284,9 +289,9 @@ def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> lis
     r_c_over_dx = float(np.interp(6.88, dphi_curve, lags)) if dphi_curve[-1] >= 6.88 else float("nan")
     r_c_mm = r_c_over_dx * dx * 1e3 if np.isfinite(r_c_over_dx) else float("nan")
 
-    # Unbinned propagation on 4 realizations for LG_{0,1} at the shard's true resolution
+    # Unbinned propagation on 12 realizations for LG_{0,1} at the shard's true resolution
     unbin_imgs = []
-    for r_seed in range(4):
+    for r_seed in range(12):
       sym, _ = prop_unbin.run(coeff_lg01, cn2, seed=1000 * idx + r_seed)
       unbin_imgs.append(np.abs(sym) ** 2)
     unbin_imgs = np.stack(unbin_imgs, axis=0)
@@ -369,24 +374,28 @@ def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> lis
 
 
 def compute_resolution_control() -> list[dict]:
-  """Compare default (N=500, dx=1e-4, nz=100) vs 2x axial (nz=200) vs 2x transverse (N=1000, dx=5e-5)."""
+  """Compare production (N=1000, dx=5e-5, nz=200) vs 2x axial (nz=400) vs 1.5x transverse (N=1500)."""
   configs = [
     (
-      "Default ($N=500, \\Delta x=0.10\\text{ mm}, n_z=100$)",
-      GenerateConfig(resolution=500, dx=1e-4, dz=2.5e-2, nz=100, n_pilots=0, sensor_pool=1),
-      10,
-    ),
-    (
-      "2x Axial ($N=500, \\Delta x=0.10\\text{ mm}, n_z=200$)",
-      GenerateConfig(resolution=500, dx=1e-4, dz=1.25e-2, nz=200, n_pilots=0, sensor_pool=1),
-      10,
-    ),
-    (
-      "2x Transverse ($N=1000, \\Delta x=0.05\\text{ mm}, n_z=100$)",
+      "Production ($N=1000, \\Delta x=0.05\\text{ mm}, n_z=200$)",
       GenerateConfig(
-        resolution=1000, dx=5e-5, dz=2.5e-2, nz=100, pml_width=80, n_pilots=0, sensor_pool=1
+        resolution=1000, dx=5e-5, dz=1.25e-2, nz=200, pml_width=80, n_pilots=0, sensor_pool=1
       ),
       20,
+    ),
+    (
+      "2x Axial ($N=1000, \\Delta x=0.05\\text{ mm}, n_z=400$)",
+      GenerateConfig(
+        resolution=1000, dx=5e-5, dz=0.625e-2, nz=400, pml_width=80, n_pilots=0, sensor_pool=1
+      ),
+      20,
+    ),
+    (
+      "1.5x Transverse ($N=1500, \\Delta x=0.033\\text{ mm}, n_z=200$)",
+      GenerateConfig(
+        resolution=1500, dx=0.05 / 1500, dz=1.25e-2, nz=200, pml_width=120, n_pilots=0, sensor_pool=1
+      ),
+      30,
     ),
   ]
   test_cn2s = [4.4e-10, 1.4e-8, 2.5e-8, 4.4e-8, 8.0e-8]
@@ -412,7 +421,7 @@ def compute_resolution_control() -> list[dict]:
       r0 = float((0.423 * (k0**2) * cn2 * L) ** (-3.0 / 5.0))
       unbin_list = []
       bin_list = []
-      for s in range(4):
+      for s in range(12):
         sym, _ = prop.run(coeff_lg01, cn2, seed=5000 + 100 * c_idx + s)
         u_int = np.abs(sym) ** 2
         b_int = u_int.reshape(Nb, pool, Nb, pool).mean(axis=(1, 3))
@@ -456,7 +465,7 @@ def write_latex_table(rows: list[dict]) -> None:
     "\\begin{tabular}{ccccccccc}",
     "\\hline",
     "$C_n^2\\;(\\text{m}^{-2/3})$ & $\\sigma_R^2$ & $r_0\\;(\\text{mm})$ & $r_0 / \\Delta x$ & "
-    "$\\text{rms}(\\Delta\\phi_{\\text{step}})\\;(\\text{rad})$ & "
+    "$\\text{rms}(\\Delta_x\\phi_{\\text{path}})\\;(\\text{rad})$ & "
     "$\\sigma_{I,\\text{unbin}}^2$ & $\\sigma_{I,\\text{bin}}^2$ & "
     "Cos.\\ Sim. & Plain Acc.\\ (\\%) \\\\",
     "\\hline",
@@ -475,8 +484,6 @@ def write_latex_table(rows: list[dict]) -> None:
 
 def update_markdown_report(rows: list[dict], res_ctrl: list[dict]) -> None:
   r_top = rows[12]  # 8.0e-8
-  r_mid = rows[6]   # 1.4e-8
-  r_sw = rows[7]    # 2.5e-8
 
   rc_def = res_ctrl[0]["metrics"]
   rc_ax = res_ctrl[1]["metrics"]
@@ -487,9 +494,9 @@ def update_markdown_report(rows: list[dict], res_ctrl: list[dict]) -> None:
     "",
     "All numbers in this section are computed programmatically from the physical split-step simulator ([`csc/generate/`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/)), the anti-aliased held-out test shards (`data/v2/study50_pilots_hrmix/manifest.json`), and the 10,000-step `plain` evaluations (`runs/pilot_study/all_per_image_zscore_10k_hrmix/*/plain/**/results.h5`) by [`scripts/paper/turbulence_diagnostics.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/turbulence_diagnostics.py) (LaTeX table snippet exported to [`optics_letters/figures/tables/turbulence_diagnostics.tex`](file:///home/lzepedanunez_google_com/conditional_signal_classification/optics_letters/figures/tables/turbulence_diagnostics.tex)).",
     "",
-    "### 10.1 Nominal Kolmogorov Regime, Actual Path-Integrated Phase Coherence ($1.72\\times$ Nearest-Plane Lookup), Scintillation, and `plain` Accuracy Across All 13 $C_n^2$ Levels",
+    "### 10.1 Nominal Kolmogorov Regime, Exact Discrete-Spectrum Phase Coherence ($c_j \\equiv 1$), Scintillation, and `plain` Accuracy Across All 13 $C_n^2$ Levels",
     "",
-    "With propagation path $L = n_z \\Delta z = 100 \\times 0.025\\text{ m} = 2.5\\text{ m}$, refractive index $n_0 = 1.33$, wavelength $\\lambda = 632.8\\text{ nm}$ ($k_0 = 2\\pi / \\lambda = 9.929\\times 10^6\\text{ rad/m}$, nominal Kolmogorov $\\sigma_R^2 = 1.23\\,C_n^2 k_0^{7/6} n_0^{-5/6} L^{11/6}$, $r_0 = (0.423\\,k_0^2 C_n^2 L)^{-3/5}$), transverse grid spacing $\\Delta x = 0.10\\text{ mm}$ ($500\\times 500$, `sensor_pool = 10`) for $C_n^2 < 2.5\\times 10^{-8}$ and $\\Delta x = 0.05\\text{ mm}$ ($1000\\times 1000$, `sensor_pool = 20`) for $C_n^2 \\ge 2.5\\times 10^{-8}$ (fixed $\\Delta x_{\\text{bin}} = 1.0\\text{ mm}$, $50\\times 50$ detector pixels), inner scale $l_0 = 1.0\\text{ mm}$, and outer scale $L_0 = 2.0\\text{ cm}$. Accounting for the solver's IEEE-754 float32 midpoint nearest-plane lookup (`64/100` unique slices: `28` once, `36` twice, `36` skipped $\\Rightarrow 1.72\\times$ path phase variance factor):",
+    "With propagation path $L = n_z \\Delta z = 200 \\times 0.0125\\text{ m} = 2.5\\text{ m}$, refractive index $n_0 = 1.33$, wavelength $\\lambda = 632.8\\text{ nm}$ ($k_0 = 2\\pi / \\lambda = 9.929\\times 10^6\\text{ rad/m}$, nominal Kolmogorov $\\sigma_R^2 = 1.23\\,C_n^2 k_0^{7/6} n_0^{-5/6} L^{11/6}$, $r_0 = (0.423\\,k_0^2 C_n^2 L)^{-3/5}$), uniform transverse grid spacing $\\Delta x = 0.05\\text{ mm}$ ($1000\\times 1000$, PML $= 80\\text{ px}$, `sensor_pool = 20`, fixed $\\Delta x_{\\text{bin}} = 1.0\\text{ mm}$, $50\\times 50$ detector pixels), inner scale $l_0 = 1.0\\text{ mm}$, and outer scale $L_0 = 2.0\\text{ cm}$. With bijective midpoint plane indexing ($c_j \\equiv 1$, `slice_var_factor = 1.0000` across all 13 levels):",
     "",
     "| Shard | $C_n^2\\;(\\text{m}^{-2/3})$ | Grid $N$ | Nom. $\\sigma_R^2$ | Nom. $r_0\\;(\\text{mm})$ | $r_0 / \\Delta x$ | Emp. $r_c / \\Delta x$ | $\\text{rms}(\\Delta\\phi_{\\text{path}})\\;(\\text{rad})$ | Unbinned $\\sigma_I^2(\\text{LG}_{0,1})$ | $1\\text{ mm}$ Binned $\\sigma_I^2(\\text{LG}_{0,1})$ | Within-Class Cosine Sim. | LOO Centroid Acc. (\\%) | 10-Backbone Mean `plain` Acc. (\\%) |",
     "| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
@@ -508,9 +515,9 @@ def update_markdown_report(rows: list[dict], res_ctrl: list[dict]) -> None:
   sec_lines.extend(
     [
       "",
-      "### 10.2 Resolution Sensitivity Control ($\\Delta x = 0.10\\text{ mm}$ vs. $\\Delta x = 0.05\\text{ mm}$ and $n_z = 200$)",
+      "### 10.2 Resolution Sensitivity Control (Production $1000^2 \\times 200$ vs. $2\\times$ Axial $n_z=400$ and $1.5\\times$ Transverse $N=1500$)",
       "",
-      "To confirm why refining the transverse grid from $N=500$ ($\\Delta x=0.10\\text{ mm}$) to $N=1000$ ($\\Delta x=0.05\\text{ mm}$) at $C_n^2 \\ge 2.5\\times 10^{-8}$ eliminates the legacy $500^2$ aliasing rebound while keeping the physical $1\\text{ mm}\\times 1\\text{ mm}$ sensor bin identical (`sensor_pool = 10` vs. `20`), we propagated $\\text{LG}_{0,1}$ fields under three grid resolutions:",
+      "To verify both axial ($n_z=200$ vs. $n_z=400$) and transverse ($N=1000, \\Delta x=0.05\\text{ mm}$ vs. $N=1500, \\Delta x=0.033\\text{ mm}$) convergence while keeping the physical $1\\text{ mm}\\times 1\\text{ mm}$ sensor bin identical, we propagated $\\text{LG}_{0,1}$ fields under three grid resolutions:",
       "",
       "| Grid Configuration | $C_n^2 = 4.4\\times 10^{-10}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) | $C_n^2 = 1.4\\times 10^{-8}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) | $C_n^2 = 2.5\\times 10^{-8}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) | $C_n^2 = 4.4\\times 10^{-8}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) | $C_n^2 = 8.0\\times 10^{-8}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) |",
       "| :--- | :---: | :---: | :---: | :---: | :---: |",
@@ -528,9 +535,9 @@ def update_markdown_report(rows: list[dict], res_ctrl: list[dict]) -> None:
       "",
       "### 10.3 Diagnosis & Verification Summary",
       "",
-      f"- **Dealiased `study50_pilots_hrmix` resolution:** Refining from $500^2$ ($\\Delta x=0.10\\text{{ mm}}$) to $1000^2$ ($\\Delta x=0.05\\text{{ mm}}$) at $C_n^2 \\ge 2.5\\times 10^{{-8}}$ keeps both the nominal Kolmogorov Fried parameter ($r_0 / \\Delta x \\ge {r_top['r0_over_dx']:.2f}$) and the empirically measured path-integrated phase coherence length ($r_c / \\Delta x \\ge {r_top['r_c_over_dx']:.2f}$ at $8.0\\times 10^{{-8}}$, ${r_sw['r_c_over_dx']:.2f}$ at $2.5\\times 10^{{-8}}$, and ${r_mid['r_c_over_dx']:.2f}$ at $1.4\\times 10^{{-8}}$) well-resolved across all 13 levels.",
-      f"- **Monotonic unconditioned decay:** On `study50_pilots_hrmix`, 10-backbone mean `plain` accuracy decreases cleanly to **${100.0 * r_top['plain_10bb_acc']:.2f}\\%$** at $8.0\\times 10^{{-8}}$ (LOO centroid accuracy **${100.0 * r_top['loo_centroid_acc']:.2f}\\%$**, within-class cosine similarity **${r_top['within_class_cos']:.4f}$**), eliminating the legacy $500^2$ sub-pixel speckle-averaging uptick.",
-      f"- **Resolution control:** Doubling axial steps ($n_z=200$) at $\\Delta x=0.10\\text{{ mm}}$ leaves the $500^2$ binning rebound intact ($\\sigma_{{I,\\text{{bin}}}}^2: {rc_ax[2]['bin_si']:.3f} \\to {rc_ax[4]['bin_si']:.3f}$, CosSim: ${rc_ax[2]['bin_cos_sim']:.4f} \\to {rc_ax[4]['bin_cos_sim']:.4f}$), whereas halving $\\Delta x$ to $0.05\\text{{ mm}}$ ($N=1000$) keeps binned scintillation higher (${rc_tr[4]['bin_si']:.3f}$ vs. ${rc_def[4]['bin_si']:.3f}$ at $8.0\\times 10^{{-8}}$) and prevents the sharp cosine-similarity rebound (${rc_tr[4]['bin_cos_sim']:.4f}$ vs. ${rc_def[4]['bin_cos_sim']:.4f}$).",
+      f"- **Uniform `1000x1000x200` resolution:** Across all 13 $C_n^2$ levels (`slice_var_factor = 1.0000`), both the nominal Kolmogorov Fried parameter ($r_0 / \\Delta x \\ge {r_top['r0_over_dx']:.2f}$) and the exact discrete-spectrum path-integrated phase coherence length ($r_c / \\Delta x \\ge {r_top['r_c_exact_over_dx']:.2f}$, $D_\\phi(\\Delta x) \\le {r_top['dphi_exact_dx']:.3f}\\text{{ rad}}^2$, $\\mathbb{{P}}(|\\Delta\\phi|>\\pi) \\le {100.0 * r_top['frac_gt_pi_exact']:.4f}\\%$ at $8.0\\times 10^{{-8}}$) remain well-resolved.",
+      f"- **Monotonic unconditioned decay:** On `study50_pilots_hrmix`, 10-backbone mean `plain` accuracy decreases cleanly to **${100.0 * r_top['plain_10bb_acc']:.2f}\\%$** at $8.0\\times 10^{{-8}}$ (LOO centroid accuracy **${100.0 * r_top['loo_centroid_acc']:.2f}\\%$**, within-class cosine similarity **${r_top['within_class_cos']:.4f}$**).",
+      f"- **Resolution convergence:** At $C_n^2 = 8.0\\times 10^{{-8}}$, production ($1000^2\\times 200$, $\\sigma_{{I,\\text{{bin}}}}^2={rc_def[4]['bin_si']:.3f}$, CosSim ${rc_def[4]['bin_cos_sim']:.4f}$), $2\\times$ axial ($1000^2\\times 400$, $\\sigma_{{I,\\text{{bin}}}}^2={rc_ax[4]['bin_si']:.3f}$, CosSim ${rc_ax[4]['bin_cos_sim']:.4f}$), and $1.5\\times$ transverse ($1500^2\\times 200$, $\\sigma_{{I,\\text{{bin}}}}^2={rc_tr[4]['bin_si']:.3f}$, CosSim ${rc_tr[4]['bin_cos_sim']:.4f}$) agree cleanly across the saturation regime.",
       "",
     ]
   )

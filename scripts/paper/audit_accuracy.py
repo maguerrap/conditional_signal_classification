@@ -34,7 +34,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNS = ROOT / "runs" / "pilot_study"
-KEY_ALL = "scalars/lg15/res50_bin10/test/all_cn2/accuracy"
+KEY_ALL = "scalars/lg15/res50_bin20/test/all_cn2/accuracy"
 
 
 # ----------------------------------------------------------------------------------------------
@@ -181,7 +181,7 @@ def reevaluate(run: Path, eval_name: str = "best", k_eval: int | None = None) ->
       logits.append(np.asarray(o.logits))
     pred = np.concatenate(logits).argmax(-1)
     acc = float((pred == y).mean())
-    name = f"lg15/res50_bin10/test/cn2_{s['cn2']:.1e}"
+    name = f"lg15/res50_bin20/test/cn2_{s['cn2']:.1e}"
     stored = table.get((name, "accuracy"), np.nan)
     out[s["cn2"]] = (acc, stored, r * c, int(seeds.min()), int(seeds.max()))
   return out

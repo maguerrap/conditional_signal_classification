@@ -1173,10 +1173,249 @@ def get_sweep() -> list[ExperimentConfig]:
       out_rerun.extend(_get_single_sweep(b))
     return out_rerun
 
+  if multi == "hrmix_lrsweep_full":
+    # Fresh 6-LR validation sweep (all 180 runs: 10 backbones x 3 core arms x 6 LRs, seed=0).
+    lr_grid = ("1e-4", "3e-4", "1e-3", "3e-3", "5e-3", "1e-2")
+    core_arms = ("plain", "same_real_global", "same_real_spatial")
+    out_full_lr: list[ExperimentConfig] = []
+    for bb in DEFAULT_BACKBONES:
+      for arm in core_arms:
+        for lr_str in lr_grid:
+          out_full_lr.extend(
+            _get_single_sweep(
+              {
+                "CSC_PILOT_STEPS": "10000",
+                "CSC_PILOT_WARMUP": "500",
+                "CSC_PILOT_SEEDS": "0",
+                "CSC_PILOT_SCENARIO": "all",
+                "CSC_PILOT_K_MAX": "4",
+                "CSC_PILOT_K_TRAIN": "fixed",
+                "CSC_PILOT_LR": lr_str,
+                "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_lrsweep_lr{lr_str}",
+                "CSC_PILOT_BACKBONES": bb,
+                "CSC_PILOT_ARMS": arm,
+                "CSC_PILOT_SUBSET": "",
+                "CSC_PILOT_SUBSETS": "",
+              }
+            )
+          )
+    return out_full_lr
+
+  if multi == "hrmix_core_all":
+    # Wave 1: all 150 core 10k runs (10 backbones x 3 core arms x 5 seeds at best_lrs.json).
+    return _get_single_sweep(
+      {
+        "CSC_PILOT_STEPS": "10000",
+        "CSC_PILOT_WARMUP": "500",
+        "CSC_PILOT_SEEDS": "0,1,2,3,4",
+        "CSC_PILOT_SCENARIO": "all",
+        "CSC_PILOT_K_MAX": "4",
+        "CSC_PILOT_K_TRAIN": "fixed",
+        "CSC_PILOT_LR": "best",
+        "CSC_PILOT_SIZE": "base",
+        "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix",
+        "CSC_PILOT_BACKBONES": ",".join(DEFAULT_BACKBONES),
+        "CSC_PILOT_ARMS": "plain,same_real_global,same_real_spatial",
+        "CSC_PILOT_SUBSET": "",
+        "CSC_PILOT_SUBSETS": "",
+      }
+    )
+
+  if multi == "hrmix_appendix_all":
+    # Waves 2, 3, 4, 5, 6, 8 packed into ONE continuous 48-slot mega-queue (requires Wave 1 plain ckpts).
+    import json
+
+    best_lrs = {
+      str(k): str(v) for k, v in json.loads((CONFIG_ROOT / "sweeps" / "best_lrs.json").read_text()).items()
+    }
+    lr_grid = ("1e-4", "3e-4", "1e-3", "3e-3", "5e-3", "1e-2")
+    all_bbs = ",".join(DEFAULT_BACKBONES)
+    base_app = {
+      "CSC_PILOT_STEPS": "10000",
+      "CSC_PILOT_WARMUP": "500",
+      "CSC_PILOT_SEEDS": "0,1,2,3,4",
+      "CSC_PILOT_SCENARIO": "all",
+      "CSC_PILOT_K_MAX": "4",
+      "CSC_PILOT_K_TRAIN": "fixed",
+      "CSC_PILOT_LR": "best",
+      "CSC_PILOT_SUBSET": "",
+      "CSC_PILOT_SUBSETS": "",
+      "CSC_PILOT_PHOTONS": "",
+      "CSC_PILOT_EQUAL_PHOTONS": "0",
+      "CSC_PILOT_READ_SIGMA": "0.02",
+      "CSC_PILOT_WARMSTART_ROOT": "",
+      "CSC_PILOT_FREEZE_BACKBONE": "0",
+      "CSC_PILOT_SIZE": "base",
+    }
+    blocks_app: list[dict[str, str]] = [
+      # Wave 2: 20k plain + warm_frozen + warm_finetune (250 runs)
+      {
+        **base_app,
+        "CSC_PILOT_STEPS": "20000",
+        "CSC_PILOT_WARMUP": "1000",
+        "CSC_PILOT_TAG_SUFFIX": "_20k_hrmix_bestlr",
+        "CSC_PILOT_BACKBONES": all_bbs,
+        "CSC_PILOT_ARMS": "plain",
+      },
+      {
+        **base_app,
+        "CSC_PILOT_LR": "1e-3",
+        "CSC_PILOT_WARMSTART_ROOT": "runs/pilot_study/all_per_image_zscore_10k_hrmix",
+        "CSC_PILOT_FREEZE_BACKBONE": "1",
+        "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_warm_frozen",
+        "CSC_PILOT_BACKBONES": all_bbs,
+        "CSC_PILOT_ARMS": "same_real_global,same_real_spatial",
+      },
+      {
+        **base_app,
+        "CSC_PILOT_LR": "1e-3",
+        "CSC_PILOT_WARMSTART_ROOT": "runs/pilot_study/all_per_image_zscore_10k_hrmix",
+        "CSC_PILOT_FREEZE_BACKBONE": "0",
+        "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_warm_finetune",
+        "CSC_PILOT_BACKBONES": all_bbs,
+        "CSC_PILOT_ARMS": "same_real_global,same_real_spatial",
+      },
+    ]
+    # Wave 3: Capacity control (width-doubled plain at base LR + adjacent grid neighbors)
+    for bb in DEFAULT_BACKBONES:
+      idx = lr_grid.index(best_lrs[f"{bb}/plain"])
+      for lr_n in lr_grid[max(0, idx - 1) : min(len(lr_grid), idx + 2)]:
+        blocks_app.append(
+          {
+            **base_app,
+            "CSC_PILOT_SIZE": "large",
+            "CSC_PILOT_LR": lr_n,
+            "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_large_lr{lr_n}",
+            "CSC_PILOT_BACKBONES": bb,
+            "CSC_PILOT_ARMS": "plain",
+          }
+        )
+    # Wave 4: E2 K-scaling (kfix1,2,3 + kuni + k1_p0..3 = 560 runs)
+    for k in (1, 2, 3):
+      blocks_app.append(
+        {
+          **base_app,
+          "CSC_PILOT_K_MAX": str(k),
+          "CSC_PILOT_K_TRAIN": "fixed",
+          "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_kfix{k}",
+          "CSC_PILOT_BACKBONES": all_bbs,
+          "CSC_PILOT_ARMS": "same_real_global,same_real_spatial",
+        }
+      )
+    blocks_app.extend(
+      [
+        {
+          **base_app,
+          "CSC_PILOT_K_MAX": "4",
+          "CSC_PILOT_K_TRAIN": "uniform",
+          "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_kuni",
+          "CSC_PILOT_BACKBONES": all_bbs,
+          "CSC_PILOT_ARMS": "same_real_global,same_real_spatial",
+        },
+        {
+          **base_app,
+          "CSC_PILOT_K_MAX": "1",
+          "CSC_PILOT_K_TRAIN": "fixed",
+          "CSC_PILOT_SUBSETS": "0,1,2,3",
+          "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_k1",
+          "CSC_PILOT_BACKBONES": bb4,
+          "CSC_PILOT_ARMS": "same_real_global,same_real_spatial",
+        },
+        # Wave 5: E3 OOD Extrapolation (lr1e-3 all 5 arms + bestlr plain & spatial = 350 runs)
+        {
+          **base_app,
+          "CSC_PILOT_SCENARIO": "extrap",
+          "CSC_PILOT_LR": "1e-3",
+          "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_lr1e-3",
+          "CSC_PILOT_BACKBONES": all_bbs,
+          "CSC_PILOT_ARMS": ",".join(DEFAULT_ARMS),
+        },
+        {
+          **base_app,
+          "CSC_PILOT_SCENARIO": "extrap",
+          "CSC_PILOT_LR": "best",
+          "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_bestlr",
+          "CSC_PILOT_BACKBONES": all_bbs,
+          "CSC_PILOT_ARMS": "plain,same_real_spatial",
+        },
+      ]
+    )
+    # Wave 6: E11 Token Concatenation (6 LRs x 5 seeds = 150 runs)
+    for lr_str in lr_grid:
+      blocks_app.append(
+        {
+          **base_app,
+          "CSC_PILOT_LR": lr_str,
+          "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_tok_lr{lr_str}",
+          "CSC_PILOT_BACKBONES": "vit,funnel_vit,swin,vmamba",
+          "CSC_PILOT_ARMS": "same_real_token_concat",
+        }
+      )
+      blocks_app.append(
+        {
+          **base_app,
+          "CSC_PILOT_LR": lr_str,
+          "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_tok_lr{lr_str}",
+          "CSC_PILOT_BACKBONES": "vit",
+          "CSC_PILOT_ARMS": "same_real_token_concat_mid",
+        }
+      )
+    # Wave 8: E8 Clean Pure-Poisson Photon Budget (380 runs)
+    photon_levels_low = ("1e2", "3e2", "1e3", "3e3", "1e4")
+    e8c_base = {
+      **base_app,
+      "CSC_PILOT_LR": "best_e8clean",
+      "CSC_PILOT_READ_SIGMA": "0.0",
+      "CSC_PILOT_BACKBONES": bb4,
+    }
+    blocks_app.extend(
+      [
+        {
+          **e8c_base,
+          "CSC_PILOT_PHOTONS": "1e6",
+          "CSC_PILOT_EQUAL_PHOTONS": "0",
+          "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_e8clean_phot1e6",
+          "CSC_PILOT_ARMS": "plain,same_real_spatial,same_real_global",
+        },
+        {
+          **e8c_base,
+          "CSC_PILOT_PHOTONS": "1e6",
+          "CSC_PILOT_EQUAL_PHOTONS": "1",
+          "CSC_PILOT_TAG_SUFFIX": "_10k_hrmix_e8clean_eqphot1e6",
+          "CSC_PILOT_ARMS": "same_real_spatial",
+        },
+        *(
+          {
+            **e8c_base,
+            "CSC_PILOT_PHOTONS": p,
+            "CSC_PILOT_EQUAL_PHOTONS": "0",
+            "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_e8clean_phot{p}",
+            "CSC_PILOT_ARMS": "plain,same_real_spatial",
+          }
+          for p in photon_levels_low
+        ),
+        *(
+          {
+            **e8c_base,
+            "CSC_PILOT_PHOTONS": p,
+            "CSC_PILOT_EQUAL_PHOTONS": "1",
+            "CSC_PILOT_TAG_SUFFIX": f"_10k_hrmix_e8clean_eqphot{p}",
+            "CSC_PILOT_ARMS": "same_real_spatial",
+          }
+          for p in photon_levels_low
+        ),
+      ]
+    )
+    out_app: list[ExperimentConfig] = []
+    for b in blocks_app:
+      out_app.extend(_get_single_sweep(b))
+    return out_app
+
   if multi:
     raise ValueError(
       f"Unknown CSC_PILOT_MULTI_QUEUE={multi!r}; expected one of "
       "'hrmix_all', 'e4_hrmix', 'e8_all', 'e8_clean', 'hrmix_lrsweep', "
+      "'hrmix_lrsweep_full', 'hrmix_core_all', 'hrmix_appendix_all', "
       "'hrmix_rerun_core', 'hrmix_rerun_downstream', or empty"
     )
 

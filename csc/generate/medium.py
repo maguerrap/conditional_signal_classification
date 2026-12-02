@@ -84,7 +84,14 @@ def make_delta_n_fn(dz: float, nz: int) -> Callable:
   """
 
   def delta_n_fn(z, medium):
-    """Look up the plane nearest ``z``.
+    """Look up the plane spanning ``z`` without half-integer rounding ambiguity.
+
+    The second-order Strang split-step solver evaluates the medium at step midpoints
+    ``z = (m + 0.5) * dz``, which sit directly on the tie boundary of ``jnp.round``
+    and cause IEEE-754 float32 round-to-even to skip odd planes and double-visit even
+    ones. Using ``jnp.floor(z / dz + 1e-4)`` maps every midpoint ``m + 0.5`` bijectively
+    to plane ``m`` with a ~0.5-step margin on both sides, while also guarding exact node
+    lookups ``z = m * dz`` against tiny float32 division underflow (``m - 1e-6``).
 
     Args:
       z: propagation distance, metres.
@@ -93,7 +100,7 @@ def make_delta_n_fn(dz: float, nz: int) -> Callable:
     Returns:
       ``(nx, ny)`` perturbation at that plane.
     """
-    index = jnp.clip(jnp.round(z / dz).astype(int), 0, nz - 1)
+    index = jnp.clip(jnp.floor(z / dz + 1e-4).astype(jnp.int32), 0, nz - 1)
     return medium[:, :, index]
 
   return delta_n_fn

@@ -43,7 +43,7 @@ def _read_extrap_run(run: Path) -> dict:
   acc, xent = np.full(len(CN2), np.nan), np.full(len(CN2), np.nan)
   with h5py.File(run / "eval" / "best" / "results.h5", "r") as f:
     table = f["table"][:]
-    all_key = "scalars/lg15/res50_bin10/test/all_cn2/accuracy"
+    all_key = "scalars/lg15/res50_bin20/test/all_cn2/accuracy"
     overall = float(f[all_key][()]) * 100 if all_key in f else None
   for row in table:
     ds = row["dataset"].decode() if isinstance(row["dataset"], bytes) else row["dataset"]

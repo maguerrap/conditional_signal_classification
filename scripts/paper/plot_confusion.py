@@ -37,7 +37,7 @@ ARMS = [
   ("same_real_global", "Pilots: set encoder + FiLM/AdaLN-Zero"),
   ("same_real_spatial", "Pilots: channel concatenation"),
 ]
-PREFIX = "lg15/res50_bin10/test"
+PREFIX = "lg15/res50_bin20/test"
 
 
 def load(backbone: str, arm: str, cn2: str) -> dict:

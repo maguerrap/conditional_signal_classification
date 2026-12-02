@@ -41,8 +41,8 @@ def generate_thumbnails() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarra
   cfg = GenerateConfig(
     resolution=1000,
     dx=5e-5,
-    dz=2.5e-2,
-    nz=100,
+    dz=1.25e-2,
+    nz=200,
     pml_width=80,
     n_pilots=4,
     sensor_pool=1,

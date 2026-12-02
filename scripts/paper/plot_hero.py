@@ -91,7 +91,7 @@ def _read_run(run: Path) -> dict:
   acc, xent = np.full(len(CN2), np.nan), np.full(len(CN2), np.nan)
   with h5py.File(run / "eval" / "best" / "results.h5", "r") as f:
     table = f["table"][:]
-    overall = float(f["scalars/lg15/res50_bin10/test/all_cn2/accuracy"][()]) * 100
+    overall = float(f["scalars/lg15/res50_bin20/test/all_cn2/accuracy"][()]) * 100
   for row in table:
     ds = row["dataset"].decode() if isinstance(row["dataset"], bytes) else row["dataset"]
     if "/cn2_" not in ds:

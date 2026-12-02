@@ -56,6 +56,12 @@ def build_parser() -> argparse.ArgumentParser:
   parser.add_argument("--pml-width", type=int, default=None,
                       help="override the absorbing-boundary width, pixels per side")
   parser.add_argument("--nz", type=int, default=None, help="override the number of z steps")
+  parser.add_argument(
+    "--dz",
+    type=float,
+    default=None,
+    help="override the longitudinal step spacing, metres (keep nz*dz fixed for the same path length)",
+  )
   parser.add_argument("--pilots", type=int, default=None, help="reference beams per sample")
   parser.add_argument("--sensor-pool", type=int, default=None, help="detector binning")
   parser.add_argument(
@@ -267,6 +273,7 @@ def generate_dataset(args) -> int:
       ("--dx", args.dx),
       ("--pml-width", args.pml_width),
       ("--nz", args.nz),
+      ("--dz", args.dz),
       ("--pilots", args.pilots),
       ("--sensor-pool", args.sensor_pool),
       ("--pilot-rho", args.pilot_rho),
@@ -378,6 +385,7 @@ def main(argv: list[str] | None = None) -> int:
     "dx": args.dx,
     "pml_width": args.pml_width,
     "nz": args.nz,
+    "dz": args.dz,
     "n_pilots": args.pilots,
     "sensor_pool": args.sensor_pool,
     "pilot_rho": args.pilot_rho,

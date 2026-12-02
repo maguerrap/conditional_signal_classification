@@ -105,7 +105,7 @@ def build_cache_worker(cache_tag: str, manifest_path: str, photons: float, read_
 
   replay_for_side_effects([ROOT / "configs" / "sweeps" / "pilot_hypothesis.py"])
   manifest = DatasetManifest.load(manifest_path)
-  all_name = "lg15/res50_bin10/test/all_cn2"
+  all_name = "lg15/res50_bin20/test/all_cn2"
   all_shards = tuple(resolve_dataset(all_name, manifest))
 
   aug = AugmentConfig(

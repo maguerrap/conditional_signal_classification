@@ -52,7 +52,7 @@ def read_eval_subdir(run: Path, subname: str = "best") -> dict | None:
   acc = np.full(len(CN2), np.nan)
   with h5py.File(h5_path, "r") as f:
     table = f["table"][:]
-    overall = float(f["scalars/lg15/res50_bin10/test/all_cn2/accuracy"][()]) * 100.0
+    overall = float(f["scalars/lg15/res50_bin20/test/all_cn2/accuracy"][()]) * 100.0
   for row in table:
     ds = row["dataset"].decode() if isinstance(row["dataset"], bytes) else row["dataset"]
     if "/cn2_" not in ds:

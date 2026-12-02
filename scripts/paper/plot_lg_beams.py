@@ -50,26 +50,29 @@ from csc.generate.simulate import Propagator  # noqa: E402
 
 OUT_DIR = ROOT / "optics_letters" / "arxiv" / "figures"
 
-# Exact hrmix grid specifications per turbulence level:
-#   C_n^2 <  2.5e-8 -> 500x500, dx = 0.10 mm, pml_width = 40 (4 mm per side)
-#   C_n^2 >= 2.5e-8 -> 1000x1000, dx = 0.05 mm, pml_width = 80 (4 mm per side)
+# Uniform high-resolution grid specifications across all turbulence levels:
+#   All C_n^2 -> 1000x1000, dx = 0.05 mm, dz = 1.25 cm, nz = 200, pml_width = 80 (4 mm per side)
 LEVEL_SPECS: tuple[dict, ...] = (
   {
     "cn2": 4.4e-10,
     "tag": "4.4e-10",
     "cn2_tex": r"4.4\times 10^{-10}",
-    "resolution": 500,
-    "dx": 1.0e-4,
-    "pml_width": 40,
+    "resolution": 1000,
+    "dx": 5.0e-5,
+    "dz": 1.25e-2,
+    "nz": 200,
+    "pml_width": 80,
     "seed": 48750,
   },
   {
     "cn2": 4.4e-9,
     "tag": "4.4e-09",
     "cn2_tex": r"4.4\times 10^{-9}",
-    "resolution": 500,
-    "dx": 1.0e-4,
-    "pml_width": 40,
+    "resolution": 1000,
+    "dx": 5.0e-5,
+    "dz": 1.25e-2,
+    "nz": 200,
+    "pml_width": 80,
     "seed": 51750,
   },
   {
@@ -78,6 +81,8 @@ LEVEL_SPECS: tuple[dict, ...] = (
     "cn2_tex": r"4.4\times 10^{-8}",
     "resolution": 1000,
     "dx": 5.0e-5,
+    "dz": 1.25e-2,
+    "nz": 200,
     "pml_width": 80,
     "seed": 54750,
   },
@@ -87,6 +92,8 @@ LEVEL_SPECS: tuple[dict, ...] = (
     "cn2_tex": r"8.0\times 10^{-8}",
     "resolution": 1000,
     "dx": 5.0e-5,
+    "dz": 1.25e-2,
+    "nz": 200,
     "pml_width": 80,
     "seed": 57750,
   },
@@ -221,8 +228,8 @@ def main() -> int:
     cfg = GenerateConfig(
       resolution=res,
       dx=dx,
-      dz=2.5e-2,
-      nz=100,
+      dz=float(spec["dz"]),
+      nz=int(spec["nz"]),
       pml_width=pml,
       n_pilots=0,
       sensor_pool=1,
