@@ -1,0 +1,18 @@
+# The environment this project is developed and tested in.
+#
+#   conda env create -f environment.yml
+#   conda activate csc
+#   pip install -e ../paraxial_wave_solver   # only needed to generate data
+#
+# Python is pinned because the JAX/flax/grain stack moves quickly and 3.11 is what the training
+# host runs.  Everything else comes from pip: conda's own builds of the accelerator stack lag, and
+# Anaconda's base environment in particular ships a pyarrow/array_record pair that segfaults when
+# grain and pandas are both loaded -- which is precisely what a fresh environment avoids.
+name: csc
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - -e .[dev,analysis]

@@ -1,0 +1,2299 @@
+% $ biblatex auxiliary file $
+% $ biblatex bbl format version 3.2 $
+% Do not modify the above lines!
+%
+% This is an auxiliary file used by the 'biblatex' package.
+% This file may safely be deleted. It will be recreated as
+% required.
+%
+\begingroup
+\makeatletter
+\@ifundefined{ver@biblatex.sty}
+  {\@latex@error
+     {Missing 'biblatex' package}
+     {The bibliography requires the 'biblatex' package.}
+      \aftergroup\endinput}
+  {}
+\endgroup
+
+\datalist[entry]{nty/global//global/global}
+  \entry{allen1992orbital}{article}{}
+    \name{author}{4}{}{%
+      {{hash=AL}{%
+         family={Allen},
+         familyi={A\bibinitperiod},
+         given={Les},
+         giveni={L\bibinitperiod},
+      }}%
+      {{hash=BMW}{%
+         family={Beijersbergen},
+         familyi={B\bibinitperiod},
+         given={Marco\bibnamedelima W.},
+         giveni={M\bibinitperiod\bibinitdelim W\bibinitperiod},
+      }}%
+      {{hash=SRJ}{%
+         family={Spreeuw},
+         familyi={S\bibinitperiod},
+         given={R.\bibnamedelima J.},
+         giveni={R\bibinitperiod\bibinitdelim J\bibinitperiod},
+      }}%
+      {{hash=WJP}{%
+         family={Woerdman},
+         familyi={W\bibinitperiod},
+         given={J.\bibnamedelima P.},
+         giveni={J\bibinitperiod\bibinitdelim P\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{ALBMWSRJWJP1}
+    \strng{fullhash}{ALBMWSRJWJP1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{A}
+    \field{sortinithash}{A}
+    \verb{doi}
+    \verb 10.1103/PhysRevA.45.8185
+    \endverb
+    \field{number}{11}
+    \field{pages}{8185\bibrangedash 8189}
+    \field{title}{Orbital angular momentum of light and the transformation of
+  {L}aguerre--{G}aussian laser modes}
+    \field{volume}{45}
+    \field{journaltitle}{Phys. Rev. A}
+    \field{year}{1992}
+  \endentry
+
+  \entry{andrews2005laser}{book}{}
+    \name{author}{2}{}{%
+      {{hash=ALC}{%
+         family={Andrews},
+         familyi={A\bibinitperiod},
+         given={Larry\bibnamedelima C.},
+         giveni={L\bibinitperiod\bibinitdelim C\bibinitperiod},
+      }}%
+      {{hash=PRL}{%
+         family={Phillips},
+         familyi={P\bibinitperiod},
+         given={Ronald\bibnamedelima L.},
+         giveni={R\bibinitperiod\bibinitdelim L\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {SPIE Press}%
+    }
+    \strng{namehash}{ALCPRL1}
+    \strng{fullhash}{ALCPRL1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{A}
+    \field{sortinithash}{A}
+    \field{edition}{2nd}
+    \field{isbn}{9780819459480}
+    \field{title}{Laser Beam Propagation Through Random Media}
+    \field{volume}{PM152}
+    \list{location}{1}{%
+      {Bellingham, Washington, USA}%
+    }
+    \field{year}{2005}
+  \endentry
+
+  \entry{Svetlana2023}{article}{}
+    \name{author}{3}{}{%
+      {{hash=AZS}{%
+         family={Avramov-Zamurovic},
+         familyi={A\bibinithyphendelim Z\bibinitperiod},
+         given={Svetlana},
+         giveni={S\bibinitperiod},
+      }}%
+      {{hash=EJM}{%
+         family={Esposito},
+         familyi={E\bibinitperiod},
+         given={Joel\bibnamedelima M.},
+         giveni={J\bibinitperiod\bibinitdelim M\bibinitperiod},
+      }}%
+      {{hash=NC}{%
+         family={Nelson},
+         familyi={N\bibinitperiod},
+         given={Charles},
+         giveni={C\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Optica Publishing Group}%
+    }
+    \strng{namehash}{AZSEJMNC1}
+    \strng{fullhash}{AZSEJMNC1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{A}
+    \field{sortinithash}{A}
+    \verb{doi}
+    \verb 10.1364/JOSAA.474611
+    \endverb
+    \field{number}{1}
+    \field{pages}{64\bibrangedash 77}
+    \field{title}{Classifying beams carrying orbital angular momentum with
+  machine learning: tutorial}
+    \field{volume}{40}
+    \field{journaltitle}{J. Opt. Soc. Am. A}
+    \field{month}{01}
+    \field{year}{2023}
+  \endentry
+
+  \entry{ba2016layernorm}{misc}{}
+    \name{author}{3}{}{%
+      {{hash=BJL}{%
+         family={Ba},
+         familyi={B\bibinitperiod},
+         given={Jimmy\bibnamedelima Lei},
+         giveni={J\bibinitperiod\bibinitdelim L\bibinitperiod},
+      }}%
+      {{hash=KJR}{%
+         family={Kiros},
+         familyi={K\bibinitperiod},
+         given={Jamie\bibnamedelima Ryan},
+         giveni={J\bibinitperiod\bibinitdelim R\bibinitperiod},
+      }}%
+      {{hash=HGE}{%
+         family={Hinton},
+         familyi={H\bibinitperiod},
+         given={Geoffrey\bibnamedelima E.},
+         giveni={G\bibinitperiod\bibinitdelim E\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{BJLKJRHGE1}
+    \strng{fullhash}{BJLKJRHGE1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{B}
+    \field{sortinithash}{B}
+    \verb{eprint}
+    \verb 1607.06450
+    \endverb
+    \field{title}{Layer Normalization}
+    \field{eprinttype}{arXiv}
+    \field{eprintclass}{stat.ML}
+    \field{year}{2016}
+  \endentry
+
+  \entry{Borcea2020}{article}{}
+    \name{author}{3}{}{%
+      {{hash=BL}{%
+         family={Borcea},
+         familyi={B\bibinitperiod},
+         given={Liliana},
+         giveni={L\bibinitperiod},
+      }}%
+      {{hash=GJ}{%
+         family={Garnier},
+         familyi={G\bibinitperiod},
+         given={Josselin},
+         giveni={J\bibinitperiod},
+      }}%
+      {{hash=SK}{%
+         family={S{\o}lna},
+         familyi={S\bibinitperiod},
+         given={Knut},
+         giveni={K\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Optica Publishing Group}%
+    }
+    \strng{namehash}{BLGJSK1}
+    \strng{fullhash}{BLGJSK1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{B}
+    \field{sortinithash}{B}
+    \verb{doi}
+    \verb 10.1364/JOSAA.384007
+    \endverb
+    \field{number}{5}
+    \field{pages}{720\bibrangedash 730}
+    \field{title}{Multimode communication through the turbulent atmosphere}
+    \field{volume}{37}
+    \field{journaltitle}{J. Opt. Soc. Am. A}
+    \field{month}{05}
+    \field{year}{2020}
+  \endentry
+
+  \entry{bradbury2018jax}{misc}{}
+    \name{author}{11}{}{%
+      {{hash=BJ}{%
+         family={Bradbury},
+         familyi={B\bibinitperiod},
+         given={James},
+         giveni={J\bibinitperiod},
+      }}%
+      {{hash=FR}{%
+         family={Frostig},
+         familyi={F\bibinitperiod},
+         given={Roy},
+         giveni={R\bibinitperiod},
+      }}%
+      {{hash=HP}{%
+         family={Hawkins},
+         familyi={H\bibinitperiod},
+         given={Peter},
+         giveni={P\bibinitperiod},
+      }}%
+      {{hash=JMJ}{%
+         family={Johnson},
+         familyi={J\bibinitperiod},
+         given={Matthew\bibnamedelima James},
+         giveni={M\bibinitperiod\bibinitdelim J\bibinitperiod},
+      }}%
+      {{hash=LC}{%
+         family={Leary},
+         familyi={L\bibinitperiod},
+         given={Chris},
+         giveni={C\bibinitperiod},
+      }}%
+      {{hash=MD}{%
+         family={Maclaurin},
+         familyi={M\bibinitperiod},
+         given={Dougal},
+         giveni={D\bibinitperiod},
+      }}%
+      {{hash=NG}{%
+         family={Necula},
+         familyi={N\bibinitperiod},
+         given={George},
+         giveni={G\bibinitperiod},
+      }}%
+      {{hash=PA}{%
+         family={Paszke},
+         familyi={P\bibinitperiod},
+         given={Adam},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=VJ}{%
+         family={VanderPlas},
+         familyi={V\bibinitperiod},
+         given={Jake},
+         giveni={J\bibinitperiod},
+      }}%
+      {{hash=WMS}{%
+         family={Wanderman-Milne},
+         familyi={W\bibinithyphendelim M\bibinitperiod},
+         given={Skye},
+         giveni={S\bibinitperiod},
+      }}%
+      {{hash=ZQ}{%
+         family={Zhang},
+         familyi={Z\bibinitperiod},
+         given={Qiao},
+         giveni={Q\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{BJ+1}
+    \strng{fullhash}{BJFRHPJMJLCMDNGPAVJWMSZQ1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{B}
+    \field{sortinithash}{B}
+    \field{howpublished}{\url{http://github.com/jax-ml/jax}}
+    \field{title}{{JAX}: composable transformations of {Python}+{NumPy}
+  programs}
+    \field{year}{2018}
+  \endentry
+
+  \entry{cavers1991psam}{article}{}
+    \name{author}{1}{}{%
+      {{hash=CJK}{%
+         family={Cavers},
+         familyi={C\bibinitperiod},
+         given={James\bibnamedelima K.},
+         giveni={J\bibinitperiod\bibinitdelim K\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{CJK1}
+    \strng{fullhash}{CJK1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{C}
+    \field{sortinithash}{C}
+    \verb{doi}
+    \verb 10.1109/25.108378
+    \endverb
+    \field{number}{4}
+    \field{pages}{686\bibrangedash 693}
+    \field{title}{An analysis of pilot symbol assisted modulation for
+  {R}ayleigh fading channels}
+    \field{volume}{40}
+    \field{journaltitle}{IEEE Trans. Veh. Technol.}
+    \field{year}{1991}
+  \endentry
+
+  \entry{dai2020funnel}{inproceedings}{}
+    \name{author}{4}{}{%
+      {{hash=DZ}{%
+         family={Dai},
+         familyi={D\bibinitperiod},
+         given={Zihang},
+         giveni={Z\bibinitperiod},
+      }}%
+      {{hash=LG}{%
+         family={Lai},
+         familyi={L\bibinitperiod},
+         given={Guokun},
+         giveni={G\bibinitperiod},
+      }}%
+      {{hash=YY}{%
+         family={Yang},
+         familyi={Y\bibinitperiod},
+         given={Yiming},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=LQV}{%
+         family={Le},
+         familyi={L\bibinitperiod},
+         given={Quoc\bibnamedelima V.},
+         giveni={Q\bibinitperiod\bibinitdelim V\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Curran Associates Inc.}%
+    }
+    \strng{namehash}{DZLGYYLQV1}
+    \strng{fullhash}{DZLGYYLQV1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{D}
+    \field{sortinithash}{D}
+    \field{booktitle}{Advances in Neural Information Processing Systems}
+    \field{pages}{4271\bibrangedash 4282}
+    \field{title}{Funnel-transformer: filtering out sequential redundancy for
+  efficient language processing}
+    \field{volume}{33}
+    \field{year}{2020}
+  \endentry
+
+  \entry{darcet2024registers}{inproceedings}{}
+    \name{author}{4}{}{%
+      {{hash=DT}{%
+         family={Darcet},
+         familyi={D\bibinitperiod},
+         given={Timoth{\'e}e},
+         giveni={T\bibinitperiod},
+      }}%
+      {{hash=OM}{%
+         family={Oquab},
+         familyi={O\bibinitperiod},
+         given={Maxime},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=MJ}{%
+         family={Mairal},
+         familyi={M\bibinitperiod},
+         given={Julien},
+         giveni={J\bibinitperiod},
+      }}%
+      {{hash=BP}{%
+         family={Bojanowski},
+         familyi={B\bibinitperiod},
+         given={Piotr},
+         giveni={P\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{DTOMMJBP1}
+    \strng{fullhash}{DTOMMJBP1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{D}
+    \field{sortinithash}{D}
+    \field{booktitle}{International Conference on Learning Representations}
+    \field{title}{Vision Transformers Need Registers}
+    \verb{url}
+    \verb https://openreview.net/forum?id=2dnO3LLiJ1
+    \endverb
+    \field{year}{2024}
+  \endentry
+
+  \entry{dosovitskiy2021vit}{inproceedings}{}
+    \name{author}{12}{}{%
+      {{hash=DA}{%
+         family={Dosovitskiy},
+         familyi={D\bibinitperiod},
+         given={Alexey},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=BL}{%
+         family={Beyer},
+         familyi={B\bibinitperiod},
+         given={Lucas},
+         giveni={L\bibinitperiod},
+      }}%
+      {{hash=KA}{%
+         family={Kolesnikov},
+         familyi={K\bibinitperiod},
+         given={Alexander},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=WD}{%
+         family={Weissenborn},
+         familyi={W\bibinitperiod},
+         given={Dirk},
+         giveni={D\bibinitperiod},
+      }}%
+      {{hash=ZX}{%
+         family={Zhai},
+         familyi={Z\bibinitperiod},
+         given={Xiaohua},
+         giveni={X\bibinitperiod},
+      }}%
+      {{hash=UT}{%
+         family={Unterthiner},
+         familyi={U\bibinitperiod},
+         given={Thomas},
+         giveni={T\bibinitperiod},
+      }}%
+      {{hash=DM}{%
+         family={Dehghani},
+         familyi={D\bibinitperiod},
+         given={Mostafa},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=MM}{%
+         family={Minderer},
+         familyi={M\bibinitperiod},
+         given={Matthias},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=HG}{%
+         family={Heigold},
+         familyi={H\bibinitperiod},
+         given={Georg},
+         giveni={G\bibinitperiod},
+      }}%
+      {{hash=GS}{%
+         family={Gelly},
+         familyi={G\bibinitperiod},
+         given={Sylvain},
+         giveni={S\bibinitperiod},
+      }}%
+      {{hash=UJ}{%
+         family={Uszkoreit},
+         familyi={U\bibinitperiod},
+         given={Jakob},
+         giveni={J\bibinitperiod},
+      }}%
+      {{hash=HN}{%
+         family={Houlsby},
+         familyi={H\bibinitperiod},
+         given={Neil},
+         giveni={N\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{DA+1}
+    \strng{fullhash}{DABLKAWDZXUTDMMMHGGSUJHN1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{D}
+    \field{sortinithash}{D}
+    \field{booktitle}{International Conference on Learning Representations}
+    \field{title}{An Image is Worth 16x16 Words: Transformers for Image
+  Recognition at Scale}
+    \verb{url}
+    \verb https://openreview.net/forum?id=YicbFdNTTy
+    \endverb
+    \field{year}{2021}
+  \endentry
+
+  \entry{gu2024mamba}{inproceedings}{}
+    \name{author}{2}{}{%
+      {{hash=GA}{%
+         family={Gu},
+         familyi={G\bibinitperiod},
+         given={Albert},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=DT}{%
+         family={Dao},
+         familyi={D\bibinitperiod},
+         given={Tri},
+         giveni={T\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{GADT1}
+    \strng{fullhash}{GADT1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{G}
+    \field{sortinithash}{G}
+    \field{booktitle}{First Conference on Language Modeling (COLM)}
+    \field{title}{Mamba: Linear-Time Sequence Modeling with Selective State
+  Spaces}
+    \verb{url}
+    \verb https://arxiv.org/abs/2312.00752
+    \endverb
+    \field{year}{2024}
+  \endentry
+
+  \entry{he2016deep}{inproceedings}{}
+    \name{author}{4}{}{%
+      {{hash=HK}{%
+         family={He},
+         familyi={H\bibinitperiod},
+         given={Kaiming},
+         giveni={K\bibinitperiod},
+      }}%
+      {{hash=ZX}{%
+         family={Zhang},
+         familyi={Z\bibinitperiod},
+         given={Xiangyu},
+         giveni={X\bibinitperiod},
+      }}%
+      {{hash=RS}{%
+         family={Ren},
+         familyi={R\bibinitperiod},
+         given={Shaoqing},
+         giveni={S\bibinitperiod},
+      }}%
+      {{hash=SJ}{%
+         family={Sun},
+         familyi={S\bibinitperiod},
+         given={Jian},
+         giveni={J\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{HKZXRSSJ1}
+    \strng{fullhash}{HKZXRSSJ1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{H}
+    \field{sortinithash}{H}
+    \field{booktitle}{2016 IEEE Conference on Computer Vision and Pattern
+  Recognition (CVPR)}
+    \verb{doi}
+    \verb 10.1109/CVPR.2016.90
+    \endverb
+    \field{pages}{770\bibrangedash 778}
+    \field{title}{Deep Residual Learning for Image Recognition}
+    \field{year}{2016}
+  \endentry
+
+  \entry{heek2024flax}{misc}{}
+    \name{author}{7}{}{%
+      {{hash=HJ}{%
+         family={Heek},
+         familyi={H\bibinitperiod},
+         given={Jonathan},
+         giveni={J\bibinitperiod},
+      }}%
+      {{hash=LA}{%
+         family={Levskaya},
+         familyi={L\bibinitperiod},
+         given={Anselm},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=OA}{%
+         family={Oliver},
+         familyi={O\bibinitperiod},
+         given={Avital},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=RM}{%
+         family={Ritter},
+         familyi={R\bibinitperiod},
+         given={Marvin},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=RB}{%
+         family={Rondepierre},
+         familyi={R\bibinitperiod},
+         given={Bertrand},
+         giveni={B\bibinitperiod},
+      }}%
+      {{hash=SA}{%
+         family={Steiner},
+         familyi={S\bibinitperiod},
+         given={Andreas},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=vZM}{%
+         prefix={van},
+         prefixi={v\bibinitperiod},
+         family={Zee},
+         familyi={Z\bibinitperiod},
+         given={Marc},
+         giveni={M\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{HJ+1}
+    \strng{fullhash}{HJLAOARMRBSAZMv1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{H}
+    \field{sortinithash}{H}
+    \field{howpublished}{\url{http://github.com/google/flax}}
+    \field{title}{{Flax}: A neural network library and ecosystem for {JAX}}
+    \field{year}{2024}
+  \endentry
+
+  \entry{hendrycks2016gelu}{misc}{}
+    \name{author}{2}{}{%
+      {{hash=HD}{%
+         family={Hendrycks},
+         familyi={H\bibinitperiod},
+         given={Dan},
+         giveni={D\bibinitperiod},
+      }}%
+      {{hash=GK}{%
+         family={Gimpel},
+         familyi={G\bibinitperiod},
+         given={Kevin},
+         giveni={K\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{HDGK1}
+    \strng{fullhash}{HDGK1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{H}
+    \field{sortinithash}{H}
+    \verb{eprint}
+    \verb 1606.08415
+    \endverb
+    \field{title}{Gaussian Error Linear Units ({GELUs})}
+    \field{eprinttype}{arXiv}
+    \field{eprintclass}{cs.LG}
+    \field{year}{2016}
+  \endentry
+
+  \entry{Svetlana2024}{article}{}
+    \name{author}{5}{}{%
+      {{hash=JWA}{%
+         family={Jarrett},
+         familyi={J\bibinitperiod},
+         given={William\bibnamedelima A.},
+         giveni={W\bibinitperiod\bibinitdelim A\bibinitperiod},
+      }}%
+      {{hash=AZS}{%
+         family={Avramov-Zamurovic},
+         familyi={A\bibinithyphendelim Z\bibinitperiod},
+         given={Svetlana},
+         giveni={S\bibinitperiod},
+      }}%
+      {{hash=EJM}{%
+         family={Esposito},
+         familyi={E\bibinitperiod},
+         given={Joel\bibnamedelima M.},
+         giveni={J\bibinitperiod\bibinitdelim M\bibinitperiod},
+      }}%
+      {{hash=JKP}{%
+         family={Judd},
+         familyi={J\bibinitperiod},
+         given={K.\bibnamedelima Peter},
+         giveni={K\bibinitperiod\bibinitdelim P\bibinitperiod},
+      }}%
+      {{hash=NC}{%
+         family={Nelson},
+         familyi={N\bibinitperiod},
+         given={Charles},
+         giveni={C\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Optica Publishing Group}%
+    }
+    \strng{namehash}{JWA+1}
+    \strng{fullhash}{JWAAZSEJMJKPNC1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{J}
+    \field{sortinithash}{J}
+    \verb{doi}
+    \verb 10.1364/JOSAA.515096
+    \endverb
+    \field{number}{6}
+    \field{pages}{B1\bibrangedash B13}
+    \field{title}{Neural network classification of beams carrying orbital
+  angular momentum after propagating through controlled experimentally
+  generated optical turbulence}
+    \field{volume}{41}
+    \field{journaltitle}{J. Opt. Soc. Am. A}
+    \field{month}{06}
+    \field{year}{2024}
+  \endentry
+
+  \entry{korotkova2004model}{article}{}
+    \name{author}{3}{}{%
+      {{hash=KO}{%
+         family={Korotkova},
+         familyi={K\bibinitperiod},
+         given={Olga},
+         giveni={O\bibinitperiod},
+      }}%
+      {{hash=ALC}{%
+         family={Andrews},
+         familyi={A\bibinitperiod},
+         given={Larry\bibnamedelima C.},
+         giveni={L\bibinitperiod\bibinitdelim C\bibinitperiod},
+      }}%
+      {{hash=PRL}{%
+         family={Phillips},
+         familyi={P\bibinitperiod},
+         given={Ronald\bibnamedelima L.},
+         giveni={R\bibinitperiod\bibinitdelim L\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Society of Photo-Optical Instrumentation Engineers}%
+    }
+    \strng{namehash}{KOALCPRL1}
+    \strng{fullhash}{KOALCPRL1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{K}
+    \field{sortinithash}{K}
+    \verb{doi}
+    \verb 10.1117/1.1636185
+    \endverb
+    \field{number}{2}
+    \field{pages}{330\bibrangedash 341}
+    \field{title}{Model for a partially coherent {G}aussian beam in atmospheric
+  turbulence with application in Lasercom}
+    \field{volume}{43}
+    \field{journaltitle}{Opt. Eng.}
+    \field{year}{2004}
+  \endentry
+
+  \entry{krenn2014vienna}{article}{}
+    \name{author}{8}{}{%
+      {{hash=KM}{%
+         family={Krenn},
+         familyi={K\bibinitperiod},
+         given={Mario},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=FR}{%
+         family={Fickler},
+         familyi={F\bibinitperiod},
+         given={Robert},
+         giveni={R\bibinitperiod},
+      }}%
+      {{hash=FM}{%
+         family={Fink},
+         familyi={F\bibinitperiod},
+         given={Matthias},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=HJ}{%
+         family={Handsteiner},
+         familyi={H\bibinitperiod},
+         given={Johannes},
+         giveni={J\bibinitperiod},
+      }}%
+      {{hash=MM}{%
+         family={Malik},
+         familyi={M\bibinitperiod},
+         given={Mehul},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=ST}{%
+         family={Scheidl},
+         familyi={S\bibinitperiod},
+         given={Thomas},
+         giveni={T\bibinitperiod},
+      }}%
+      {{hash=UR}{%
+         family={Ursin},
+         familyi={U\bibinitperiod},
+         given={Rupert},
+         giveni={R\bibinitperiod},
+      }}%
+      {{hash=ZA}{%
+         family={Zeilinger},
+         familyi={Z\bibinitperiod},
+         given={Anton},
+         giveni={A\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{KM+1}
+    \strng{fullhash}{KMFRFMHJMMSTURZA1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{K}
+    \field{sortinithash}{K}
+    \verb{doi}
+    \verb 10.1088/1367-2630/16/11/113028
+    \endverb
+    \field{number}{11}
+    \field{pages}{113028}
+    \field{title}{Communication with spatially modulated light through
+  turbulent air across {V}ienna}
+    \field{volume}{16}
+    \field{journaltitle}{New J. Phys.}
+    \field{year}{2014}
+  \endentry
+
+  \entry{krizhevsky2012imagenet}{inproceedings}{}
+    \name{author}{3}{}{%
+      {{hash=KA}{%
+         family={Krizhevsky},
+         familyi={K\bibinitperiod},
+         given={Alex},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=SI}{%
+         family={Sutskever},
+         familyi={S\bibinitperiod},
+         given={Ilya},
+         giveni={I\bibinitperiod},
+      }}%
+      {{hash=HGE}{%
+         family={Hinton},
+         familyi={H\bibinitperiod},
+         given={Geoffrey\bibnamedelima E.},
+         giveni={G\bibinitperiod\bibinitdelim E\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Curran Associates Inc.}%
+    }
+    \strng{namehash}{KASIHGE1}
+    \strng{fullhash}{KASIHGE1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{K}
+    \field{sortinithash}{K}
+    \field{booktitle}{Advances in Neural Information Processing Systems}
+    \field{pages}{1097\bibrangedash 1105}
+    \field{title}{{ImageNet} Classification with Deep Convolutional Neural
+  Networks}
+    \field{volume}{25}
+    \field{year}{2012}
+  \endentry
+
+  \entry{li2021fno}{inproceedings}{}
+    \name{author}{7}{}{%
+      {{hash=LZ}{%
+         family={Li},
+         familyi={L\bibinitperiod},
+         given={Zongyi},
+         giveni={Z\bibinitperiod},
+      }}%
+      {{hash=KN}{%
+         family={Kovachki},
+         familyi={K\bibinitperiod},
+         given={Nikola},
+         giveni={N\bibinitperiod},
+      }}%
+      {{hash=AK}{%
+         family={Azizzadenesheli},
+         familyi={A\bibinitperiod},
+         given={Kamyar},
+         giveni={K\bibinitperiod},
+      }}%
+      {{hash=LB}{%
+         family={Liu},
+         familyi={L\bibinitperiod},
+         given={Burigede},
+         giveni={B\bibinitperiod},
+      }}%
+      {{hash=BK}{%
+         family={Bhattacharya},
+         familyi={B\bibinitperiod},
+         given={Kaushik},
+         giveni={K\bibinitperiod},
+      }}%
+      {{hash=SA}{%
+         family={Stuart},
+         familyi={S\bibinitperiod},
+         given={Andrew},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=AA}{%
+         family={Anandkumar},
+         familyi={A\bibinitperiod},
+         given={Anima},
+         giveni={A\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{LZ+1}
+    \strng{fullhash}{LZKNAKLBBKSAAA1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{L}
+    \field{sortinithash}{L}
+    \field{booktitle}{International Conference on Learning Representations}
+    \field{title}{{F}ourier Neural Operator for Parametric Partial Differential
+  Equations}
+    \verb{url}
+    \verb https://openreview.net/forum?id=c8P9NQVtmnO
+    \endverb
+    \field{year}{2021}
+  \endentry
+
+  \entry{liu2019dloam}{article}{}
+    \name{author}{10}{}{%
+      {{hash=LJ}{%
+         family={Liu},
+         familyi={L\bibinitperiod},
+         given={Junmin},
+         giveni={J\bibinitperiod},
+      }}%
+      {{hash=WP}{%
+         family={Wang},
+         familyi={W\bibinitperiod},
+         given={Peipei},
+         giveni={P\bibinitperiod},
+      }}%
+      {{hash=ZX}{%
+         family={Zhang},
+         familyi={Z\bibinitperiod},
+         given={Xiaoke},
+         giveni={X\bibinitperiod},
+      }}%
+      {{hash=HY}{%
+         family={He},
+         familyi={H\bibinitperiod},
+         given={Yanliang},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=ZX}{%
+         family={Zhou},
+         familyi={Z\bibinitperiod},
+         given={Xinxing},
+         giveni={X\bibinitperiod},
+      }}%
+      {{hash=YH}{%
+         family={Ye},
+         familyi={Y\bibinitperiod},
+         given={Huapeng},
+         giveni={H\bibinitperiod},
+      }}%
+      {{hash=LY}{%
+         family={Li},
+         familyi={L\bibinitperiod},
+         given={Ying},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=XS}{%
+         family={Xu},
+         familyi={X\bibinitperiod},
+         given={Shixiang},
+         giveni={S\bibinitperiod},
+      }}%
+      {{hash=CS}{%
+         family={Chen},
+         familyi={C\bibinitperiod},
+         given={Shuqing},
+         giveni={S\bibinitperiod},
+      }}%
+      {{hash=FD}{%
+         family={Fan},
+         familyi={F\bibinitperiod},
+         given={Dianyuan},
+         giveni={D\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{LJ+1}
+    \strng{fullhash}{LJWPZXHYZXYHLYXSCSFD1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{L}
+    \field{sortinithash}{L}
+    \verb{doi}
+    \verb 10.1364/OE.27.016671
+    \endverb
+    \field{number}{12}
+    \field{pages}{16671\bibrangedash 16688}
+    \field{title}{Deep learning based atmospheric turbulence compensation for
+  orbital angular momentum beam distortion and communication}
+    \field{volume}{27}
+    \field{journaltitle}{Opt. Express}
+    \field{year}{2019}
+  \endentry
+
+  \entry{liu2024vmamba}{inproceedings}{}
+    \name{author}{9}{}{%
+      {{hash=LY}{%
+         family={Liu},
+         familyi={L\bibinitperiod},
+         given={Yue},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=TY}{%
+         family={Tian},
+         familyi={T\bibinitperiod},
+         given={Yunjie},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=ZY}{%
+         family={Zhao},
+         familyi={Z\bibinitperiod},
+         given={Yuzhong},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=YH}{%
+         family={Yu},
+         familyi={Y\bibinitperiod},
+         given={Hongtian},
+         giveni={H\bibinitperiod},
+      }}%
+      {{hash=XL}{%
+         family={Xie},
+         familyi={X\bibinitperiod},
+         given={Lingxi},
+         giveni={L\bibinitperiod},
+      }}%
+      {{hash=WY}{%
+         family={Wang},
+         familyi={W\bibinitperiod},
+         given={Yaowei},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=YQ}{%
+         family={Ye},
+         familyi={Y\bibinitperiod},
+         given={Qixiang},
+         giveni={Q\bibinitperiod},
+      }}%
+      {{hash=JJ}{%
+         family={Jiao},
+         familyi={J\bibinitperiod},
+         given={Jianbin},
+         giveni={J\bibinitperiod},
+      }}%
+      {{hash=LY}{%
+         family={Liu},
+         familyi={L\bibinitperiod},
+         given={Yunfan},
+         giveni={Y\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{LY+1}
+    \strng{fullhash}{LYTYZYYHXLWYYQJJLY1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{L}
+    \field{sortinithash}{L}
+    \field{booktitle}{Advances in Neural Information Processing Systems}
+    \field{pages}{103031\bibrangedash 103063}
+    \field{title}{{VMamba}: Visual State Space Model}
+    \verb{url}
+    \verb https://arxiv.org/abs/2401.10166
+    \endverb
+    \field{volume}{37}
+    \field{year}{2024}
+  \endentry
+
+  \entry{liu2021swin}{inproceedings}{}
+    \name{author}{8}{}{%
+      {{hash=LZ}{%
+         family={Liu},
+         familyi={L\bibinitperiod},
+         given={Ze},
+         giveni={Z\bibinitperiod},
+      }}%
+      {{hash=LY}{%
+         family={Lin},
+         familyi={L\bibinitperiod},
+         given={Yutong},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=CY}{%
+         family={Cao},
+         familyi={C\bibinitperiod},
+         given={Yue},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=HH}{%
+         family={Hu},
+         familyi={H\bibinitperiod},
+         given={Han},
+         giveni={H\bibinitperiod},
+      }}%
+      {{hash=WY}{%
+         family={Wei},
+         familyi={W\bibinitperiod},
+         given={Yixuan},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=ZZ}{%
+         family={Zhang},
+         familyi={Z\bibinitperiod},
+         given={Zheng},
+         giveni={Z\bibinitperiod},
+      }}%
+      {{hash=LS}{%
+         family={Lin},
+         familyi={L\bibinitperiod},
+         given={Stephen},
+         giveni={S\bibinitperiod},
+      }}%
+      {{hash=GB}{%
+         family={Guo},
+         familyi={G\bibinitperiod},
+         given={Baining},
+         giveni={B\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{LZ+2}
+    \strng{fullhash}{LZLYCYHHWYZZLSGB1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{L}
+    \field{sortinithash}{L}
+    \field{booktitle}{2021 IEEE/CVF International Conference on Computer Vision
+  (ICCV)}
+    \verb{doi}
+    \verb 10.1109/ICCV48922.2021.00986
+    \endverb
+    \field{pages}{9992\bibrangedash 10002}
+    \field{title}{{Swin Transformer}: Hierarchical Vision Transformer using
+  Shifted Windows}
+    \field{year}{2021}
+  \endentry
+
+  \entry{liu2022convnet}{inproceedings}{}
+    \name{author}{6}{}{%
+      {{hash=LZ}{%
+         family={Liu},
+         familyi={L\bibinitperiod},
+         given={Zhuang},
+         giveni={Z\bibinitperiod},
+      }}%
+      {{hash=MH}{%
+         family={Mao},
+         familyi={M\bibinitperiod},
+         given={Hanzi},
+         giveni={H\bibinitperiod},
+      }}%
+      {{hash=WCY}{%
+         family={Wu},
+         familyi={W\bibinitperiod},
+         given={Chao-Yuan},
+         giveni={C\bibinithyphendelim Y\bibinitperiod},
+      }}%
+      {{hash=FC}{%
+         family={Feichtenhofer},
+         familyi={F\bibinitperiod},
+         given={Christoph},
+         giveni={C\bibinitperiod},
+      }}%
+      {{hash=DT}{%
+         family={Darrell},
+         familyi={D\bibinitperiod},
+         given={Trevor},
+         giveni={T\bibinitperiod},
+      }}%
+      {{hash=XS}{%
+         family={Xie},
+         familyi={X\bibinitperiod},
+         given={Saining},
+         giveni={S\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{LZ+3}
+    \strng{fullhash}{LZMHWCYFCDTXS1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{L}
+    \field{sortinithash}{L}
+    \field{booktitle}{2022 IEEE/CVF Conference on Computer Vision and Pattern
+  Recognition (CVPR)}
+    \verb{doi}
+    \verb 10.1109/CVPR52688.2022.01167
+    \endverb
+    \field{pages}{11966\bibrangedash 11976}
+    \field{title}{A {ConvNet} for the 2020s}
+    \field{year}{2022}
+  \endentry
+
+  \entry{loshchilov2019adamw}{inproceedings}{}
+    \name{author}{2}{}{%
+      {{hash=LI}{%
+         family={Loshchilov},
+         familyi={L\bibinitperiod},
+         given={Ilya},
+         giveni={I\bibinitperiod},
+      }}%
+      {{hash=HF}{%
+         family={Hutter},
+         familyi={H\bibinitperiod},
+         given={Frank},
+         giveni={F\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{LIHF1}
+    \strng{fullhash}{LIHF1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{L}
+    \field{sortinithash}{L}
+    \field{booktitle}{International Conference on Learning Representations}
+    \field{title}{Decoupled Weight Decay Regularization}
+    \verb{url}
+    \verb https://openreview.net/forum?id=Bkg6RiCqY7
+    \endverb
+    \field{year}{2019}
+  \endentry
+
+  \entry{loshchilov2017sgdr}{inproceedings}{}
+    \name{author}{2}{}{%
+      {{hash=LI}{%
+         family={Loshchilov},
+         familyi={L\bibinitperiod},
+         given={Ilya},
+         giveni={I\bibinitperiod},
+      }}%
+      {{hash=HF}{%
+         family={Hutter},
+         familyi={H\bibinitperiod},
+         given={Frank},
+         giveni={F\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{LIHF1}
+    \strng{fullhash}{LIHF1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{L}
+    \field{sortinithash}{L}
+    \field{booktitle}{International Conference on Learning Representations}
+    \field{title}{{SGDR}: Stochastic Gradient Descent with Warm Restarts}
+    \verb{url}
+    \verb https://openreview.net/forum?id=Skq89Scxx
+    \endverb
+    \field{year}{2017}
+  \endentry
+
+  \entry{ma2018shufflenetv2}{inproceedings}{}
+    \name{author}{4}{}{%
+      {{hash=MN}{%
+         family={Ma},
+         familyi={M\bibinitperiod},
+         given={Ningning},
+         giveni={N\bibinitperiod},
+      }}%
+      {{hash=ZX}{%
+         family={Zhang},
+         familyi={Z\bibinitperiod},
+         given={Xiangyu},
+         giveni={X\bibinitperiod},
+      }}%
+      {{hash=ZHT}{%
+         family={Zheng},
+         familyi={Z\bibinitperiod},
+         given={Hai-Tao},
+         giveni={H\bibinithyphendelim T\bibinitperiod},
+      }}%
+      {{hash=SJ}{%
+         family={Sun},
+         familyi={S\bibinitperiod},
+         given={Jian},
+         giveni={J\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Springer}%
+    }
+    \strng{namehash}{MNZXZHTSJ1}
+    \strng{fullhash}{MNZXZHTSJ1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{M}
+    \field{sortinithash}{M}
+    \field{booktitle}{Computer Vision -- ECCV 2018}
+    \verb{doi}
+    \verb 10.1007/978-3-030-01264-9_8
+    \endverb
+    \field{pages}{122\bibrangedash 138}
+    \field{series}{Lecture Notes in Computer Science}
+    \field{title}{{ShuffleNet V2}: Practical Guidelines for Efficient {CNN}
+  Architecture Design}
+    \field{volume}{11218}
+    \field{year}{2018}
+  \endentry
+
+  \entry{nair2024estimating}{article}{}
+    \name{author}{3}{}{%
+      {{hash=NA}{%
+         family={Nair},
+         familyi={N\bibinitperiod},
+         given={Anjali},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=LQ}{%
+         family={Li},
+         familyi={L\bibinitperiod},
+         given={Qin},
+         giveni={Q\bibinitperiod},
+      }}%
+      {{hash=SSN}{%
+         family={Stechmann},
+         familyi={S\bibinitperiod},
+         given={Samuel\bibnamedelima N.},
+         giveni={S\bibinitperiod\bibinitdelim N\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Optica Publishing Group}%
+    }
+    \strng{namehash}{NALQSSN1}
+    \strng{fullhash}{NALQSSN1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{N}
+    \field{sortinithash}{N}
+    \verb{doi}
+    \verb 10.1364/JOSAA.518013
+    \endverb
+    \field{number}{6}
+    \field{pages}{B73\bibrangedash B84}
+    \field{title}{Estimating the time-evolving refractivity of a turbulent
+  medium using optical beam measurements: a data assimilation approach}
+    \field{volume}{41}
+    \field{journaltitle}{J. Opt. Soc. Am. A}
+    \field{year}{2024}
+  \endentry
+
+  \entry{nair2023scintillation}{article}{}
+    \name{author}{3}{}{%
+      {{hash=NA}{%
+         family={Nair},
+         familyi={N\bibinitperiod},
+         given={Anjali},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=LQ}{%
+         family={Li},
+         familyi={L\bibinitperiod},
+         given={Qin},
+         giveni={Q\bibinitperiod},
+      }}%
+      {{hash=SSN}{%
+         family={Stechmann},
+         familyi={S\bibinitperiod},
+         given={Samuel\bibnamedelima N.},
+         giveni={S\bibinitperiod\bibinitdelim N\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Optica Publishing Group}%
+    }
+    \strng{namehash}{NALQSSN1}
+    \strng{fullhash}{NALQSSN1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{N}
+    \field{sortinithash}{N}
+    \verb{doi}
+    \verb 10.1364/OL.492565
+    \endverb
+    \field{number}{15}
+    \field{pages}{3865\bibrangedash 3868}
+    \field{title}{Scintillation minimization versus intensity maximization in
+  optimal beams}
+    \field{volume}{48}
+    \field{journaltitle}{Opt. Lett.}
+    \field{year}{2023}
+  \endentry
+
+  \entry{OMalley2026}{article}{}
+    \name{author}{7}{}{%
+      {{hash=OO}{%
+         family={O'Malley},
+         familyi={O\bibinitperiod},
+         given={Owen},
+         giveni={O\bibinitperiod},
+      }}%
+      {{hash=AZS}{%
+         family={Avramov-Zamurovic},
+         familyi={A\bibinithyphendelim Z\bibinitperiod},
+         given={Svetlana},
+         giveni={S\bibinitperiod},
+      }}%
+      {{hash=DD}{%
+         family={Dastrup},
+         familyi={D\bibinitperiod},
+         given={Daisy},
+         giveni={D\bibinitperiod},
+      }}%
+      {{hash=FN}{%
+         family={Ferlic},
+         familyi={F\bibinitperiod},
+         given={Nathaniel},
+         giveni={N\bibinitperiod},
+      }}%
+      {{hash=LM}{%
+         family={Lavery},
+         familyi={L\bibinitperiod},
+         given={Martin},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=SV}{%
+         family={Sivaprakasam},
+         familyi={S\bibinitperiod},
+         given={Vasanthi},
+         giveni={V\bibinitperiod},
+      }}%
+      {{hash=JKP}{%
+         family={Judd},
+         familyi={J\bibinitperiod},
+         given={K.\bibnamedelima Peter},
+         giveni={K\bibinitperiod\bibinitdelim P\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Optica Publishing Group}%
+    }
+    \strng{namehash}{OO+1}
+    \strng{fullhash}{OOAZSDDFNLMSVJKP1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{O}
+    \field{sortinithash}{O}
+    \verb{doi}
+    \verb 10.1364/JOSAA.600545
+    \endverb
+    \field{number}{7}
+    \field{pages}{C105\bibrangedash C113}
+    \field{title}{Multimodal sensing of underwater optical turbulence using
+  beams carrying orbital angular momentum, part 2: deep learning
+  classification}
+    \field{volume}{43}
+    \field{journaltitle}{J. Opt. Soc. Am. A}
+    \field{month}{07}
+    \field{year}{2026}
+  \endentry
+
+  \entry{peebles2023dit}{inproceedings}{}
+    \name{author}{2}{}{%
+      {{hash=PW}{%
+         family={Peebles},
+         familyi={P\bibinitperiod},
+         given={William},
+         giveni={W\bibinitperiod},
+      }}%
+      {{hash=XS}{%
+         family={Xie},
+         familyi={X\bibinitperiod},
+         given={Saining},
+         giveni={S\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{PWXS1}
+    \strng{fullhash}{PWXS1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{P}
+    \field{sortinithash}{P}
+    \field{booktitle}{2023 IEEE/CVF International Conference on Computer Vision
+  (ICCV)}
+    \verb{doi}
+    \verb 10.1109/ICCV51070.2023.00387
+    \endverb
+    \field{pages}{4195\bibrangedash 4205}
+    \field{title}{Scalable Diffusion Models with Transformers}
+    \field{year}{2023}
+  \endentry
+
+  \entry{FiLM_paper2018}{inproceedings}{}
+    \name{author}{5}{}{%
+      {{hash=PE}{%
+         family={Perez},
+         familyi={P\bibinitperiod},
+         given={Ethan},
+         giveni={E\bibinitperiod},
+      }}%
+      {{hash=SF}{%
+         family={Strub},
+         familyi={S\bibinitperiod},
+         given={Florian},
+         giveni={F\bibinitperiod},
+      }}%
+      {{hash=dVH}{%
+         prefix={de},
+         prefixi={d\bibinitperiod},
+         family={Vries},
+         familyi={V\bibinitperiod},
+         given={Harm},
+         giveni={H\bibinitperiod},
+      }}%
+      {{hash=DV}{%
+         family={Dumoulin},
+         familyi={D\bibinitperiod},
+         given={Vincent},
+         giveni={V\bibinitperiod},
+      }}%
+      {{hash=CA}{%
+         family={Courville},
+         familyi={C\bibinitperiod},
+         given={Aaron},
+         giveni={A\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {AAAI Press}%
+    }
+    \strng{namehash}{PE+1}
+    \strng{fullhash}{PESFVHdDVCA1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{P}
+    \field{sortinithash}{P}
+    \field{booktitle}{Proceedings of the Thirty-Second AAAI Conference on
+  Artificial Intelligence}
+    \field{pages}{3942\bibrangedash 3951}
+    \field{title}{{FiLM}: visual reasoning with a general conditioning layer}
+    \field{year}{2018}
+  \endentry
+
+  \entry{rabinovich2015free}{article}{}
+    \true{moreauthor}
+    \true{morelabelname}
+    \name{author}{10}{}{%
+      {{hash=RWS}{%
+         family={Rabinovich},
+         familyi={R\bibinitperiod},
+         given={William\bibnamedelima S.},
+         giveni={W\bibinitperiod\bibinitdelim S\bibinitperiod},
+      }}%
+      {{hash=MCI}{%
+         family={Moore},
+         familyi={M\bibinitperiod},
+         given={C.\bibnamedelima I.},
+         giveni={C\bibinitperiod\bibinitdelim I\bibinitperiod},
+      }}%
+      {{hash=MR}{%
+         family={Mahon},
+         familyi={M\bibinitperiod},
+         given={R.},
+         giveni={R\bibinitperiod},
+      }}%
+      {{hash=GPG}{%
+         family={Goetz},
+         familyi={G\bibinitperiod},
+         given={P.\bibnamedelima G.},
+         giveni={P\bibinitperiod\bibinitdelim G\bibinitperiod},
+      }}%
+      {{hash=BHR}{%
+         family={Burris},
+         familyi={B\bibinitperiod},
+         given={H.\bibnamedelima R.},
+         giveni={H\bibinitperiod\bibinitdelim R\bibinitperiod},
+      }}%
+      {{hash=FMS}{%
+         family={Ferraro},
+         familyi={F\bibinitperiod},
+         given={M.\bibnamedelima S.},
+         giveni={M\bibinitperiod\bibinitdelim S\bibinitperiod},
+      }}%
+      {{hash=MJL}{%
+         family={Murphy},
+         familyi={M\bibinitperiod},
+         given={J.\bibnamedelima L.},
+         giveni={J\bibinitperiod\bibinitdelim L\bibinitperiod},
+      }}%
+      {{hash=TLM}{%
+         family={Thomas},
+         familyi={T\bibinitperiod},
+         given={L.\bibnamedelima M.},
+         giveni={L\bibinitperiod\bibinitdelim M\bibinitperiod},
+      }}%
+      {{hash=GGC}{%
+         family={Gilbreath},
+         familyi={G\bibinitperiod},
+         given={G.\bibnamedelima C.},
+         giveni={G\bibinitperiod\bibinitdelim C\bibinitperiod},
+      }}%
+      {{hash=VM}{%
+         family={Vilcheck},
+         familyi={V\bibinitperiod},
+         given={M.},
+         giveni={M\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Optical Society of America}%
+    }
+    \strng{namehash}{RWS+1}
+    \strng{fullhash}{RWSMCIMRGPGBHRFMSMJLTLMGGCVM+1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{R}
+    \field{sortinithash}{R}
+    \verb{doi}
+    \verb 10.1364/AO.54.00F189
+    \endverb
+    \field{number}{31}
+    \field{pages}{F189\bibrangedash F200}
+    \field{title}{Free-space optical communications research and demonstrations
+  at the {US} {N}aval {R}esearch {L}aboratory}
+    \field{volume}{54}
+    \field{journaltitle}{Appl. Opt.}
+    \field{year}{2015}
+  \endentry
+
+  \entry{Radwan2026}{article}{}
+    \name{author}{2}{}{%
+      {{hash=RMS}{%
+         family={Radwan},
+         familyi={R\bibinitperiod},
+         given={Mohamed\bibnamedelima Sadek},
+         giveni={M\bibinitperiod\bibinitdelim S\bibinitperiod},
+      }}%
+      {{hash=BP}{%
+         family={Bienstman},
+         familyi={B\bibinitperiod},
+         given={Peter},
+         giveni={P\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{RMSBP1}
+    \strng{fullhash}{RMSBP1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{R}
+    \field{sortinithash}{R}
+    \verb{doi}
+    \verb 10.1038/s41598-026-66005-2
+    \endverb
+    \field{title}{Pilot-assisted optical extreme learning architecture for
+  turbulence-resilient {OAM} demultiplexing in free-space optical links}
+    \field{journaltitle}{Scientific Reports}
+    \field{month}{08}
+    \field{year}{2026}
+  \endentry
+
+  \entry{ren2014aooam}{article}{}
+    \name{author}{13}{}{%
+      {{hash=RY}{%
+         family={Ren},
+         familyi={R\bibinitperiod},
+         given={Yongxiong},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=XG}{%
+         family={Xie},
+         familyi={X\bibinitperiod},
+         given={Guodong},
+         giveni={G\bibinitperiod},
+      }}%
+      {{hash=HH}{%
+         family={Huang},
+         familyi={H\bibinitperiod},
+         given={Hao},
+         giveni={H\bibinitperiod},
+      }}%
+      {{hash=AN}{%
+         family={Ahmed},
+         familyi={A\bibinitperiod},
+         given={Nisar},
+         giveni={N\bibinitperiod},
+      }}%
+      {{hash=YY}{%
+         family={Yan},
+         familyi={Y\bibinitperiod},
+         given={Yan},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=LL}{%
+         family={Li},
+         familyi={L\bibinitperiod},
+         given={Long},
+         giveni={L\bibinitperiod},
+      }}%
+      {{hash=BC}{%
+         family={Bao},
+         familyi={B\bibinitperiod},
+         given={Changjing},
+         giveni={C\bibinitperiod},
+      }}%
+      {{hash=LMPJ}{%
+         family={Lavery},
+         familyi={L\bibinitperiod},
+         given={Martin P.\bibnamedelima J.},
+         giveni={M\bibinitperiod\bibinitdelim P\bibinitperiod\bibinitdelim
+  J\bibinitperiod},
+      }}%
+      {{hash=TM}{%
+         family={Tur},
+         familyi={T\bibinitperiod},
+         given={Moshe},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=NMA}{%
+         family={Neifeld},
+         familyi={N\bibinitperiod},
+         given={Mark\bibnamedelima A.},
+         giveni={M\bibinitperiod\bibinitdelim A\bibinitperiod},
+      }}%
+      {{hash=BRW}{%
+         family={Boyd},
+         familyi={B\bibinitperiod},
+         given={Robert\bibnamedelima W.},
+         giveni={R\bibinitperiod\bibinitdelim W\bibinitperiod},
+      }}%
+      {{hash=SJH}{%
+         family={Shapiro},
+         familyi={S\bibinitperiod},
+         given={Jeffrey\bibnamedelima H.},
+         giveni={J\bibinitperiod\bibinitdelim H\bibinitperiod},
+      }}%
+      {{hash=WAE}{%
+         family={Willner},
+         familyi={W\bibinitperiod},
+         given={Alan\bibnamedelima E.},
+         giveni={A\bibinitperiod\bibinitdelim E\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{RY+1}
+    \strng{fullhash}{RYXGHHANYYLLBCLMPJTMNMABRWSJHWAE1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{R}
+    \field{sortinithash}{R}
+    \verb{doi}
+    \verb 10.1364/OPTICA.1.000376
+    \endverb
+    \field{number}{6}
+    \field{pages}{376\bibrangedash 382}
+    \field{title}{Adaptive-optics-based simultaneous pre- and post-turbulence
+  compensation of multiple orbital-angular-momentum beams in a bidirectional
+  free-space optical link}
+    \field{volume}{1}
+    \field{journaltitle}{Optica}
+    \field{year}{2014}
+  \endentry
+
+  \entry{tolstikhin2021mixer}{inproceedings}{}
+    \name{author}{12}{}{%
+      {{hash=TI}{%
+         family={Tolstikhin},
+         familyi={T\bibinitperiod},
+         given={Ilya},
+         giveni={I\bibinitperiod},
+      }}%
+      {{hash=HN}{%
+         family={Houlsby},
+         familyi={H\bibinitperiod},
+         given={Neil},
+         giveni={N\bibinitperiod},
+      }}%
+      {{hash=KA}{%
+         family={Kolesnikov},
+         familyi={K\bibinitperiod},
+         given={Alexander},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=BL}{%
+         family={Beyer},
+         familyi={B\bibinitperiod},
+         given={Lucas},
+         giveni={L\bibinitperiod},
+      }}%
+      {{hash=ZX}{%
+         family={Zhai},
+         familyi={Z\bibinitperiod},
+         given={Xiaohua},
+         giveni={X\bibinitperiod},
+      }}%
+      {{hash=UT}{%
+         family={Unterthiner},
+         familyi={U\bibinitperiod},
+         given={Thomas},
+         giveni={T\bibinitperiod},
+      }}%
+      {{hash=YJ}{%
+         family={Yung},
+         familyi={Y\bibinitperiod},
+         given={Jessica},
+         giveni={J\bibinitperiod},
+      }}%
+      {{hash=SA}{%
+         family={Steiner},
+         familyi={S\bibinitperiod},
+         given={Andreas},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=KD}{%
+         family={Keysers},
+         familyi={K\bibinitperiod},
+         given={Daniel},
+         giveni={D\bibinitperiod},
+      }}%
+      {{hash=UJ}{%
+         family={Uszkoreit},
+         familyi={U\bibinitperiod},
+         given={Jakob},
+         giveni={J\bibinitperiod},
+      }}%
+      {{hash=LM}{%
+         family={Lucic},
+         familyi={L\bibinitperiod},
+         given={Mario},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=DA}{%
+         family={Dosovitskiy},
+         familyi={D\bibinitperiod},
+         given={Alexey},
+         giveni={A\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Curran Associates Inc.}%
+    }
+    \strng{namehash}{TI+1}
+    \strng{fullhash}{TIHNKABLZXUTYJSAKDUJLMDA1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{T}
+    \field{sortinithash}{T}
+    \field{booktitle}{Advances in Neural Information Processing Systems}
+    \field{pages}{24261\bibrangedash 24272}
+    \field{title}{{MLP-Mixer}: an all-{MLP} architecture for vision}
+    \field{volume}{34}
+    \field{year}{2021}
+  \endentry
+
+  \entry{touvron2021cait}{inproceedings}{}
+    \name{author}{5}{}{%
+      {{hash=TH}{%
+         family={Touvron},
+         familyi={T\bibinitperiod},
+         given={Hugo},
+         giveni={H\bibinitperiod},
+      }}%
+      {{hash=CM}{%
+         family={Cord},
+         familyi={C\bibinitperiod},
+         given={Matthieu},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=SA}{%
+         family={Sablayrolles},
+         familyi={S\bibinitperiod},
+         given={Alexandre},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=SG}{%
+         family={Synnaeve},
+         familyi={S\bibinitperiod},
+         given={Gabriel},
+         giveni={G\bibinitperiod},
+      }}%
+      {{hash=JH}{%
+         family={J{\'e}gou},
+         familyi={J\bibinitperiod},
+         given={Herv{\'e}},
+         giveni={H\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{TH+1}
+    \strng{fullhash}{THCMSASGJH1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{T}
+    \field{sortinithash}{T}
+    \field{booktitle}{2021 IEEE/CVF International Conference on Computer Vision
+  (ICCV)}
+    \verb{doi}
+    \verb 10.1109/ICCV48922.2021.00010
+    \endverb
+    \field{pages}{32\bibrangedash 42}
+    \field{title}{Going deeper with Image Transformers}
+    \field{year}{2021}
+  \endentry
+
+  \entry{Trichili2016}{article}{}
+    \name{author}{5}{}{%
+      {{hash=TA}{%
+         family={Trichili},
+         familyi={T\bibinitperiod},
+         given={Abderrahmen},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=BSA}{%
+         family={Ben\bibnamedelima Salem},
+         familyi={B\bibinitperiod\bibinitdelim S\bibinitperiod},
+         given={Amine},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=DA}{%
+         family={Dudley},
+         familyi={D\bibinitperiod},
+         given={Angela},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=ZM}{%
+         family={Zghal},
+         familyi={Z\bibinitperiod},
+         given={Mourad},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=FA}{%
+         family={Forbes},
+         familyi={F\bibinitperiod},
+         given={Andrew},
+         giveni={A\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Optica Publishing Group}%
+    }
+    \strng{namehash}{TA+1}
+    \strng{fullhash}{TABSADAZMFA1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{T}
+    \field{sortinithash}{T}
+    \verb{doi}
+    \verb 10.1364/OL.41.003086
+    \endverb
+    \field{number}{13}
+    \field{pages}{3086\bibrangedash 3089}
+    \field{title}{Encoding information using {L}aguerre--{G}aussian modes over
+  free space turbulence media}
+    \field{volume}{41}
+    \field{journaltitle}{Opt. Lett.}
+    \field{month}{07}
+    \field{year}{2016}
+  \endentry
+
+  \entry{tyson2015principles}{book}{}
+    \name{author}{2}{}{%
+      {{hash=TRK}{%
+         family={Tyson},
+         familyi={T\bibinitperiod},
+         given={Robert\bibnamedelima K.},
+         giveni={R\bibinitperiod\bibinitdelim K\bibinitperiod},
+      }}%
+      {{hash=FBW}{%
+         family={Frazier},
+         familyi={F\bibinitperiod},
+         given={Benjamin\bibnamedelima West},
+         giveni={B\bibinitperiod\bibinitdelim W\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {CRC Press}%
+    }
+    \strng{namehash}{TRKFBW1}
+    \strng{fullhash}{TRKFBW1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{T}
+    \field{sortinithash}{T}
+    \field{edition}{5th}
+    \field{isbn}{9780367690489}
+    \field{title}{Principles of Adaptive Optics}
+    \field{year}{2022}
+  \endentry
+
+  \entry{wang2026}{article}{}
+    \name{author}{4}{}{%
+      {{hash=WA}{%
+         family={Wang},
+         familyi={W\bibinitperiod},
+         given={Aokun},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=NA}{%
+         family={Nair},
+         familyi={N\bibinitperiod},
+         given={Anjali},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=WZ}{%
+         family={Wang},
+         familyi={W\bibinitperiod},
+         given={Zhongjian},
+         giveni={Z\bibinitperiod},
+      }}%
+      {{hash=BG}{%
+         family={Bal},
+         familyi={B\bibinitperiod},
+         given={Guillaume},
+         giveni={G\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Optica Publishing Group}%
+    }
+    \strng{namehash}{WANAWZBG1}
+    \strng{fullhash}{WANAWZBG1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{W}
+    \field{sortinithash}{W}
+    \verb{doi}
+    \verb 10.1364/JOSAA.600455
+    \endverb
+    \field{number}{7}
+    \field{pages}{C61\bibrangedash C70}
+    \field{title}{{ML}-based approach to the classification and generation of
+  structured light propagation in turbulent media}
+    \field{volume}{43}
+    \field{journaltitle}{J. Opt. Soc. Am. A}
+    \field{month}{07}
+    \field{year}{2026}
+  \endentry
+
+  \entry{wu2018group}{inproceedings}{}
+    \name{author}{2}{}{%
+      {{hash=WY}{%
+         family={Wu},
+         familyi={W\bibinitperiod},
+         given={Yuxin},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=HK}{%
+         family={He},
+         familyi={H\bibinitperiod},
+         given={Kaiming},
+         giveni={K\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Springer}%
+    }
+    \strng{namehash}{WYHK1}
+    \strng{fullhash}{WYHK1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{W}
+    \field{sortinithash}{W}
+    \field{booktitle}{Computer Vision -- ECCV 2018}
+    \verb{doi}
+    \verb 10.1007/978-3-030-01261-8_1
+    \endverb
+    \field{pages}{3\bibrangedash 19}
+    \field{title}{Group Normalization}
+    \field{year}{2018}
+  \endentry
+
+  \entry{Zaheer2017}{inproceedings}{}
+    \name{author}{6}{}{%
+      {{hash=ZM}{%
+         family={Zaheer},
+         familyi={Z\bibinitperiod},
+         given={Manzil},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=KS}{%
+         family={Kottur},
+         familyi={K\bibinitperiod},
+         given={Satwik},
+         giveni={S\bibinitperiod},
+      }}%
+      {{hash=RS}{%
+         family={Ravanbakhsh},
+         familyi={R\bibinitperiod},
+         given={Siamak},
+         giveni={S\bibinitperiod},
+      }}%
+      {{hash=PB}{%
+         family={P{\'o}czos},
+         familyi={P\bibinitperiod},
+         given={Barnab{\'a}s},
+         giveni={B\bibinitperiod},
+      }}%
+      {{hash=SR}{%
+         family={Salakhutdinov},
+         familyi={S\bibinitperiod},
+         given={Ruslan},
+         giveni={R\bibinitperiod},
+      }}%
+      {{hash=SAJ}{%
+         family={Smola},
+         familyi={S\bibinitperiod},
+         given={Alexander\bibnamedelima J.},
+         giveni={A\bibinitperiod\bibinitdelim J\bibinitperiod},
+      }}%
+    }
+    \list{publisher}{1}{%
+      {Curran Associates Inc.}%
+    }
+    \strng{namehash}{ZM+1}
+    \strng{fullhash}{ZMKSRSPBSRSAJ1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{Z}
+    \field{sortinithash}{Z}
+    \field{booktitle}{Advances in Neural Information Processing Systems}
+    \field{pages}{3394\bibrangedash 3404}
+    \field{title}{Deep Sets}
+    \field{volume}{30}
+    \field{year}{2017}
+  \endentry
+
+  \entry{Zhang2021}{article}{}
+    \name{author}{18}{}{%
+      {{hash=ZR}{%
+         family={Zhang},
+         familyi={Z\bibinitperiod},
+         given={Runzhou},
+         giveni={R\bibinitperiod},
+      }}%
+      {{hash=HN}{%
+         family={Hu},
+         familyi={H\bibinitperiod},
+         given={Nanzhe},
+         giveni={N\bibinitperiod},
+      }}%
+      {{hash=ZH}{%
+         family={Zhou},
+         familyi={Z\bibinitperiod},
+         given={Huibin},
+         giveni={H\bibinitperiod},
+      }}%
+      {{hash=ZK}{%
+         family={Zou},
+         familyi={Z\bibinitperiod},
+         given={Kaiheng},
+         giveni={K\bibinitperiod},
+      }}%
+      {{hash=SX}{%
+         family={Su},
+         familyi={S\bibinitperiod},
+         given={Xinzhou},
+         giveni={X\bibinitperiod},
+      }}%
+      {{hash=ZY}{%
+         family={Zhou},
+         familyi={Z\bibinitperiod},
+         given={Yiyu},
+         giveni={Y\bibinitperiod},
+      }}%
+      {{hash=SH}{%
+         family={Song},
+         familyi={S\bibinitperiod},
+         given={Haoqian},
+         giveni={H\bibinitperiod},
+      }}%
+      {{hash=PK}{%
+         family={Pang},
+         familyi={P\bibinitperiod},
+         given={Kai},
+         giveni={K\bibinitperiod},
+      }}%
+      {{hash=SH}{%
+         family={Song},
+         familyi={S\bibinitperiod},
+         given={Hao},
+         giveni={H\bibinitperiod},
+      }}%
+      {{hash=MA}{%
+         family={Minoofar},
+         familyi={M\bibinitperiod},
+         given={Amir},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=ZZ}{%
+         family={Zhao},
+         familyi={Z\bibinitperiod},
+         given={Zhe},
+         giveni={Z\bibinitperiod},
+      }}%
+      {{hash=LC}{%
+         family={Liu},
+         familyi={L\bibinitperiod},
+         given={Cong},
+         giveni={C\bibinitperiod},
+      }}%
+      {{hash=MK}{%
+         family={Manukyan},
+         familyi={M\bibinitperiod},
+         given={Karapet},
+         giveni={K\bibinitperiod},
+      }}%
+      {{hash=AA}{%
+         family={Almaiman},
+         familyi={A\bibinitperiod},
+         given={Ahmed},
+         giveni={A\bibinitperiod},
+      }}%
+      {{hash=LB}{%
+         family={Lynn},
+         familyi={L\bibinitperiod},
+         given={Brittany},
+         giveni={B\bibinitperiod},
+      }}%
+      {{hash=BRW}{%
+         family={Boyd},
+         familyi={B\bibinitperiod},
+         given={Robert\bibnamedelima W.},
+         giveni={R\bibinitperiod\bibinitdelim W\bibinitperiod},
+      }}%
+      {{hash=TM}{%
+         family={Tur},
+         familyi={T\bibinitperiod},
+         given={Moshe},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=WAE}{%
+         family={Willner},
+         familyi={W\bibinitperiod},
+         given={Alan\bibnamedelima E.},
+         giveni={A\bibinitperiod\bibinitdelim E\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{ZR+1}
+    \strng{fullhash}{ZRHNZHZKSXZYSHPKSHMAZZLCMKAALBBRWTMWAE1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{Z}
+    \field{sortinithash}{Z}
+    \verb{doi}
+    \verb 10.1038/s41566-021-00877-w
+    \endverb
+    \field{number}{10}
+    \field{pages}{743\bibrangedash 750}
+    \field{title}{Turbulence-resilient pilot-assisted self-coherent free-space
+  optical communications using automatic optoelectronic mixing of many modes}
+    \field{volume}{15}
+    \field{journaltitle}{Nature Photonics}
+    \field{year}{2021}
+  \endentry
+
+  \entry{zhang2018shufflenet}{inproceedings}{}
+    \name{author}{4}{}{%
+      {{hash=ZX}{%
+         family={Zhang},
+         familyi={Z\bibinitperiod},
+         given={Xiangyu},
+         giveni={X\bibinitperiod},
+      }}%
+      {{hash=ZX}{%
+         family={Zhou},
+         familyi={Z\bibinitperiod},
+         given={Xinyu},
+         giveni={X\bibinitperiod},
+      }}%
+      {{hash=LM}{%
+         family={Lin},
+         familyi={L\bibinitperiod},
+         given={Mengxiao},
+         giveni={M\bibinitperiod},
+      }}%
+      {{hash=SJ}{%
+         family={Sun},
+         familyi={S\bibinitperiod},
+         given={Jian},
+         giveni={J\bibinitperiod},
+      }}%
+    }
+    \strng{namehash}{ZXZXLMSJ1}
+    \strng{fullhash}{ZXZXLMSJ1}
+    \field{labelnamesource}{author}
+    \field{labeltitlesource}{title}
+    \field{sortinit}{Z}
+    \field{sortinithash}{Z}
+    \field{booktitle}{2018 IEEE/CVF Conference on Computer Vision and Pattern
+  Recognition (CVPR)}
+    \verb{doi}
+    \verb 10.1109/CVPR.2018.00716
+    \endverb
+    \field{pages}{6848\bibrangedash 6856}
+    \field{title}{{ShuffleNet}: An Extremely Efficient Convolutional Neural
+  Network for Mobile Devices}
+    \field{year}{2018}
+  \endentry
+\enddatalist
+\endinput

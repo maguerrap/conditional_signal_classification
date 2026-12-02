@@ -1,0 +1,628 @@
+\documentclass[9pt,twocolumn,twoside]{opticajnl}
+\journal{opticajournal} % use for journal or Optica Open submissions
+\usepackage{amsthm}
+\newtheorem{theorem}{Theorem}
+
+
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc, shadows}
+
+% See template introduction for guidance on setting shortarticle option
+\setboolean{shortarticle}{true}
+% true = letter/tutorial
+% false = research/review article
+
+% ONLY applicable for journal submission shortarticle types:
+% When \setboolean{shortarticle}{true}
+% then \setboolean{memo}{true} will print "Memorandum" on title page header
+% Otherwise header will remain as "Letter"
+% \setboolean{memo}{true}
+
+\DeclareMathOperator*{\argmax}{arg\,max}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+\usepackage{lineno}
+\linenumbers % Turn off line numbering for Optica Open preprint submissions.
+
+\title{Conditional Classification of Structured Light Propagating in Turbulent Media}
+
+\author[1,*]{Martin Guerra}
+\author[1]{Qin Li}
+\author[1]{Samuel N. Stechmann}
+\author[2]{Leonardo Zepeda-N\'u\~nez}
+
+\affil[1]{Department of Mathematics, University of Wisconsin-Madison, 480 Lincoln Drive, Madison, WI, 53706}
+\affil[2]{Google Research, Google Inc., 1600 Amphitheatre Parkway, Mountain View, CA, 94043}
+
+\affil[*]{mguerra4@wisc.edu}
+
+\begin{abstract}
+Atmospheric turbulence scrambles the intensity patterns of structured-light beams, and deep-learning receivers fail under strong scintillation. We condition such receivers on pilot beams of known mode sent through the same turbulence realization as the signal, either by concatenating them with the signal as input channels, which preserves their shared spatial geometry, or through a set encoder with FiLM/AdaLN-Zero modulation. Across ten architectures and $C_n^2$ up to $8\times10^{-8}\,\mathrm{m}^{-2/3}$, four pilots raise strong-turbulence accuracy from 32--39\% to 94--99\%, above a training-free template matcher (89\%). Pilots from an independent realization, larger networks, and longer training do not reproduce this gain.
+\end{abstract}
+
+\setboolean{displaycopyright}{false} % Do not include copyright or licensing information in submission.
+
+\begin{document}
+
+\maketitle
+
+
+\section{Introduction}
+
+Free-space optical links offer high bandwidth without spectrum licensing, and they are central even to proposals for space-based machine-learning compute, whose satellites would be interconnected by optical links~\cite{suncatcher2025}. Laguerre--Gaussian (LG) beams and their superpositions carry orbital angular momentum and can multiply the capacity of such links~\cite{allen1992orbital,Trichili2016}. Atmospheric turbulence, however, scrambles their transverse structure. Deep-learning receivers that classify the received intensity pattern work well under weak turbulence~\cite{krenn2014vienna,Svetlana2023,Svetlana2024,wang2026,OMalley2026}, but under strong scintillation a single intensity image no longer determines the transmitted symbol.
+
+If the refractive-index fluctuations $\delta n(\mathbf{x})$ along the path were known, the channel would be fully characterized. Measuring $\delta n$ is impractical, but \emph{partial} information about its effect is cheap: a pilot beam of known mode, sent through the same turbulence realization, records how this particular realization transforms a known field. Adaptive optics uses the same idea with a guide star or probe beam to drive a deformable mirror~\cite{tyson2015principles}, also for OAM links~\cite{ren2014aooam}, at the cost of bulky, bandwidth-limited hardware~\cite{Selim2026}. Learned phase correctors from a probe beam~\cite{liu2019dloam} and transmission-matrix methods~\cite{Borcea2020} require phase or complex-field measurements. Here the pilots are used purely in software, by an intensity-only receiver, much like pilot symbols in wireless channel estimation~\cite{cavers1991psam} or the context set of a conditional neural process~\cite{garnelo2018cnp}.\textcolor{red}{\textbf{[TODO: double-check the bibliographic details of refs. suncatcher2025, ren2014aooam, liu2019dloam, krenn2014vienna, cavers1991psam and garnelo2018cnp before submission.]}}
+
+We cast the receiver as a classifier conditioned on $K$ pilots and inject them either as extra input channels or, through a set encoder, as FiLM/AdaLN-Zero modulation (Fig.~\ref{fig:pipeline_architecture}). We evaluate both on ten backbones, from convolutional networks to vision transformers, neural operators and state-space models, in simulations that follow a laboratory water-tank experiment (Sec.~\ref{sec:sim_setup}).
+
+Under strong turbulence, every unconditioned network falls to 32--39\% accuracy (15 symbols; chance 6.7\%), whereas four concatenated pilots restore 94--99\% (Fig.~\ref{fig:hero_results}). The gain comes from realization-specific information. Pilots from an independent realization with the same $C_n^2$ add only 2--9\,pp, and roughly quadrupling the network size changes unconditioned accuracy by at most 2.5 percentage points (pp). The benefit persists when the pilots are only partially correlated with the signal's channel and when they share a fixed photon budget with the signal. Pilot conditioning is thus a software-only complement to adaptive optics for structured-light links.
+
+\section{Conditional Classification}
+
+\begin{figure*}[!htb]
+    \centering
+    \includegraphics[width=0.95\linewidth]{optics_letters/pipeline_architecture.png}
+    \caption{Conditional classification with pilot beams. A pilot beam of known mode ($A_0^{\mathrm{ref}}$, label $\ell^{\mathrm{ref}}$) and the signal beam $A_0$ cross the same realization of the turbulent medium $(\delta n, C_n^2)$. The set encoder $h_\phi$ maps the received pilots and their labels to a vector $\mathbf{z}$ that conditions the backbone $f_\theta$, which classifies the received signal $A_Z$ into one of 15 symbols. In the channel-concatenation variant, the received pilots are instead stacked with $A_Z$ as extra input channels of $f_\theta$.}
+    \label{fig:pipeline_architecture}
+\end{figure*}
+
+An unconditioned receiver infers the transmitted symbol $s\in\{1,\dots,15\}$ from the received intensity $A_Z\in\mathbb{R}^{H\times W}$ alone. We cast this as image classification with a neural backbone $f_\theta$ and test ten backbones: convolutional networks~\cite{krizhevsky2012imagenet,ma2018shufflenetv2,he2016deep,liu2022convnet}, vision transformers and an MLP-Mixer~\cite{dosovitskiy2021vit,dai2020funnel,liu2021swin,tolstikhin2021mixer}, a Fourier neural operator~\cite{li2021fno} and a state-space model~\cite{liu2024vmamba} (Supplement 1, Sec.~\ref{sec:NN_results_supp}).
+
+A conditioned receiver also sees $K\le4$ pilots $\mathcal{R}=\{A_Z^{\mathrm{ref},k}\}_{k=1}^{K}$: the received intensities of the individual basis modes, which crossed the same realization $\delta n$ as the signal (Fig.~\ref{fig:pipeline_architecture}). We inject them in one of two ways (Supplement 1, Fig.~\ref{fig:conditioning_diagram}).
+\begin{itemize}
+    \item \textbf{Channel concatenation.} The pilots are stacked with the signal as extra input channels, and the label of each pilot is given by its channel slot (slot $k$ holds mode $k$). Only the first layer of $f_\theta$ is widened. Pilots and signal stay on the same pixel grid, so the network can compare their distortions locally.
+    \item \textbf{Global conditioning.} Each pilot is embedded by a shared CNN. The result is concatenated with a learned embedding $e(k)$ of its mode label and fused by an MLP. The $K$ vectors are pooled (mean, maximum, standard deviation~\cite{Zaheer2017}) into $\mathbf{z}$, which scales and shifts the features of every stage of $f_\theta$: FiLM~\cite{FiLM_paper2018}, or AdaLN-Zero~\cite{peebles2023dit} in the transformer and state-space backbones. This route accepts any $K$ but discards where in the image the distortions occur.
+\end{itemize}
+In a link, the pilots could be multiplexed with the signal in time, wavelength or polarization and shared by all symbols within the channel coherence time.
+
+\paragraph{Why pilots help.} Without pilots, the receiver must average over all realizations compatible with $A_Z$, $p(s\mid A_Z)=\int p(s\mid A_Z,\delta n)\,p(\delta n\mid A_Z)\,\mathrm{d}\delta n$. Pilots that crossed the same realization sharpen $p(\delta n\mid A_Z,\mathcal{R})$ and hence the posterior over $s$. In terms of entropy, $H(s\mid A_Z)-H(s\mid A_Z,\mathcal{R})=I(s;\mathcal{R}\mid A_Z)\ge0$: pilots cannot increase the uncertainty about the symbol, with equality only if $s$ and $\mathcal{R}$ are conditionally independent given $A_Z$. This bound holds for any $\mathcal{R}$ (Theorem~\ref{thm:pilots} and proof in Supplement 1, Sec.~\ref{sec:theory_supp}). The empirical questions are how large $I(s;\mathcal{R}\mid A_Z)$ is when the pilots share $\delta n$ with the signal, and how much of it a receiver extracts. The test cross-entropy of a trained receiver is an upper bound on these conditional entropies (Supplement 1, Fig.~\ref{fig:supp_xent_all}).
+
+\section{Simulation and Training}\label{sec:sim_setup}
+
+We propagate the field with the paraxial wave equation (derivation in Supplement 1, Sec.~\ref{sec:pwe_supp}),
+\begin{equation}\label{eq:pwe_letter}
+    \partial_{z}A = \frac{i}{2k_{0}n_{0}}\Delta_{\perp}A + ik_{0}\delta n A \,,
+\end{equation}
+where $\Delta_{\perp} = \partial_{xx} + \partial_{yy}$, and $A_0$ and $A_Z$ denote the fields at $z=0$ and $z=Z$. The fluctuations $\delta n$ are zero-mean Gaussian random fields with a modified von K\'arm\'an spectrum (outer scale $L_0$, inner scale $l_0$), sampled in the Fourier domain~\cite{andrews2005laser}.
+
+Although the motivation is atmospheric, the setup follows a laboratory experiment in which OAM-carrying beams propagated through a water tank with controlled turbulence~\cite{Svetlana2024}. The same paraxial model describes both settings; only $n_0$, the path length and the spectrum change. We use $n_0=1.33$, $Z=2.5$\,m (100 steps), $\lambda=632.8$\,nm, $w_0=3$\,mm, $L_0=2$\,cm and $l_0=1$\,mm. Each symbol is an on/off superposition of $\mathrm{LG}_{0,1}$, $\mathrm{LG}_{1,4}$, $\mathrm{LG}_{0,-6}$ and $\mathrm{LG}_{1,9}$ (notation $\mathrm{LG}_{p,\ell}$) with amplitude and phase jitter ($\sigma=0.15$ and $0.3$\,rad), which gives 15 non-trivial symbols (Supplement 1, Fig.~\ref{fig:initial_beams}). The receiver records the intensity on $50\times50$ pixels of 1\,mm, and the pilots are the four basis modes propagated through the same volume.
+
+We use 13 levels with $C_n^2$ from $4.4\times10^{-10}$ to $8\times10^{-8}\,\mathrm{m}^{-2/3}$ (plane-wave Rytov variance $\sigma_R^2=0.6$--$107$). We call the four strongest, $C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$ ($\sigma_R^2=80$--$107$), strong turbulence. So that the Fried parameter is resolved at every level ($r_0/\Delta x\ge1$, ${\approx}1.0$ at the strongest level), the grid has $500\times500$ points with $\Delta x=0.1$\,mm for $C_n^2<2.5\times10^{-8}\,\mathrm{m}^{-2/3}$ and $1000\times1000$ points with $\Delta x=0.05$\,mm above. Every sample uses its own turbulence volume, and no volume appears in more than one split. Each level has 3000 training, 750 validation and 750 test samples. All networks are trained with AdamW for 10{,}000 steps with five seeds, and the learning rate is selected on the validation split (Supplement 1, Sec.~\ref{sec:NN_results_supp}).
+
+\begin{figure*}[!htb]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/hero/hero_hrmix.pdf}
+    \caption{Test accuracy versus turbulence strength $C_n^2$ (top axis: plane-wave Rytov variance $\sigma_R^2$) for six representative backbones. Black: no pilots. Blue: $K=4$ pilots through a set encoder and FiLM/AdaLN-Zero. Orange: the same pilots concatenated with the signal as input channels. Lines and bands: mean $\pm$ standard deviation over five training seeds (750 test samples per level); learning rates selected on validation data. Shaded: strong turbulence; the annotation gives the strong-turbulence gain of channel concatenation over the unconditioned network. All ten backbones are shown in Supplement 1, Fig.~\ref{fig:supp_acc_all}.}
+    \label{fig:hero_results}
+\end{figure*}
+
+\section{Results}
+
+All ranges below span the backbones; each value is the mean over five seeds.
+
+\paragraph{Pilots restore classification.} Without pilots, accuracy falls from 98.7--100\% at the weakest level to 32--39\% under strong turbulence for all ten backbones (Fig.~\ref{fig:hero_results}). With four concatenated pilots, the same backbones reach 94--99\%; with global conditioning they reach 68--76\%. At the strongest level, the bit error rate of ShuffleNet-V2 over the four mode bits drops from 26.6\% to 0.7\% (Supplement 1, Fig.~\ref{fig:confusion}). A training-free decoder that matches $A_Z$ against the 15 incoherent sums of the received pilot intensities reaches 88.9\% under strong turbulence (92.9\% at the weakest level). The pilots therefore carry most of the missing channel information. Concatenation extracts more of it than template matching, whereas global conditioning, which compresses the pilots into a vector, extracts less. With concatenation, two pilots already give 82.7--94.6\%, 80--93\% of the gain of four (Supplement 1, Fig.~\ref{fig:k_scaling}). Appending the pilots as extra tokens, with positional codes shared with the signal, works as well as channel concatenation for ViT-Tiny and Swin-Tiny (95.4\% and 96.3\%; Supplement 1, Sec.~\ref{sec:token_concat}).
+
+\paragraph{The gain comes from the realization.} Three controls show that the improvement requires pilots from the signal's own realization. First, receivers trained and tested with pilots that crossed an independent realization at the same $C_n^2$ reach only 40.9--43.4\% (concatenation) and 40.9--42.4\% (global conditioning). That is 2--9\,pp above the unconditioned networks, against ${\approx}60$\,pp for same-realization pilots (four backbones; Supplement 1, Sec.~\ref{sec:rho}). Such pilots convey the turbulence statistics but not the realization. Receivers trained with matched pilots and evaluated with independent ones fall to or below the unconditioned level (global 31.6--35.1\%, concatenation 13.4--22.8\%). Second, on the original coarser-grid data, pilots shuffled between samples push accuracy below that of the unconditioned networks (concatenation 22.7--38.3\% vs.\ 67.6--73.8\%; Supplement 1, Table~\ref{tab:null}). Third, neither capacity nor training budget closes the gap. Unconditioned networks with 3.5--4$\times$ more parameters change by $-1.0$ to $+2.5$\,pp under strong turbulence (Supplement 1, Sec.~\ref{sec:capacity}). Doubling the training steps changes overall accuracy by $-0.8$ to $+2.7$\,pp (original data; Supplement 1, Sec.~\ref{sec:warmstart}). Concatenation, by contrast, adds only 0.3--19k parameters ($\le3\%$ of the backbone).
+
+\paragraph{Practical constraints.} The pilots need not be perfectly coherent with the signal. When their realization has correlation $\rho=0.9$ with the signal's and the receiver is trained for it, concatenation retains 71.9--82.1\% under strong turbulence (four backbones; Supplement 1, Sec.~\ref{sec:rho}). The pilots also pay for their photons. When the symbol and the four pilots together receive the photon budget of a single unconditioned frame, concatenation beats an unconditioned receiver trained at the same noise level by 12--20\,pp at $10^3$ photons and by 32--52\,pp at $10^4$ photons (four backbones; Supplement 1, Sec.~\ref{sec:photons}).
+
+\section{Conclusion}
+
+Pilot beams that cross the same turbulence realization as a structured-light signal give an intensity-only neural receiver the channel information that a single speckle image lacks. Under strong turbulence they raise accuracy from 32--39\% to 94--99\% across ten architectures. Larger networks, longer training and pilots from an independent realization do not reproduce this gain. Feeding the pilots as extra input channels, which preserves their geometry relative to the signal, works best. The study is limited to simulations of a 15-symbol alphabet with intensity detection. The pilots cost photons and transmission slots, and they must remain correlated with the signal's channel. The next steps are to test the approach in the water-tank experiment that our simulations follow~\cite{Svetlana2024} and in time-varying channels.
+
+\begin{backmatter}
+\bmsection{Funding} \textcolor{red}{[TODO: to be filled in later.]}
+
+\bmsection{Disclosures} The authors declare no conflicts of interest.
+
+\bmsection{Data availability} \textcolor{red}{[TODO: to be filled in later (code and data repository).]}
+
+\bmsection{Supplemental document} See Supplement 1 for supporting content.
+\end{backmatter}
+
+% Bibliography
+\bibliography{sample}
+
+% Full bibliography added automatically for Optics Letters submissions; the following line will simply be ignored if submitting to other journals.
+% Note that this extra page will not count against page length
+\bibliographyfullrefs{sample}
+
+\appendix
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\thesubsection}{\thesection.\arabic{subsection}}
+\setcounter{figure}{0}\renewcommand{\thefigure}{S\arabic{figure}}
+\setcounter{table}{0}\renewcommand{\thetable}{S\arabic{table}}
+\setcounter{equation}{0}\renewcommand{\theequation}{S\arabic{equation}}
+
+\section{Information-Theoretic Formulation}\label{sec:theory_supp}
+
+We denote the transmitted symbol by $s\in\{1,\dots,15\}$, the received signal intensity by $A_Z$ and the refractive-index fluctuations of the path by $\delta n$, a realization of a random field whose statistics are set by $C_n^2$. A forward operator $\mathcal{G}_{\delta n}$ maps the transmitted field of symbol $s$ through the medium $\delta n$ to the received intensity. Detector noise and the transmitter jitter make $A_Z$ random given $(s,\delta n)$, with likelihood $p(A_Z\mid s,\delta n)$.
+
+The symbol and the medium are independent \emph{a priori}, so
+\begin{equation}\label{eq:a_priori}
+    p(s,A_Z,\delta n) = p(s)\,p(\delta n)\,p(A_Z \mid s,\delta n)\,.
+\end{equation}
+A receiver that sees only $A_Z$ has to marginalize over all realizations,
+\begin{equation}\label{eq:marginal}
+    p(s \mid A_Z) = \int p(s \mid A_Z,\delta n)\,p(\delta n\mid A_Z)\,\mathrm{d}\delta n\,.
+\end{equation}
+Pilots $\mathcal{R}=\{A_Z^{\mathrm{ref},k}\}_{k=1}^{K}$ are received intensities of known modes $k$ that crossed the same realization $\delta n$. Given $\delta n$, they are independent of the symbol:
+\begin{equation}
+    p(s,\mathcal{R},A_Z,\delta n) = p(s)\,p(\delta n)\,p(A_Z \mid s,\delta n)\prod_{k=1}^{K}p(A_Z^{\mathrm{ref},k} \mid k,\delta n)\,.
+\end{equation}
+The pilot-conditioned posterior is then
+\begin{equation}\label{eq:posterior}
+    p(s \mid A_Z,\mathcal{R}) = \int p(s \mid A_Z,\delta n)\,p(\delta n\mid A_Z,\mathcal{R})\,\mathrm{d}\delta n\,.
+\end{equation}
+It has the same form as Eq.~\eqref{eq:marginal}, but with the posterior over the medium sharpened by the pilots. The set encoder $h_\phi$ in the main text plays the role of a summary of $p(\delta n\mid A_Z,\mathcal{R})$, and the conditioned backbone plays the role of $p(s\mid A_Z,\delta n)$. Channel concatenation learns the composition of the two directly.
+
+\begin{theorem}[Pilots cannot increase the uncertainty about the symbol]\label{thm:pilots}
+Let $\mathbf{e}_s\in\{0,1\}^{15}$ be the one-hot encoding of $s$. For any pilots $\mathcal{R}$,
+\begin{equation}
+    H(s\mid A_Z,\mathcal{R}) \le H(s\mid A_Z)
+    \quad\text{and}\quad
+    \mathbb{E}_{\mathcal{R}\mid A_Z}\!\left[\operatorname{tr}\operatorname{Cov}(\mathbf{e}_s\mid A_Z,\mathcal{R})\right] \le \operatorname{tr}\operatorname{Cov}(\mathbf{e}_s\mid A_Z)\,.
+\end{equation}
+Equality holds in the entropy bound if and only if $s$ and $\mathcal{R}$ are conditionally independent given $A_Z$.
+\end{theorem}
+
+\begin{proof}
+For the entropy, $H(s\mid A_Z)-H(s\mid A_Z,\mathcal{R}) = I(s;\mathcal{R}\mid A_Z)\ge0$, with equality if and only if $p(s\mid A_Z,\mathcal{R})=p(s\mid A_Z)$, that is, under conditional independence. For the covariance, the law of total covariance gives
+\[
+\operatorname{Cov}(\mathbf{e}_s\mid A_Z) = \mathbb{E}_{\mathcal{R}\mid A_Z}\!\left[\operatorname{Cov}(\mathbf{e}_s\mid A_Z,\mathcal{R})\right] + \operatorname{Cov}_{\mathcal{R}\mid A_Z}\!\left(\mathbb{E}[\mathbf{e}_s\mid A_Z,\mathcal{R}]\right).
+\]
+The second term is positive semidefinite, so its trace is non-negative, and dropping it gives the inequality.
+\end{proof}
+
+Because $\operatorname{tr}\operatorname{Cov}(\mathbf{e}_s\mid\cdot)=1-\sum_{s'}p(s'\mid\cdot)^2$, the covariance bound states that pilots cannot, on average, increase the Gini impurity of the symbol posterior. Both bounds hold for \emph{any} $\mathcal{R}$, including pilots that are useless. The content of the paper is empirical: how large $I(s;\mathcal{R}\mid A_Z)$ is when the pilots share $\delta n$ with the signal, and how much of it a trained receiver extracts. The test cross-entropy of a receiver upper-bounds $H(s\mid A_Z)$ or $H(s\mid A_Z,\mathcal{R})$ (Fig.~\ref{fig:supp_xent_all}). Its drop when pilots are added is therefore an empirical proxy for, though not a bound on, $I(s;\mathcal{R}\mid A_Z)$.
+
+\section{Conditional Turbulent Signal Classification: Paraxial Wave Equation}\label{sec:pwe_supp}
+
+\subsection{Paraxial approximation of the wave equation}
+
+We begin with the scalar wave equation for a complex-valued field $u(t,\mathbf{x})$
+\begin{equation}\label{eq:wave_eq}
+    \frac{1}{c^{2}}\partial_{tt}u - \Delta u = 0
+\end{equation}
+where $c$ denotes the wave speed (in the vacuum), $t \in \mathbb{R}_{+}$ represents time and $\mathbf{x} = (x,y,z) \in \mathbb{R}^{3}$ represents space location. In the paraxial approximation we sought solutions of the form
+\[u(t,\mathbf{x}) = \psi(\mathbf{x})e^{-i\omega t}\]
+where $i$ is the imaginary unit. Plugging this into~\eqref{eq:wave_eq} we get the Helmholtz equation
+\begin{equation}\label{eq:Helm_eq}
+    k_{0}^{2}\psi + \Delta \psi = 0\,.
+\end{equation}
+where $k_{0} = \frac{\omega}{c} = \frac{2\pi}{\lambda}$ is the wave number in the vacuum, $\omega$ is the angular frequency, and $\lambda$ is the wavelength (also in the vacuum).
+
+The Helmholtz equation describes steady-state wave propagation but remains difficult to solve in large or high-frequency domains due to its oscillatory nature. In many applications, waves propagate primarily along a distinguished axis, which we take to be the $z$-direction. We decompose the spatial variable as $\mathbf{x} = (\mathbf{x}_{\perp}, z)$ where $\mathbf{x}_{\perp} = (x,y) \in \mathbb{R}^{2}$ denotes the transverse coordinates.
+
+We assume that the field can be written as a rapidly oscillating carrier wave modulated by a slowly varying envelope $A$:
+\[\psi(\mathbf{x}_{\perp},z) = A(\mathbf{x}_{\perp},z)e^{ik_{0}z}\,.\]
+The key assumption is that $A$ varies slowly in $z$ compared to the carrier wavelength $2\pi/k_{0}$, which means that
+\[|\partial_{zz}A| \ll k|\partial_{z}A|\,.\]
+Substituting this into~\eqref{eq:Helm_eq} and expanding the derivatives we get after simplification
+\begin{equation}\label{eq:pwe_0}
+\Delta_{\perp}A + \partial_{zz}A + 2ik\partial_{z}A = 0\,,
+\end{equation}
+where $\Delta_{\perp} = \partial_{xx} + \partial_{yy}$. Using the fact that $|\partial_{zz}A| \ll k_{0}|\partial_{z}A|$ we get
+\begin{equation}\label{eq:pwe_1}
+    \partial_{z}A = \frac{i}{2k_{0}}\Delta_{\perp}A\,.
+\end{equation}
+This equation governs the evolution of the envelope $A$ as it propagates along $z$. The only missing thing are the boundary conditions. Typically, one picks an ``initial'' condition along the propagation direction:
+\[A(\mathbf{x}_{\perp},z=0) = A_{0}(\mathbf{x}_{\perp})\,.\]
+On the transverse domain we will have to impose artificial boundary conditions that absorb the waves in that direction (e.g., PML). 
+\subsubsection{Extensions to turbulent media}
+To extend it to turbulent media we consider a refractive index $n(\mathbf{x}_{\perp},z) = n_{0} + \delta n(\mathbf{x}_{\perp},z)$ that fluctuates randomly, where $\langle n\rangle = n_{0}$ represents the background index of refraction and $\delta n$ its fluctuations. This changes the velocity of the wave hence our wave equation~\eqref{eq:wave_eq} becomes:
+\[\frac{n^{2}}{c^{2}}\partial_{tt}u - \Delta u = 0\,.\]
+Again, we are looking for solutions of the form $u(t,\mathbf{x}) = \psi(\mathbf{x})e^{-i\omega t}$ so the Helmholtz equation becomes
+\begin{equation}\label{eq:Helm_eq_turb}
+\Delta \psi + k_{0}^{2}n^{2}\psi = 0\,.
+\end{equation}
+Following the same procedure as before, we first assume that
+\[\psi(\mathbf{x}_{\perp},z) = A(\mathbf{x}_{\perp},z)e^{ik_{0}n_{0}z}\,.\]
+This means that the phase accumulation is defined by the background index $n_{0}$. Plugging this into~\eqref{eq:Helm_eq_turb} and using the fact that $|\partial_{zz}A| \ll k_{0}n_{0}|\partial_{z}A|$ gives us
+\[\partial_{z}A = \frac{i}{2k_{0}n_{0}}\Delta_{\perp}A + \frac{ik_{0}}{2n_{0}}(n^{2} - n_{0}^{2})A\,.\]
+Expanding $n^{2}$ and using the fact that $\delta n^{2} \ll \delta n$ gives us
+\begin{equation}\label{eq:pwe_2}
+    \partial_{z}A = \frac{i}{2k_{0}n_{0}}\Delta_{\perp}A + ik_{0}\delta n A \,.
+\end{equation}
+
+\subsubsection{Modeling turbulence}
+In order to solve~\eqref{eq:pwe_2} we need to be able to define $\delta n$ appropriately. For this, we follow this scheme from Andrews \& Phillips.
+    \begin{enumerate}
+        \item We assume that we are on a statistically homogeneous and isotropic medium.
+        \item We assume, as in the previous section, that the refractive index has no time dependence and can be written as follows
+        \[n(\mathbf{x}) = n_{0} + \delta n(\mathbf{x})\]
+        where $n_{0}$ is the mean value of the index of refraction which is
+        \begin{itemize}
+            \item $n_{0} \approx 1.00027$ (atmosphere)
+            \item $n_{0} \approx 1.33$ (water).
+        \end{itemize}
+        and $\delta n$ is the random deviation. Our goal is to be able to draw samples from $\delta n$.
+        \item We will assume for now that $\delta n$ follows a Gaussian distribution, so we only need its mean and variance to draw samples from it. We know that $\mathbb{E}[\delta n] = 0$ so, we only have to find its variance. However, finding the covariance function of $\delta n(\mathbf{x})$ (we call it $B_{\delta n}(\mathbf{x})$) for different values of $\mathbf{x}$ is hard since there is no independence across the space coordinates. To address this issue we do the following:
+        \begin{enumerate}
+            \item We compute its Fourier seriies:
+            \[\delta n(\mathbf{x}) = \sum_{\mathbf{k}}\widehat{\delta n}_{\mathbf{k}}e^{i\mathbf{k}\cdot \mathbf{x}}\]
+            where $\mathbf{k} = (k_{x},k_{y},k_{z})$. Now, we are interested in finding the variance $\widehat{\delta n}_{k}$ across different spatial frequencies (called its Power Spectral Density). The mean of $\delta n$ is the same as $\widehat{\delta n}$.
+            \item The turbulence is assumed to have the same statistical behavior at every point in space (homogeneity) and in every direction (isotropy). Because of this, the power spectrum $\Phi_{n}$ is defined as
+            \[\Phi_{n}(\mathbf{k}) = \iiint B_{\delta n}(\mathbf{x}) e^{-i\mathbf{k}\cdot \mathbf{x}}\,\mathrm{d}x\,\mathrm{d}y\,\mathrm{d}z\,,\]
+            \item Andrews \& Phillips propose different ways of computing $\Phi_{n}$. In particular, we use the modified Von K\'arm\'an spectrum, which is a widely used upgrade to the pure Kolmogorov theory of turbulence. The Von K\'arm\'an spectrum addresses two physical realities (assumptions) missing from the standard Kolmogorov $-\frac{11}{3}$ power law:
+         \[\Phi_{n}(\mathbf{k}) = 0.033C_{n}^{2}\frac{\exp(-|\mathbf{k}|^{2}/\kappa_{m}^{2})}{(|\mathbf{k}|^{2} + \kappa_{0}^{2})^{11/6}}\,, \quad 0 \leq |\mathbf{k}| < \infty\,,\]
+         such that $C_{n}^{2}$ is the refractive-index structure constant, $\kappa_{m} = 5.92/l_{0}$, $\kappa_{0} = 2\pi/L_{0}$ where
+         \begin{itemize}
+             \item \textbf{Outer Scale} ($L_0$): Energy is injected into the system at large finite scales. The standard Kolmogorov equation diverges to infinity as $|\mathbf{k}| \to 0$ (infinite size eddies). So, we introduce $\kappa_0 = 2\pi / L_0$, shifting the denominator to $(|\mathbf{k}|^2 + \kappa_0^2)^{11/6}$ to cap the total energy of the largest eddies.
+             \item \textbf{Inner Scale} ($l_0$): At very small scales, the kinetic energy of the medium dissipates into heat due to viscosity. The standard model predicts eddies getting infinitely small. We use $\kappa_m = 5.92 / l_0$ combined with an exponential cutoff $\exp(-|\mathbf{k}|^2 / \kappa_m^2)$ to smoothly kill off high-frequency fluctuations.
+         \end{itemize}
+         \item The domain is $5\times5$\,cm. We use $L_0=2$\,cm and $l_0=1$\,mm, $n_z=100$ steps of $\Delta z=2.5$\,cm ($Z=2.5$\,m), $\lambda=632.8$\,nm, $n_0=1.33$ and $w_0=3$\,mm. For $C_n^2<2.5\times10^{-8}\,\mathrm{m}^{-2/3}$ the grid has $500\times500$ points ($\Delta x=\Delta y=0.1$\,mm). The six strongest levels, $C_n^2\ge2.5\times10^{-8}\,\mathrm{m}^{-2/3}$, use $1000\times1000$ points ($\Delta x=\Delta y=0.05$\,mm) so that $r_0\ge\Delta x$ at every level (see the caution below); on the coarser grid alone, $r_0/\Delta x$ would drop to 0.5 at $C_n^2=8\times10^{-8}\,\mathrm{m}^{-2/3}$. In both cases the intensity is binned to $50\times50$ pixels of 1\,mm.
+         \end{enumerate}
+        \item It is important to know that $\Phi_{n}$ is continuous so, after computing $\Phi_{n}$ we discretize it into a discrete variance $\sigma_{\mathbf{k}}^{2} = \Phi_{n}(\mathbf{k})\Delta k_{x}\Delta k_{y}\Delta k_{z}$.
+        \item With this, we can now generate samples for $\widehat{\delta n}_\mathbf{k}$. Since for each Fourier mode $\mathbf{k}$ we have a mean (which is $0$), variance ($\sigma_{\mathbf{k}}^{2}$) and, the Fourier weights can be complex, we generate $\xi_{r}$ (real part) and $\xi_{i}$ (imaginary part) such that $\xi_{r},\xi_{i} \sim\mathcal{N}(0,1)$ for every mode $\mathbf{k}$ so,
+        \[\widehat{\delta n}_{\mathbf{k}} \propto \sqrt{\frac{\sigma_{\mathbf{k}}^{2}}{2}}(\xi_{r} + \xi_{i})\,.\]
+        The $1/2$ is because the total variance $\sigma_{\mathbf{k}}^2$ is split evenly between the real and imaginary components.
+        \item Finally, we bring the generated frequency-domain ``noise'' back into the real physical space using the 3D Inverse Discrete Fourier Transform: 
+        \[\delta n(\mathbf{x}) = \sqrt{2} \cdot \Re\left( \mathcal{F}^{-1}{ \widehat{\delta n}_\mathbf{k}}\right)(\mathbf{x})\,.\]
+    \end{enumerate}
+
+
+\subsection{Numerical experiments}
+
+\subsubsection{Numerical scheme}
+
+To solve~\eqref{eq:pwe_2} we use a spectral method with Strang splitting. First, we attempt to solve for half a step
+\begin{equation}\label{eq:pwe_half_1}
+\partial_{z}A(\mathbf{x}_{\perp},z) = ik_{0}\delta n(\mathbf{x}_{\perp}, z) A(\mathbf{x}_{\perp},z)
+\end{equation}
+then, use that solution to solve for a full step
+\begin{equation}\label{eq:pwe_half_2}
+\partial_{z}A(\mathbf{x}_{\perp},z) = \frac{i}{2k_{0}n_{0}}\Delta_{\perp}A(\mathbf{x}_{\perp},z)\,,
+\end{equation}
+and at the end use this solution to solve~\eqref{eq:pwe_half_1} for the remaining half step.
+
+First, we assume that we have a solution for the node $z_{m}$ which we call $A^{m} = A(\mathbf{x}_{\perp},z_{m})$ (we ignore the discretization in $(x,y)$ for simplicity). We evaluate $\delta n$ at the midpoint of our interval: $\delta n(\mathbf{x}_{\perp}, z_{m} + \Delta z/2)$. Then,
+
+\[A^{\ast} = A^{m}\exp\left((ik_{0}\delta n(\mathbf{x}_{\perp},z_{m} + \Delta z/2) - \sigma(A) ) \frac{\Delta z}{2}\right),,\]
+
+where $\sigma(A)$ is PML (Perfectly Matched Layer) profile that we are using for the boundary conditions on $x$ and $y$. Now, we use a spectral method to solve for~\eqref{eq:pwe_half_2}: $\widehat{A^{\ast}} = \mathcal{F}[A^{\ast}]$, where $\mathcal{F}$ represents the Fourier transform on the $x$ and $y$ coordinates only. From here we have,
+\[\widehat{A^{\ast\ast}} = \widehat{A^{\ast}}\exp\left(-\frac{i}{2k_{0}n_{0}}\Delta z (k_{x}^{2} + k_{y}^{2})\right)\]
+so, $A^{\ast\ast} = \mathcal{F}^{-1}[\widehat{A^{\ast\ast}}]$. Finally,
+\[A^{m+1} = A^{\ast\ast}\exp\left((ik_{0}\delta n(z_{m} + \Delta z/2) - \sigma(A) ) \frac{\Delta z}{2}\right)\,.\]
+
+
+\paragraph{Caution for the range of $C_n^2$.} In this numerical scheme, it is important to note that the values for which $C_n^2$ is effective depend strictly on the grid resolution. For instance, when $A^{\ast}$ is computed, there is a phase shift $\phi$ caused by the turbulence in the $(x,y)$ domain:
+\[\phi(x,y) = k_{0}\delta n(x,y,z_{m} + \Delta z/2)\frac{\Delta z}{2}\,.\]
+The strength of $\delta n$ varies along the $(x,y)$ plane, creating significant spatial gradients in $\phi$. In other words, the discrete phase difference $|\phi(x+\Delta x,y) - \phi(x,y)|$ grows larger as $C_{n}^{2}$ (and consequently the variance of $\delta n$) increases.
+
+The issue arises from the Nyquist-Shannon sampling theorem, which dictates that the phase difference between two adjacent grid points cannot exceed $\pi$ radians. If $|\phi(x+\Delta x,y) - \phi(x,y)| > \pi$, the discrete spatial grid can no longer unambiguously resolve the wave's angle of propagation. Instead of representing a steep, continuous phase ramp—which physically corresponds to macroscopic refractive eddies steering the beam—the Fast Fourier Transform (FFT) algorithm aliases the phase back into the $[-\pi, \pi]$ interval. This numerical aliasing artificially breaks down macroscopic phase gradients into high-frequency spatial noise, erroneously replacing physical beam wander with unphysical, extreme scintillation. Therefore, for a given $\Delta x$, $\Delta y$ and $\Delta z$, $C_n^2$ must be restricted to values that ensure the maximum local phase gradient remains below the $\pi$ Nyquist limit.
+
+\subsubsection{Setup}
+
+To simulate~\eqref{eq:pwe_2} we need an initial condition (at $z=0$). For this, we use Laguerre-Gaussian (LG) beams which we define as follows in cylindrical coordinates $(r, \theta, z)$:
+
+\begin{equation}\label{eq:lg_beams}
+\begin{aligned}
+U_{j,l}(r, \theta, z) &= \sqrt{I_0} \frac{w_0}{w(z)} e^{-\frac{r^2}{w(z)^2}} e^{-i \frac{2\pi r^2 z}{\lambda 2(z^2 + R^2)}} e^{-i \frac{2\pi}{\lambda} z} \\
+&\times \sqrt{\frac{2 j!}{\pi w_0^2 (j + |l|)!}} \left( \frac{\sqrt{2}r}{w(z)} \right)^{|l|} \\
+&\times L_n^{|l|} \left( \frac{2r^2}{w(z)^2} \right) e^{-i(2j + |l| + 1)\arctan \frac{z}{R} + i l \theta}\,,
+\end{aligned}
+\end{equation}
+
+where
+
+\begin{itemize}
+    \item $\sqrt{I_{0}}$: is the initial intensity,
+    \item $w_{0}$: radius of the beam at the source,
+    \item $\lambda$: wavelength of light,
+    \item $R = \frac{\pi w_{0}^{2}}{\lambda}$: Rayleigh range,
+    \item $w(z) = w_{0}\sqrt{1 + \left(\frac{z}{R}\right)^{2}}$: effective radius of the beam at distance $z$,
+    \item $j \geq 0$, $j\in \mathbb{Z}$: radial index,
+    \item $l \in \mathbb{Z}$: azimuthal index.
+\end{itemize}
+
+We run our simulation up until $z = Z$.
+
+Only the 15 non-empty subsets are classes (the all-zero symbol is excluded). The transmitted coefficients carry amplitude jitter $\sigma_{\mathrm{amp}}=0.15$ and phase jitter $\sigma_\phi=0.3$\,rad. The detector records only the intensity, binned $10\times10$ ($500\to50$ pixels) or, on the finer grid, $20\times20$ ($1000\to50$ pixels). The $K=4$ pilots are the four single basis modes propagated through the same turbulent volume as the symbol.
+As our initial conditions we use a superimposition of $4$ LG basis functions: $U_{0,1}$, $U_{1,4}$, $U_{0,-6}$, $U_{1,9}$. We label the 15 non-trivial combinations in binary notation, such that
+\[\begin{array}{rcl}
+    U_{0,1} & \Rightarrow & 1000\,, \\
+    U_{1,4} & \Rightarrow & 0100\,, \\
+    U_{0,-6} & \Rightarrow & 0010\,, \\
+    U_{1,9} & \Rightarrow & 0001 \,.
+\end{array}\]
+
+\subsection{Numerical Simulations}
+
+Following the setup discussed in the previous section we show the different $15$ non-trivial initial conditions in Figure~\ref{fig:initial_beams} and in Figure~\ref{fig:final_beams} we show the same beams after going through our simulation for a turbulence strength of $C_n^2 = 4.4\times 10^{-10}$.
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{optics_letters/figures/laguerre_gaussian_all_initials.png}
+    \caption{Intensity of all $15$ non-trivial initial LG superpositions at $z=0$, before propagation (no turbulence).}
+    \label{fig:initial_beams}
+\end{figure*}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{optics_letters/figures/laguerre_gaussian_all_finals.png}
+    \caption{Intensity of all $15$ non-trivial LG superpositions after propagation through one realization of the turbulent medium with $C_n^2 = 4.4\times10^{-10}\,\mathrm{m}^{-2/3}$ (Rytov variance $\sigma_R^2\approx0.6$, the weakest level of the study).}
+    \label{fig:final_beams}
+\end{figure*}
+
+\section{Conditional Turbulent Signal Classification: Neural Networks Architecture \& Results}\label{sec:NN_results_supp}
+
+\subsection{Network Architecture and Training Protocol}
+
+
+Every model maps the target intensity $A_Z\in\mathbb{R}^{50\times50}$ (and, when conditioned, $K\le4$ pilot intensities recorded through the same turbulence realization) to 15 class logits. The network decomposes into three components:
+\begin{enumerate}
+    \item \textbf{Spatial backbone ($f_\theta$):} one of the ten feature extractors in Table~\ref{tab:arch_space}, followed by global average pooling and a linear classifier.
+    \item \textbf{Reference (pilot) encoder ($h_\phi$):} maps the pilot set $\mathcal{R} = \{(A_Z^{(j)}, j)\}_{j=1}^K$, i.e.\ each pilot intensity together with the index $j$ of the Laguerre--Gaussian mode it carries, to a context vector $\mathbf{z}\in\mathbb{R}^{128}$. It is only used by the global conditioning mechanisms.
+    \item \textbf{Conditioning mechanism:} injects the pilot information into $f_\theta$, either spatially at the input or globally through $\mathbf{z}$.
+\end{enumerate}
+All networks were implemented in JAX~\cite{bradbury2018jax} with Flax NNX~\cite{heek2024flax}.
+
+\begin{table*}[htbp]
+\centering
+\small
+\caption{Spatial backbones. All operate on $50\times50$ inputs ($1+K$ channels for channel concatenation). ``Global'' is the conditioning mechanism used with the set encoder (FiLM or AdaLN-Zero). Parameter counts are exact and include the classifier head and, for the conditioned variants, the pilot encoder.}
+\label{tab:arch_space}
+\vspace{0.5em}
+\begin{tabular}{@{}l p{8.5cm} c r r r@{}}
+\toprule
+\textbf{Backbone} & \textbf{Configuration} & \textbf{Global} & \multicolumn{3}{c}{\textbf{Parameters}} \\
+ & & & no pilots & global & concat \\
+\midrule
+CNN-3~\cite{krizhevsky2012imagenet} & 3 blocks of $3\times3$ conv--GroupNorm--ReLU (32, 64, 128 channels), each followed by $2\times2$ max-pooling; MLP head (128, 64), dropout 0.2. & FiLM & 118{,}863 & 360{,}847 & 120{,}015 \\
+ResNet (GN)~\cite{he2016deep,wu2018group} & $3\times3$ stem (64); 3 stages $\times$ 2 basic residual blocks (64, 128, 256), stride 2 at stage entry, no max-pool; GroupNorm (8 groups); dropout 0.1. & FiLM & 2{,}778{,}895 & 3{,}078{,}671 & 2{,}781{,}199 \\
+ConvNeXt-F~\cite{liu2022convnet} & $2\times2$ patchify stem; 3 stages (48, 96, 192) with (2, 2, 4) blocks of $7\times7$ depthwise conv, LayerNorm, $4\times$ inverted bottleneck, GELU~\cite{hendrycks2016gelu} and LayerScale~\cite{touvron2021cait} ($10^{-6}$); dropout 0.1. & FiLM & 1{,}521{,}567 & 1{,}792{,}447 & 1{,}522{,}335 \\
+ShuffleNet-V2~\cite{ma2018shufflenetv2,zhang2018shufflenet} & $3\times3$ stem (24, stride 1, no pooling); 3 stages (48, 96, 192) $\times$ 2 units with channel split, $3\times3$ depthwise conv and channel shuffle; GroupNorm (4 groups); final $1\times1$ conv (256); dropout 0.1. & FiLM & 121{,}487 & 398{,}559 & 122{,}351 \\
+FNO-2D~\cite{li2021fno} & $1\times1$ lift to width 64; 4 Fourier layers ($12\times12$ retained modes plus $1\times1$ bypass, GroupNorm, GELU); MLP head (128, 64), dropout 0.2. & FiLM & 9{,}472{,}015 & 9{,}722{,}255 & 9{,}472{,}271 \\
+MLP-Mixer~\cite{tolstikhin2021mixer} & $5\times5$ patches (100 tokens), width 192, 6 blocks; token-mixing MLP ratio 0.5, channel-mixing MLP ratio 4; dropout 0.1. & FiLM & 1{,}904{,}487 & 2{,}385{,}895 & 1{,}923{,}687 \\
+ViT-Tiny~\cite{dosovitskiy2021vit} & $5\times5$ patches (100 tokens) plus 4 register tokens~\cite{darcet2024registers}; width 192, 6 blocks, 3 heads, MLP ratio 4; fixed radial--angular positional encoding; dropout 0.1. & AdaLN-Zero & 2{,}678{,}223 & 3{,}749{,}455 & 2{,}697{,}423 \\
+Swin-Tiny~\cite{liu2021swin} & $5\times5$ patches ($10\times10$ tokens), width 96; $5\times5$ windows shifted by half a window in alternate blocks; 2 stages with (2, 4) blocks and (3, 6) heads, patch merging in between; dropout 0.1. & AdaLN-Zero & 2{,}083{,}599 & 3{,}006{,}991 & 2{,}093{,}199 \\
+Funnel-ViT~\cite{dai2020funnel,dosovitskiy2021vit} & $5\times5$ patches, width 192, 3 stages $\times$ 2 blocks, 3 heads; queries pooled $2\times$ between stages ($10\times10\to5\times5\to3\times3$ tokens) while keys/values stay unpooled; 4 register tokens; dropout 0.1. & AdaLN-Zero & 3{,}568{,}719 & 4{,}836{,}559 & 3{,}587{,}919 \\
+VMamba~\cite{liu2024vmamba,gu2024mamba} & $5\times5$ patches ($10\times10$ tokens), width 64, 4 blocks of 2D selective state-space scanning (state size 16) along four raster directions, MLP ratio 2; MLP head (128, 64), dropout 0.2. & AdaLN-Zero & 221{,}455 & 504{,}719 & 227{,}855 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\paragraph{Spatial backbones.} The ten backbones in Table~\ref{tab:arch_space} span convolutional networks (CNN-3, ResNet, ConvNeXt, ShuffleNet-V2), a neural operator with global spectral kernels (FNO-2D), an all-MLP model (MLP-Mixer), attention-based models with global (ViT), windowed (Swin) and progressively pooled (Funnel-ViT) attention, and a selective state-space model (VMamba). Two choices are common to all of them and are dictated by the data rather than by the original ImageNet designs. First, GroupNorm or LayerNorm~\cite{wu2018group,ba2016layernorm} replaces BatchNorm, so that a prediction never depends on the other samples in a batch (which mixes turbulence strengths). Second, the stems are small ($3\times3$ convolutions, $2\times2$ or $5\times5$ patches) and there is no early max-pooling, because the class information is carried by fine interference structure in a $50\times50$ image.
+
+\paragraph{How the pilots are injected.} Figure~\ref{fig:conditioning_diagram} sketches both mechanisms. The pilots are the four single basis modes $\mathrm{LG}_{0,1}$, $\mathrm{LG}_{1,4}$, $\mathrm{LG}_{0,-6}$, $\mathrm{LG}_{1,9}$, propagated through the same refractive-index volume as the target and normalized in the same way (per-image $z$-score).
+\begin{itemize}
+    \item \textbf{Spatial conditioning (channel concatenation).} The $K$ pilot images are stacked onto the target as additional input channels in a fixed mode order, giving a $(1+K)$-channel input; only the first layer of the backbone is widened. Unused slots ($K<4$) are filled with zeros. There is no encoder: the pilot identity is given by its channel position, and the target and pilots stay aligned pixel by pixel from the first layer onward.
+    \item \textbf{Global conditioning (set encoder + FiLM / AdaLN-Zero).} Each pilot is processed by a shared CNN (four blocks of $3\times3$ conv--GroupNorm--ReLU with 16, 32, 64, 128 channels, $2\times2$ max-pooling and global average pooling). Its 128-dimensional feature is concatenated with a learned 32-dimensional embedding of the mode index $j$ and fused by an MLP. The $K$ fused vectors are pooled with a permutation-invariant DeepSets operator~\cite{Zaheer2017} that concatenates their masked mean, maximum and standard deviation, and an MLP projects the result to $\mathbf{z}\in\mathbb{R}^{128}$. In the convolutional, operator and Mixer backbones, $\mathbf{z}$ drives Feature-wise Linear Modulation~\cite{FiLM_paper2018}, $h\mapsto(1+\gamma(\mathbf{z}))\odot h+\beta(\mathbf{z})$, in every stage. In the transformer and state-space backbones it drives AdaLN-Zero~\cite{peebles2023dit} in every block, i.e.\ adaptive LayerNorm scales and shifts together with zero-initialized residual gates. The modulation weights are initialized near zero (scale 0.02), so training starts from the unconditioned network.
+    \item \textbf{Additional mechanisms (ablations).} These are: FiLM/AdaLN-Zero restricted to the first, middle or last stage; a hypernetwork-generated~\cite{ha2017hypernetworks} low-rank (rank 16) adapter~\cite{hu2022lora} applied to the pooled features before the classifier (HyperNet-LoRA); cross-attention from image tokens to pilot tokens every second block with 2D rotary position embeddings~\cite{su2024roformer} (ViT only); joint self-attention over concatenated image and pilot tokens (ViT only); and a parameter-free control that renormalizes the target with the pilot statistics (BN-adapt).
+    \item \textbf{Statistics-only control.} The same mechanisms are also trained with pilots drawn from \emph{different} turbulence realizations at the same $C_n^2$ (one realization per pilot slot, never the target's own). These pilots carry the correct turbulence statistics but no information about the target's own medium.
+\end{itemize}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/diagrams/conditioning.pdf}
+    \caption{How the pilots enter the receiver. (a)~Channel concatenation: the $K$ received pilot intensities are stacked with the received signal as extra input channels, in a fixed mode order that encodes their labels. Only the first layer of the backbone $f_\theta$ is widened, and pilots and signal stay on the same pixel grid. (b)~Global conditioning: each pilot passes through a shared CNN, and the resulting feature is concatenated ($\oplus$) with a learned embedding $e(k)$ of its mode label and fused by an MLP. The set is pooled (masked mean, maximum and standard deviation) into a vector $\mathbf{z}$. At the last block of every stage, a linear map of $\mathbf{z}$ gives per-channel $(\gamma_i,\beta_i)$, and the residual branch becomes $(1+\gamma_i)\odot h+\beta_i$ (FiLM). Transformer and state-space backbones use AdaLN-Zero in every block instead. Thumbnails: received intensities of one test sample at $C_n^2=4.4\times10^{-9}\,\mathrm{m}^{-2/3}$ (central crop, square-root scale).}
+    \label{fig:conditioning_diagram}
+\end{figure*}
+
+\paragraph{Training protocol.} All models were trained with AdamW~\cite{loshchilov2019adamw} (weight decay $10^{-4}$, batch size 64, gradient-norm clipping at 1.0) for 10{,}000 steps: a 500-step linear warm-up followed by cosine decay~\cite{loshchilov2017sgdr} to 1\% of the peak learning rate. The peak learning rate was swept over $\eta\in\{10^{-4},3\times10^{-4},10^{-3},3\times10^{-3},5\times10^{-3},10^{-2}\}$ for every backbone and mechanism and selected on the validation split. Training images receive detector-noise augmentation (shot noise at $10^{6}$ photons per frame and Gaussian read noise with $\sigma=0.02$). The checkpoint with the best validation accuracy is evaluated on the held-out test split. Every configuration was trained with five random seeds, and we report the mean and standard deviation over seeds.
+
+\paragraph{Execution \& Training Paradigms.} We evaluated three distinct strategies for integrating and optimizing conditional modulation:
+\begin{enumerate}
+    \item \textbf{Scratch Conditioned:} Both the spatial backbone $f_\theta$ and reference encoder $h_\phi$ are initialized randomly and optimized jointly from scratch.
+    \item \textbf{Frozen Backbone Adaptation:} The backbone $f_\theta$ is first trained without pilots on all turbulence levels (10{,}000 steps, $\eta=10^{-3}$) and then frozen; only the pilot encoder $h_\phi$ and the conditioning layers are trained (for channel concatenation, only the widened first layer).
+    \item \textbf{Warm-Start Fine-Tuning:} The same pre-trained backbone is used as initialization, the conditioning layers are initialized at the identity, and all parameters ($f_\theta$, $h_\phi$, modulation) are fine-tuned end-to-end for a further 10{,}000 steps at $\eta=10^{-3}$.
+\end{enumerate}
+
+\subsection{Results}\label{sec:appendix_results}
+
+All results below are test accuracies (750 test samples per $C_n^2$ level, 9{,}750 over all levels), mean $\pm$ sample standard deviation over five training seeds, with the learning rate selected on the validation split. Unless stated otherwise they are computed on the corrected dataset, in which the six strongest turbulence levels ($C_n^2\ge2.5\times10^{-8}\,\mathrm{m}^{-2/3}$) were regenerated on a twice finer transverse grid so that the Fried parameter is resolved ($r_0\ge\Delta x$) at every level.
+
+\paragraph{All backbones.} Figure~\ref{fig:supp_acc_all} extends the main-text figure to all ten backbones and Fig.~\ref{fig:supp_xent_all} shows the corresponding test cross-entropy, an upper bound on the conditional entropy of the transmitted symbol given the receiver input. Table~\ref{tab:hrmix} compares the strong-turbulence accuracy on the original and the corrected data.
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/supplement/supp_acc_all_hrmix.pdf}
+    \caption{Test accuracy versus $C_n^2$ (top axis: Rytov variance) for all ten backbones, ordered by the strong-turbulence gain of channel-concatenated pilots (annotated). Black: no pilots; blue: same-realization pilots through a set encoder and FiLM/AdaLN-Zero; orange: same-realization pilots concatenated as input channels; dotted green: training-free pilot template decoder. Lines and bands: mean $\pm$ standard deviation over five seeds. Shaded region: strong turbulence, $C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$.}
+    \label{fig:supp_acc_all}
+\end{figure*}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/supplement/supp_xent_all_hrmix.pdf}
+    \caption{Test cross-entropy (bits per symbol), an upper bound on $H(s\mid A_Z)$ without pilots and on $H(s\mid A_Z,\mathcal{R})$ with pilots, for the same models as in Fig.~\ref{fig:supp_acc_all}. The prior entropy of the 15 equiprobable symbols is $\log_2 15\approx3.91$ bits.}
+    \label{fig:supp_xent_all}
+\end{figure*}
+
+\begin{table*}[!htbp]
+\centering
+\caption{Strong-turbulence test accuracy (\%, $C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$, 3{,}000 samples) on the original data and on the corrected (``HRMix'') data. On the original data, the strongest levels were under-resolved ($r_0<\Delta x$) and the unconditioned accuracy artificially recovered at the strongest turbulence. The corrected data remove this artifact; the pilot-conditioned models are essentially unaffected.}
+\label{tab:hrmix}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_hrmix.tex}}
+\end{table*}
+
+\paragraph{Confusion matrices.} Figure~\ref{fig:confusion} shows the confusion matrices of ShuffleNet-V2 at the strongest turbulence level, $C_n^2=8.0\times10^{-8}\,\mathrm{m}^{-2/3}$. Each of the 15 symbols is a 4-bit on/off word over the modes $(\mathrm{LG}_{0,1},\mathrm{LG}_{1,4},\mathrm{LG}_{0,-6},\mathrm{LG}_{1,9})$, so a classification error can also be counted as bit errors. Without pilots, the errors are spread over many symbols. The bit error rate is 26.6\%, and it is highest for $\mathrm{LG}_{1,4}$ (35.6\%) and $\mathrm{LG}_{0,-6}$ (34.0\%), compared with 17.9\% and 18.9\% for $\mathrm{LG}_{0,1}$ and $\mathrm{LG}_{1,9}$. FiLM/AdaLN-Zero conditioning concentrates the mass on the diagonal and lowers the bit error rate to 8.4\%. The remaining errors are mostly on $\mathrm{LG}_{1,4}$ and $\mathrm{LG}_{0,-6}$. Channel concatenation is nearly diagonal, with a bit error rate of 0.7\%, and 96\% of its remaining errors flip a single mode.
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/confusion/confusion_shufflenet.pdf}
+    \caption{Row-normalized test confusion matrices of ShuffleNet-V2 at the strongest turbulence level, $C_n^2=8.0\times10^{-8}\,\mathrm{m}^{-2/3}$ (corrected data). Counts are summed over five training seeds (250 test samples per transmitted symbol). Symbols are labeled by their on/off pattern over $(\mathrm{LG}_{0,1},\mathrm{LG}_{1,4},\mathrm{LG}_{0,-6},\mathrm{LG}_{1,9})$. (a)~No pilots (accuracy $34.3\pm1.3\%$). (b)~$K=4$ same-realization pilots through a set encoder and FiLM/AdaLN-Zero ($74.4\pm1.3\%$). (c)~The same pilots concatenated as input channels ($97.3\pm0.3\%$). Accuracies: mean $\pm$ standard deviation over seeds.}
+    \label{fig:confusion}
+\end{figure*}
+
+\subsection{Warm Start: Adding Pilots to a Pre-Trained Receiver}\label{sec:warmstart}
+
+A practical question is whether pilot conditioning has to be built into a receiver from the start, or whether it can be added to an existing, already trained classifier. We therefore compare the three training paradigms described in Sec.~\ref{sec:NN_results_supp}. Pilots are either attached to the 10{,}000-step unconditioned network with its backbone frozen, or attached and the whole network fine-tuned for a further 10{,}000 steps (warm start), or the conditioned network is trained from scratch. Because warm start uses twice the training budget, we also trained the unconditioned networks for 20{,}000 steps as a compute-matched control.
+
+The results (Fig.~\ref{fig:warmstart}, Table~\ref{tab:warmstart}) lead to three conclusions:
+\begin{itemize}
+    \item \textbf{More training does not replace the pilots.} Doubling the training budget of the unconditioned networks changes their accuracy by only $-0.8$ to $+2.7$ percentage points, whereas pilot conditioning trained from scratch or by warm-start fine-tuning is 7 to 20 points higher than the best unconditioned network.
+    \item \textbf{Global conditioning can be retrofitted.} With a frozen pre-trained backbone, training only the pilot encoder and the FiLM/AdaLN-Zero layers already reaches 87--93\%. Warm-start fine-tuning reaches 91--96\%, on par with training from scratch (91--95\%).
+    \item \textbf{Spatial conditioning needs the backbone to adapt.} For channel concatenation, only the widened input layer is trainable when the backbone is frozen, which limits the accuracy to 84--96\%. Warm-start fine-tuning (98.6--99.7\%) recovers the from-scratch performance (97.1--99.8\%) and exceeds it for the five patch- or token-based backbones.
+\end{itemize}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/warmstart/warmstart.pdf}
+    \caption{Overall test accuracy (all 13 $C_n^2$ levels, original data, 9{,}750 test samples; mean $\pm$ standard deviation over five seeds) for each backbone under different training regimes: (a) set encoder + FiLM/AdaLN-Zero, (b) channel concatenation. Black circles and gray squares: unconditioned networks trained for 10{,}000 and 20{,}000 steps (compute-matched to warm start), at the validation-selected learning rate. Blue: pilot conditioning added to the pre-trained 10{,}000-step unconditioned network with its backbone frozen. Green: the same, with all parameters fine-tuned for 10{,}000 further steps. Orange: pilot-conditioned network trained from scratch for 10{,}000 steps. Backbones are sorted by the accuracy of the unconditioned network.}
+    \label{fig:warmstart}
+\end{figure*}
+
+\begin{table*}[!htbp]
+\centering
+\caption{Numerical values for Fig.~\ref{fig:warmstart}: overall test accuracy (\%, all 13 levels, original data) for unconditioned models trained for 10{,}000 and 20{,}000 steps (at $\eta=10^{-3}$ and at the best learning rate), global conditioning with a frozen pre-trained backbone (Warm-Frozen), warm-start fine-tuning (Warm-FT) and training from scratch, and channel concatenation with warm-start fine-tuning and from scratch.}
+\label{tab:warmstart}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_warmstart.tex}}
+\end{table*}
+
+\subsection{Capacity Control: Larger Unconditioned Models}\label{sec:capacity}
+
+The pilot-conditioned networks have slightly more parameters than their unconditioned counterparts (the set encoder and the FiLM/AdaLN-Zero projections). To rule out that their advantage is simply a matter of model size, we trained a larger version of every unconditioned network on the corrected data. All channel and embedding widths were doubled, together with the classifier-head widths and the number of attention heads where applicable. Depth, patch sizes and the number of Fourier modes were left unchanged. This gives $3.5$--$4.0\times$ the parameters of the base model (Table~\ref{tab:capacity}). Because larger networks may need a different learning rate, each large model was trained at the validation-selected learning rate of its base model and at the two neighbouring grid values. The final learning rate was selected on the validation set. As for all other results, five seeds were trained for 10{,}000 steps each.
+
+Figure~\ref{fig:capacity} and Table~\ref{tab:capacity} show that size is not what limits the unconditioned networks:
+\begin{itemize}
+    \item \textbf{Quadrupling the parameters does not help.} Under strong turbulence, the large unconditioned networks are within $-1.0$ to $+2.5$ percentage points of the base networks. For seven backbones the difference is within the seed-to-seed spread. The three transformer backbones (ViT, Swin, Funnel-ViT) gain a small but consistent 1.2--2.5 points. Pilot conditioning improves the same base networks by $+30$ to $+42$ points (FiLM/AdaLN-Zero) and by $+60$ to $+64$ points (channel concatenation), so even the largest capacity gain is less than a tenth of the smallest pilot gain.
+    \item \textbf{Accuracy does not depend on parameter count.} Across ten architecture families and parameter counts between $0.12$\,M and $37.9$\,M, every unconditioned network reaches 32--39\% under strong turbulence [Fig.~\ref{fig:capacity}(a)]. The best large unconditioned network (39.0\%) is far below the smallest pilot-conditioned network.
+    \item \textbf{The largest gain comes with no extra parameters.} Channel concatenation only widens the first layer by the pilot channels. For example, it adds 2{,}304 parameters to ResNet-18 (0.08\%), yet reaches at least 94\% under strong turbulence for every backbone. Doubling the training budget of the unconditioned networks also changes their accuracy little (Sec.~\ref{sec:warmstart}).
+\end{itemize}
+Model size, training budget and architecture do not close the gap. The missing ingredient is the information about the channel that the pilots carry, not the capacity of the network.
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/capacity/capacity.pdf}
+    \caption{Capacity control on the corrected data: test accuracy under strong turbulence ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$). (a)~Accuracy versus number of trainable parameters (mean over five seeds). Arrows connect each base unconditioned network (black circles) to its large version with doubled widths (open gray squares, $3.5$--$4.0\times$ the parameters, learning rate selected on validation among three values). Blue triangles and orange diamonds show pilot conditioning with the set encoder + FiLM/AdaLN-Zero and with channel concatenation, at base size. (b)~The same data per backbone (mean $\pm$ standard deviation over five seeds), sorted by the accuracy of the base unconditioned network.}
+    \label{fig:capacity}
+\end{figure*}
+
+\begin{table*}[!htbp]
+\centering
+\caption{Numerical values for Fig.~\ref{fig:capacity}: number of trainable parameters and strong-turbulence test accuracy (\%, mean $\pm$ standard deviation over five seeds, corrected data) for the base and large unconditioned networks and for the two pilot-conditioned variants at base size. $\eta_\mathrm{large}$ is the validation-selected learning rate of the large network.}
+\label{tab:capacity}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_capacity.tex}}
+\end{table*}
+
+\paragraph{Number of pilots.} Figure~\ref{fig:k_scaling} shows the strong-turbulence accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$) as a function of the number of pilots $K$. For channel concatenation, the pilots are used in a fixed mode order, so $K=1$ means that only the $\mathrm{LG}_{0,1}$ pilot is available; most of the gain is obtained with the first two pilots. The global (set-encoder) conditioning improves more slowly with $K$.
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/k_scaling/k_scaling.pdf}
+    \caption{Strong-turbulence test accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$) versus the number of pilots $K$ for six backbones, with (a)~channel concatenation and (b)~set encoder + FiLM/AdaLN-Zero. Solid lines: a separate model trained for each $K$; dashed lines: a single model trained with a random $K\in\{1,\dots,4\}$ and evaluated at each $K$. $K=0$ is the separately trained unconditioned model. Mean over five seeds.}
+    \label{fig:k_scaling}
+\end{figure*}
+
+\paragraph{Conditioning mechanisms.} Figure~\ref{fig:mechanisms} compares the conditioning mechanisms of Sec.~\ref{sec:NN_results_supp}. Channel concatenation is the best mechanism on every backbone. FiLM/AdaLN-Zero performs about equally well whether it is applied at every stage or only at the first, middle or last stage; the low-rank adapter is weaker; pilots carrying only the turbulence statistics (same $C_n^2$, different realization) and the parameter-free BN-adapt control perform at the level of the unconditioned models.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{optics_letters/figures/mechanisms/mechanisms.pdf}
+    \caption{Strong-turbulence test accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$) per conditioning mechanism; one dot per backbone (mean over five seeds), vertical bar: median over backbones. This ablation was run on the original data at $\eta=10^{-3}$, so absolute strong-turbulence values are not directly comparable with Figs.~\ref{fig:hero_results}--\ref{fig:k_scaling}; the ranking of the mechanisms is the quantity of interest.}
+    \label{fig:mechanisms}
+\end{figure}
+
+\paragraph{Extrapolation to unseen turbulence.} To test whether the pilots let a model operate in a turbulence regime it has never seen, we trained on the ten weakest levels only and evaluated on all 13 (Fig.~\ref{fig:extrap}).
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{optics_letters/figures/extrap/extrap.pdf}
+    \caption{Test accuracy versus $C_n^2$ for models trained only on the ten weakest levels; the three strongest levels, $C_n^2\in\{7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$ (shaded), are unseen during training. Lines: median over the ten backbones (each the mean over five seeds); bands: minimum to maximum over backbones.}
+    \label{fig:extrap}
+\end{figure}
+
+\paragraph{Null test.} If the conditioned models exploit the pilots that share the target's turbulence realization, replacing them by the pilots of another sample should destroy the benefit. Table~\ref{tab:null} shows that this is the case: with shuffled pilots, the channel-concatenation models fall below the unconditioned models.
+
+\begin{table*}[!htbp]
+\centering
+\caption{Overall test accuracy (\%, original data) with matched pilots and with pilots shuffled across samples (each sample receives the pilots of a different turbulence realization), compared with the unconditioned model.}
+\label{tab:null}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_null.tex}}
+\end{table*}
+
+\subsection{Token Concatenation}\label{sec:token_concat}
+
+Channel concatenation fuses the pilots with the signal in the first convolution. For transformer and state-space backbones, the natural analogue is to append the pilots as extra \emph{tokens} (Fig.~\ref{fig:token_concat_diagram}). Each pilot image is tokenized by the same patch embedding as the signal. A pilot token receives the same positional code $p(\mathbf{x})$ as the signal token at the same location, together with a learned modality vector $m$ that marks it as a pilot and a learned embedding $e(k)$ of its mode label. The pilot tokens are appended to the signal tokens, the backbone mixes them with its own token-mixing operator, and only the signal tokens are pooled for classification. No set encoder is used, and the only new parameters are $m$ and the label table (0.4--1.2k parameters).
+\begin{itemize}
+    \item \textbf{ViT-Tiny:} joint self-attention over all $5\times100$ tokens in every block. In the \emph{mid-depth} variant, the pilot tokens join at block $L/2$, so the first half of the network processes the signal alone [Fig.~\ref{fig:token_concat_diagram}(b)].
+    \item \textbf{Funnel-ViT:} each pilot is carried as its own token grid and pooled with the same funnel pooling as the signal at every stage, so that pilot and signal tokens stay aligned.
+    \item \textbf{Swin-Tiny:} attention within each window runs over the signal tokens of that window together with the co-located window of every pilot, shifted identically, and patch merging is shared across streams.
+    \item \textbf{VMamba:} the signal and pilot token maps are placed side by side, so the selective scan visits row $i$ of the signal followed by row $i$ of each pilot.
+\end{itemize}
+Swin and VMamba have no positional encoding in our implementation. For this arm only, they receive a fixed, parameter-free code that is added identically to signal and pilot tokens. Implementation details and correctness tests are documented in \texttt{docs/TOKEN\_CONCAT.md}.
+
+\paragraph{Results.} We trained token concatenation on the corrected data with $K=4$ pilots, sweeping the learning rate over six values with five seeds each and selecting it on validation (Fig.~\ref{fig:token_concat}, Table~\ref{tab:token_concat}).
+\begin{itemize}
+    \item \textbf{ViT-Tiny and Swin-Tiny.} Under strong turbulence, token concatenation reaches 95.4\% (ViT-Tiny) and 96.3\% (Swin-Tiny), on par with channel concatenation (96.7\% and 94.0\%). Global conditioning reaches only 70.9\% and 73.7\%.
+    \item \textbf{Funnel-ViT and VMamba.} Token concatenation reaches 84.8\% and 82.0\%: still 12--13\,pp above global conditioning, but well below channel concatenation. In Funnel-ViT, the pilot tokens are pooled at every stage. In VMamba, they interact with the signal only through the sequential scan, which mixes co-located content less directly than attention. For VMamba, the selected learning rate is the largest value of the grid ($10^{-2}$), so this number may be slightly pessimistic.
+    \item \textbf{Mid-depth injection.} Appending the pilot tokens only at block $L/2$ lowers the ViT-Tiny accuracy to 73.3\%, close to global conditioning. The pilot information is most useful when it enters before the network has processed the signal.
+\end{itemize}
+Spatially aligned pilot information therefore helps whether it enters as channels or as tokens, provided that it enters early and the token-mixing operator can compare co-located positions directly.
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/token_concat/token_concat.pdf}
+    \caption{Test accuracy versus $C_n^2$ for (a)~ViT-Tiny, (b)~Funnel-ViT, (c)~Swin-Tiny and (d)~VMamba without pilots and with $K=4$ same-realization pilots injected through a set encoder and AdaLN-Zero, by channel concatenation, and by token concatenation (Fig.~\ref{fig:token_concat_diagram}). Panel (a) also shows the ViT mid-depth variant. Corrected data. Lines and bands: mean $\pm$ standard deviation over five seeds. Token-concatenation learning rates are selected on validation. Shaded: strong turbulence.}
+    \label{fig:token_concat}
+\end{figure*}
+
+\begin{table*}[!htbp]
+\centering
+\caption{Numerical values for Fig.~\ref{fig:token_concat}: strong-turbulence test accuracy (\%, mean $\pm$ standard deviation over five seeds) with overall accuracy in parentheses, corrected data. $\eta_\mathrm{tok}$ is the validation-selected learning rate of token concatenation (also $10^{-3}$ for the ViT mid-depth variant).}
+\label{tab:token_concat}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_token_concat.tex}}
+\end{table*}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/diagrams/token_concat_diagram.pdf}
+    \caption{Token concatenation. (a)~The signal and the $K=4$ pilots are tokenized by the same patch embedding, which adds the positional code $p(\mathbf{x})$, so co-located signal and pilot tokens share it. Pilot tokens also receive a learned modality vector $m$ and an embedding $e(k)$ of their mode label. All tokens are processed jointly by every block, and only the signal tokens are pooled. (b)~Mid-depth variant (ViT): the first $L/2$ blocks process the signal tokens alone, and the pilot tokens are appended at block $L/2$. Funnel-ViT, Swin and VMamba use the backbone-specific mixing described in the text. Thumbnails as in Fig.~\ref{fig:conditioning_diagram}.}
+    \label{fig:token_concat_diagram}
+\end{figure*}
+
+\subsection{Partial Channel Decorrelation}\label{sec:rho}
+
+In a practical link, the pilot beams and the data symbol may be separated by a time lag comparable to the medium coherence time, by a small wavelength offset, or by a slight angular offset, so that the pilots traverse a refractive-index realization $\delta n_p$ that is only partially correlated with the symbol's realization $\delta n$. To determine how much channel coherence pilot conditioning requires, we propagate the pilots through
+\begin{equation}\label{eq:rho_mixing}
+    \delta n_p(\mathbf{x}) = \rho\,\delta n(\mathbf{x}) + \sqrt{1 - \rho^2}\,\delta n'(\mathbf{x})\,, \qquad \rho \in [0, 1]\,,
+\end{equation}
+where $\delta n(\mathbf{x})$ is the turbulent volume of the transmitted symbol and $\delta n'(\mathbf{x})$ is an independent von K\'arm\'an realization drawn at the same structure constant $C_n^2$ on the corrected grid. Here $\rho=1$ recovers the matched channel and $\rho=0$ corresponds to completely independent realizations sharing only $C_n^2$. We first evaluate the networks trained at $\rho=1$ across test sets generated with $\rho\in\{0, 0.25, 0.5, 0.75, 0.9, 0.95, 1\}$ without retraining (zero-shot), and then retrain the conditioned networks directly at $\rho\in\{0, 0.5, 0.9\}$ on four representative backbones (ResNet-18, ViT-Tiny, FNO-2D and VMamba).
+
+The results (Fig.~\ref{fig:rho}, Table~\ref{tab:rho}) show two distinct regimes:
+\begin{itemize}
+    \item \textbf{Zero-shot sensitivity vs.\ graceful global fallback.} When trained exclusively at $\rho=1$, channel concatenation assumes exact pixelwise alignment between the pilots and the symbol. Under zero-shot decorrelation, its strong-turbulence accuracy drops to 46.8--58.0\% at $\rho=0.95$ and 39.9--46.9\% at $\rho=0.9$, and falls below the unconditioned baseline for $\rho\le 0.75$ (reaching 13.4--22.8\% at $\rho=0$, consistent with the shuffled-pilot null test in Table~\ref{tab:null}). By contrast, global conditioning (set encoder + FiLM/AdaLN-Zero) degrades smoothly across the entire range and approaches the unconditioned baseline (31.6--35.1\%) as $\rho\to 0$.
+    \item \textbf{Independent pilots carry little information.} Retrained at $\rho=0$, where the pilots share only $C_n^2$ with the symbol, both mechanisms reach 40.9--43.4\% under strong turbulence, 2.4--8.8\,pp above the unconditioned networks, against ${\approx}60$\,pp for matched pilots ($\rho=1$).
+    \item \textbf{Retraining restores spatial conditioning under moderate decorrelation.} When the receiver is trained at the operating correlation $\rho$, channel concatenation learns to weight the pilot channels according to their reliability. At $\rho=0.9$, retraining raises strong-turbulence accuracy from 39.9--44.5\% (zero-shot) to 71.9--82.1\% (86.3--92.4\% overall across all 13 $C_n^2$ levels). Even at $\rho=0.5$—where more than $86\%$ of the variance of $\delta n_p$ comes from the independent realization $\delta n'$—retraining lifts channel concatenation from 19.9--25.1\% to 45.6--49.8\% under strong turbulence (72.0--74.9\% overall), exceeding both the unconditioned networks (33.5--38.6\%) and global conditioning (43.1--46.1\%).
+\end{itemize}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/rho/rho_coherence.pdf}
+    \caption{Strong-turbulence test accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$, corrected data) versus the pilot--symbol channel correlation $\rho$ in \eqref{eq:rho_mixing} for (a)~channel concatenation and (b)~set encoder + FiLM/AdaLN-Zero. Solid curves with filled circles: models trained at $\rho=1$ and evaluated zero-shot at each $\rho$. Open diamonds at $\rho\in\{0, 0.5, 0.9\}$: models retrained directly at that $\rho$ (ResNet-18, ViT-Tiny, FNO-2D; VMamba in Table~\ref{tab:rho}). Gray band and dashed line: range and mean of the unconditioned ($K=0$) networks. Mean over five seeds.}
+    \label{fig:rho}
+\end{figure*}
+
+\begin{table*}[!htbp]
+\centering
+\caption{Numerical values for Fig.~\ref{fig:rho}: strong-turbulence test accuracy (\%, mean $\pm$ standard deviation over five seeds, corrected data) across pilot--symbol correlation $\rho\in\{0, 0.25, 0.5, 0.75, 0.9, 0.95, 1\}$ for models trained at $\rho=1$ (zero-shot) and for models retrained at $\rho\in\{0, 0.5, 0.9\}$ (retr.).}
+\label{tab:rho}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_rho.tex}}
+\end{table*}
+
+\subsection{Photon Budget and Detector Noise}\label{sec:photons}
+
+Sending $K$ pilot beams alongside the data symbol either requires $1+K$ times the optical energy (if each frame receives the same photon count $N_{\mathrm{phot}}$) or reduces the photons available per frame by a factor of $1+K$ (if the total energy across the symbol and pilots is held fixed at $N_{\mathrm{phot}}$). To test whether pilot conditioning remains advantageous when shot and read noise are significant—and when the pilots must share the link's total photon budget—we evaluate and retrain the receivers on the corrected dataset across $N_{\mathrm{phot}}\in\{10^2, 3\times 10^2, 10^3, 3\times 10^3, 10^4, 10^6\}$ photons plus Gaussian read noise ($\sigma_{\mathrm{read}}=0.02$). We compare two allocation rules: (i)~\emph{per-frame budget}, where the symbol and each of the $K=4$ pilots receive $N_{\mathrm{phot}}$ photons, and (ii)~\emph{equal-total budget}, where each of the $1+K=5$ frames receives $N_{\mathrm{phot}}/5$ photons so that the conditioned receiver uses the exact same total photon budget $N_{\mathrm{phot}}$ as the unconditioned ($K=0$) receiver.
+
+Figure~\ref{fig:photons} and Table~\ref{tab:photons} summarize the results on ResNet-18, ViT-Tiny, FNO-2D and VMamba:
+\begin{itemize}
+    \item \textbf{Noise-matched training extends spatial conditioning to low photon counts.} Models trained at $10^6$ photons and evaluated zero-shot lose accuracy below $10^4$ photons because shot noise corrupts the high-frequency speckle structure. Retraining at the target photon level restores robustness: at $N_{\mathrm{phot}}=10^3$ photons per frame, strong-turbulence accuracy increases from 33.5--45.6\% (zero-shot) to 77.3--86.9\% (90.1--94.2\% overall), and at $3\times 10^2$ photons per frame it reaches 56.6--64.7\% (79.3--84.0\% overall).
+    \item \textbf{Sharing a fixed total photon budget with pilots beats putting all photons into the symbol.} Under the equal-total budget ($N_{\mathrm{phot}}/5$ photons per frame for $K=4$), retrained channel concatenation matches or exceeds the unconditioned receiver from $N_{\mathrm{phot}}=3\times 10^2$ total photons upward (34.0--36.5\% at $60$ photons per frame on ResNet-18, ViT-Tiny and FNO-2D) and outperforms it by $+26$ to $+35$ percentage points at $N_{\mathrm{phot}}=10^3$ total photons (49.4--57.3\% at $200$ photons per frame vs.\ 22.1--26.8\% without pilots at $10^3$ photons) and by $+51$ to $+58$ points at $N_{\mathrm{phot}}=10^4$ total photons (84.9--93.0\% at $2{,}000$ photons per frame vs.\ 31.7--37.7\% without pilots). Diverting four-fifths of the photon budget into pilot modes therefore yields far lower symbol uncertainty than concentrating all photons into an uncalibrated signal beam.
+\end{itemize}
+
+\begin{figure*}[!htbp]
+    \centering
+    \includegraphics[width=\textwidth]{optics_letters/figures/photons/photon_budget.pdf}
+    \caption{Strong-turbulence test accuracy ($C_n^2\in\{6.0,7.0,7.5,8.0\}\times10^{-8}\,\mathrm{m}^{-2/3}$, corrected data) versus photon budget $N_{\mathrm{phot}}$ (with Gaussian read noise $\sigma_{\mathrm{read}}=0.02$) for (a)~ResNet-18 (GN), (b)~ViT-Tiny, (c)~FNO-2D and (d)~VMamba. Solid lines: per-frame photon budget ($N_{\mathrm{phot}}$ photons for the symbol and for each pilot). Dashed lines with open markers: equal-total photon budget ($N_{\mathrm{phot}}/5$ photons for the symbol and for each of the $K=4$ pilots, matching the total photon budget of the unconditioned $K=0$ model). Thin curves: models trained at $10^6$ photons and evaluated zero-shot; thick orange curves: channel-concatenation models retrained at each photon budget and allocation regime. Mean over five seeds.}
+    \label{fig:photons}
+\end{figure*}
+
+\begin{table*}[!htbp]
+\centering
+\caption{Numerical values for Fig.~\ref{fig:photons}: strong-turbulence test accuracy (\%, mean $\pm$ standard deviation over five seeds, corrected data) across photon budgets $N_{\mathrm{phot}}\in\{10^2, 3\times 10^2, 10^3, 3\times 10^3, 10^4, 10^6\}$ under per-frame and equal-total ($N_{\mathrm{phot}}/5$ per frame) photon allocations.}
+\label{tab:photons}
+\resizebox{\textwidth}{!}{\input{optics_letters/figures/tables/table_photons.tex}}
+\end{table*}
+
+\end{document}
