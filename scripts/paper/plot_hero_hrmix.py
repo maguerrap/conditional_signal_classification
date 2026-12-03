@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Paper figures on the two-grid dataset (study50_pilots_hrmix):
+"""Paper figures on the uniform 1000x1000x200 dataset (study50_pilots_hrmix):
 per-backbone accuracy (hero) and cross-entropy (appendix) vs. C_n^2.
 
 Generates:

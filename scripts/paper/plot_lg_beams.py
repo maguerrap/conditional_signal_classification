@@ -10,7 +10,7 @@ Produces:
 
 All 15 nontrivial superpositions of the 4 basis modes ((0,1), (1,4), (0,-6), (1,9)) are
 propagated cleanly (no transmitter jitter) through one shared 3D modified von Karman
-turbulence realization per C_n^2 level using the two-grid dataset `study50_pilots_hrmix`
+turbulence realization per C_n^2 level using the uniform 1000x1000x200 dataset `study50_pilots_hrmix`
 grid parameters. Because the linear paraxial wave equation (n_2 = 0) obeys superposition,
 the 4 basis modes are propagated through the medium once and combined linearly at z = Z;
 a linearity check against direct propagation of class [1111] is run automatically.

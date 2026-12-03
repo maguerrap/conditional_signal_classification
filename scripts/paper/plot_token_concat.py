@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Supplement figure + table: token concatenation vs the other conditioning arms (docs/TOKEN_CONCAT.md).
 
-Two-grid dataset (study50_pilots_hrmix), K=4 same-realization pilots, 10k steps, 5 seeds.
+Uniform 1000x1000x200 dataset (study50_pilots_hrmix), K=4 same-realization pilots, 10k steps, 5 seeds.
   - token concatenation:  runs/.../all_per_image_zscore_10k_hrmix_tok_lr{lr}/{bb}/{arm}, with the
     learning rate selected on validation among the swept values (per backbone and arm)
   - no pilots / set encoder + AdaLN-Zero / channel concatenation: .../all_per_image_zscore_10k_hrmix/{bb}/...

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate Figure 1 (`pipeline_architecture.png`): end-to-end conditional classification schematic.
 
-Uses two-grid dataset `study50_pilots_hrmix` physics (1000x1000 grid, Cn2 = 2.5e-8 m^-2/3)
+Uses uniform 1000x1000x200 dataset `study50_pilots_hrmix` physics (1000x1000 grid, Cn2 = 2.5e-8 m^-2/3)
 so the displayed clean beams (Y_0^{ref}, Y_0) and received turbulent speckle patterns
 (Y^{ref}, Y) come directly from the exact propagator used in the paper.
 

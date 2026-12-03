@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Appendix figure: is it capacity? Unconditioned base vs. 3.5-4.0x larger models vs. pilot conditioning.
 
-Two-grid dataset (study50_pilots_hrmix), 10k steps, 5 seeds.
+Uniform 1000x1000x200 dataset (study50_pilots_hrmix), 10k steps, 5 seeds.
   - base unconditioned:   runs/.../all_per_image_zscore_10k_hrmix/{bb}/plain
   - large unconditioned:  runs/.../all_per_image_zscore_10k_hrmix_large_lr{lr}/{bb}/plain, LR chosen
                           on validation among the (up to) three LRs that were run

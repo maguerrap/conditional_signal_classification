@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Experiment E2: Pilot-Count Scaling K in {0, 1, 2, 3, 4} (Fixed-K, Variable-K, and Pilot Identity).
 
-Reads exclusively from the two-grid dataset `study50_pilots_hrmix` runs (`_10k_hrmix*`):
+Reads exclusively from the uniform 1000x1000x200 dataset `study50_pilots_hrmix` runs (`_10k_hrmix*`):
   - K=0 baseline (`plain`) and K=4 baseline (`same_real_global`, `same_real_spatial`) from
     `runs/pilot_study/all_per_image_zscore_10k_hrmix/{bb}/{arm}`.
   - E2a Fixed-K (K in {1, 2, 3}): `runs/pilot_study/all_per_image_zscore_10k_hrmix_kfix{K}/{bb}/{arm}`

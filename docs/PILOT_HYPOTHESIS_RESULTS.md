@@ -2,11 +2,11 @@
 
 > [!IMPORTANT]
 > **Two Datasets Are Documented in This File:**
-> - **Current Manuscript / Paper Results (Sections 10, 11, 13–18):** Evaluated on the **two-grid dealiased dataset** `data/v2/study50_pilots_hrmix/manifest.json` (and partial-coherence variants `data/v2/study50_pilots_hrmix_rho*/manifest.json`), which uses a $500 \times 500$ grid ($\Delta x = 0.10\text{ mm}$, `sensor_pool = 10`) for $C_n^2 < 2.5 \times 10^{-8}\text{ m}^{-2/3}$ and a refined $1000 \times 1000$ grid ($\Delta x = 0.05\text{ mm}$, `sensor_pool = 20`) for $C_n^2 \ge 2.5 \times 10^{-8}\text{ m}^{-2/3}$, preserving identical $50 \times 50$ ($1\text{ mm}$) detector pixels. All figures and tables in `optics_letters/arxiv/arxiv_main.tex` come from this dealiased dataset.
-> - **Legacy Results (Sections 1–6, 8, 9, and 12):** Evaluated on the superseded **uniform $500 \times 500$ aliased dataset** `data/v2/study50_pilots/manifest.json` ($\Delta x = 0.10\text{ mm}$ across all 13 $C_n^2$ levels), where transverse-grid aliasing causes an artificial speckle-averaging rebound at $C_n^2 \ge 2.5 \times 10^{-8}$ (unconditioned `plain` strong-turbulence accuracy $\approx 68\text{--}74\%$ vs. $32\text{--}39\%$ on `study50_pilots_hrmix`). These sections are grouped under [Legacy (Aliased Data)](#legacy-aliased-data--uniform-500x500-study50_pilots) at the bottom of this document for historical traceability (Section 8 documents the legacy 6-LR sweep used to choose `configs/sweeps/best_lrs.json`).
+> - **Current Manuscript / Paper Results (Sections 10, 11, 13–18):** Evaluated on the **uniform high-resolution dataset** `data/v2/study50_pilots_hrmix/manifest.json` (and partial-coherence variants `data/v2/study50_pilots_hrmix_rho*/manifest.json`), which uses a uniform $1000 \times 1000 \times 200$ grid ($\Delta x = 0.05\text{ mm}$, $\Delta z = 1.25\text{ cm}$, PML $= 80\text{ px}$, `sensor_pool = 20`, yielding $50 \times 50$ detector pixels of $1\text{ mm}$) across all 13 $C_n^2$ levels, with validation-selected learning rates in `configs/sweeps/best_lrs.json`. All figures and tables in `optics_letters/arxiv/arxiv_main.tex` come from this dataset.
+> - **Legacy Results (Sections 1–6, 8, 9, and 12):** Evaluated on the superseded **aliased $500 \times 500 \times 100$ dataset** `data/v2/study50_pilots/manifest.json` ($\Delta x = 0.10\text{ mm}$, $\Delta z = 2.5\text{ cm}$ across all 13 $C_n^2$ levels), where transverse-grid aliasing causes an artificial speckle-averaging rebound at $C_n^2 \ge 2.5 \times 10^{-8}$ (unconditioned `plain` strong-turbulence accuracy $\approx 68\text{--}74\%$ vs. $48\text{--}54\%$ on the $1000 \times 1000 \times 200$ dataset). These sections are grouped under [Legacy (Aliased Data)](#legacy-aliased-data--uniform-500x500-study50_pilots) at the bottom of this document strictly for historical traceability.
 > - **Codebase Reference (Section 7):** Dataset-independent catalog of all 11 registered backbones and conditioning mechanisms.
 
-**Physical Channel Model ([`csc/generate/config.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/config.py), [`csc/generate/medium.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/medium.py)):** 2.5 m laboratory water-tank / underwater optical turbulence link ($n_0 = 1.33$, $L = 2.5\text{ m}$ across $n_z = 100$ phase screens at $dz = 0.025\text{ m}$, $\lambda = 632.8\text{ nm}$, beam waist $w_0 = 3\text{ mm}$, outer scale $L_0 = 2\text{ cm}$, inner scale $l_0 = 1\text{ mm}$, transmit modal jitter $\sigma_{\text{amp}} = 0.15$, $\sigma_\phi = 0.3\text{ rad}$, intensity-only detection $I = |\psi|^2$; 13 $C_n^2 \in [4.4 \times 10^{-10}, 8.0 \times 10^{-8}]\text{ m}^{-2/3}$ defined in [`csc/cn2.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/cn2.py); 15 non-zero 4-mode Laguerre-Gaussian OAM superposition classes $(p, \ell) \in \{(0, 1), (1, 4), (0, -6), (1, 9)\}$; $K_{\max} = 4$ orthogonal single-mode basis pilots per realization).  
+**Physical Channel Model ([`csc/generate/config.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/config.py), [`csc/generate/medium.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/medium.py)):** 2.5 m laboratory water-tank / underwater optical turbulence link ($n_0 = 1.33$, $L = 2.5\text{ m}$ across $n_z = 200$ longitudinal steps at $\Delta z = 1.25\text{ cm}$, $1000 \times 1000$ transverse grid at $\Delta x = 0.05\text{ mm}$, $\lambda = 632.8\text{ nm}$, beam waist $w_0 = 3\text{ mm}$, outer scale $L_0 = 2\text{ cm}$, inner scale $l_0 = 1\text{ mm}$, transmit modal jitter $\sigma_{\text{amp}} = 0.15$, $\sigma_\phi = 0.3\text{ rad}$, intensity-only detection $I = |\psi|^2$ binned $20\times 20$ onto $50\times 50$ detector pixels; 13 $C_n^2 \in [4.4 \times 10^{-10}, 8.0 \times 10^{-8}]\text{ m}^{-2/3}$ defined in [`csc/cn2.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/cn2.py); 15 non-zero 4-mode Laguerre-Gaussian OAM superposition classes $(p, \ell) \in \{(0, 1), (1, 4), (0, -6), (1, 9)\}$; $K_{\max} = 4$ orthogonal single-mode basis pilots per realization).  
 **Evaluation Split (shared across both datasets):** Held-out **Test Split** (`test/all_cn2` = **9,750 samples** across all 13 $C_n^2$ levels [$13 \times 50\text{ realizations} \times 15\text{ classes}$]; `Strong Turbulence` = **3,000 samples** across the top 4 levels $C_n^2 \in \{6.0, 7.0, 7.5, 8.0\} \times 10^{-8}\text{ m}^{-2/3}$; `train/all_cn2` = **39,000 samples**; `val/all_cn2` = **9,750 samples**).  
 **Statistical Convention:** Current Paper sections (**§§10, 11, 13–18**) and Legacy **§12** report unbiased sample standard deviation (`ddof=1`) across $N$ seeds; Legacy **§§1–6, 8–9** report population standard deviation (`ddof=0`; multiply by $\sqrt{N/(N-1)}$ for `ddof=1`, i.e. $\times 1.1180$ for $N=5$, $\times 1.2247$ for $N=3$).
 
@@ -14,30 +14,30 @@
 
 | Section | Title | Dataset | `ddof` | Status in `arxiv_main.tex` |
 | :---: | :--- | :--- | :---: | :--- |
-| **§10** | Turbulence Simulation Diagnostics & Resolution Verification (E6) | **Dealiased** (`study50_pilots_hrmix`) | — | Active (simulation diagnostics cited in text) |
-| **§11** | Shuffled-Pilot Null Test (E5, 10k, $N=5$) | **Dealiased** (`study50_pilots_hrmix`) | `1` | Active (Table 5 `tab:null`) |
-| **§13** | Pilot-Count Scaling $K \in \{0..4\}$ & Single-Pilot Identity (E2, 10k, $N=5$) | **Dealiased** (`study50_pilots_hrmix`) | `1` | Active (Fig. 14 `fig:k_scaling` & text) |
-| **§14** | OOD Extrapolation to Unseen Strong Turbulence (E3, 10k, $N=5$) | **Dealiased** (`study50_pilots_hrmix`) | `1` | Active (Fig. 15 `fig:extrap` & text) |
-| **§15** | Compute-Matched 20k Plain Control vs. Warm-Start (E4, $N=5$) | **Dealiased** (`study50_pilots_hrmix`) | `1` | Active (Fig. 12 `fig:warmstart`, Table 3 `tab:warmstart`) |
-| **§16** | Two-Grid Strong-Turbulence Benchmark (E10, 10k, $N=5$) | **Dealiased** (`study50_pilots_hrmix`) | `1` | Active (Figs. 2, 9–10; Table 2 `tab:hrmix`) |
-| **§17** | Partial Channel Decorrelation $\rho \in [0, 1]$ (E7, 10k, $N=5$) | **Dealiased** (`study50_pilots_hrmix_rho*`) | `1` | Active (Fig. 18 `fig:rho`, Table 7 `tab:rho`) |
-| **§18** | Photon Budget & Detector Noise (E8, 10k, $N=5$) | **Dealiased** (`study50_pilots_hrmix`, `e8_clean`) | `1` | Active (Fig. 19 `fig:photons`, Table 8 `tab:photons`) |
+| **§10** | Turbulence Simulation Diagnostics & Resolution Verification (E6) | **$1000^2\times 200$** (`study50_pilots_hrmix`) | — | Active (simulation diagnostics cited in text) |
+| **§11** | Shuffled-Pilot Null Test (E5, 10k, $N=5$) | **$1000^2\times 200$** (`study50_pilots_hrmix`) | `1` | Active (Table 5 `tab:null`) |
+| **§13** | Pilot-Count Scaling $K \in \{0..4\}$ & Single-Pilot Identity (E2, 10k, $N=5$) | **$1000^2\times 200$** (`study50_pilots_hrmix`) | `1` | Active (Fig. 14 `fig:k_scaling` & text) |
+| **§14** | OOD Extrapolation to Unseen Strong Turbulence (E3, 10k, $N=5$) | **$1000^2\times 200$** (`study50_pilots_hrmix`) | `1` | Active (Fig. 15 `fig:extrap` & text) |
+| **§15** | Compute-Matched 20k Plain Control vs. Warm-Start (E4, $N=5$) | **$1000^2\times 200$** (`study50_pilots_hrmix`) | `1` | Active (Fig. 12 `fig:warmstart`, Table 3 `tab:warmstart`) |
+| **§16** | Core Strong-Turbulence Benchmark (E10, 10k, $N=5$) | **$1000^2\times 200$** (`study50_pilots_hrmix`) | `1` | Active (Figs. 2, 9–10; Table 2 `tab:main`) |
+| **§17** | Partial Channel Decorrelation $\rho \in [0, 1]$ (E7, 10k, $N=5$) | **$1000^2\times 200$** (`study50_pilots_hrmix_rho*`) | `1` | Active (Fig. 18 `fig:rho`, Table 7 `tab:rho`) |
+| **§18** | Photon Budget & Detector Noise (E8, 10k, $N=5$) | **$1000^2\times 200$** (`study50_pilots_hrmix`, `e8_clean`) | `1` | Active (Fig. 19 `fig:photons`, Table 8 `tab:photons`) |
 | **§7** | Complete Codebase Catalog (11 Backbones & Conditioning Options) | *Dataset-independent* | — | Codebase reference (cf. Table 1 `tab:arch_space`) |
-| **§1** | Executive Summary & Answers to Core Questions | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded by §§10–18 |
-| **§2** | 2,000-Step Multi-Seed Baseline Sweep | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded |
-| **§3** | Pre-Trained `plain` Warm-Start Experiment (2k & 10k) | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded by §15 |
-| **§4** | Pilot-Count Scaling (2k Sweep) | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded by §13 |
-| **§5** | Learning-Rate Ablation (2k Sweep) | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded |
-| **§6** | OOD Strong-Turbulence Extrapolation (2k, $N=3$) | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded by §14 |
-| **§8** | 10,000-Step Convergence & 6-LR Sweep (`1e-4`–`1e-2`) | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Legacy LR source (`best_lrs.json`) |
-| **§9** | Classical Baselines, Physical Scope Audit & Methodological Notes | Legacy aliased (`study50_pilots`, $500^2$) | `0` | Superseded (hrmix template matcher reported in text) |
-| **§12** | Conditioning Mechanisms & Stage-Selective Modulation (E1, `lr=1e-3`) | Legacy aliased (`study50_pilots`, $500^2$) | `1` | Not in `arxiv_main.tex` |
+| **§1** | Executive Summary & Answers to Core Questions | Legacy aliased (`study50_pilots`, $500^2\times 100$) | `0` | Superseded by §§10–18 |
+| **§2** | 2,000-Step Multi-Seed Baseline Sweep | Legacy aliased (`study50_pilots`, $500^2\times 100$) | `0` | Superseded |
+| **§3** | Pre-Trained `plain` Warm-Start Experiment (2k & 10k) | Legacy aliased (`study50_pilots`, $500^2\times 100$) | `0` | Superseded by §15 |
+| **§4** | Pilot-Count Scaling (2k Sweep) | Legacy aliased (`study50_pilots`, $500^2\times 100$) | `0` | Superseded by §13 |
+| **§5** | Learning-Rate Ablation (2k Sweep) | Legacy aliased (`study50_pilots`, $500^2\times 100$) | `0` | Superseded |
+| **§6** | OOD Strong-Turbulence Extrapolation (2k, $N=3$) | Legacy aliased (`study50_pilots`, $500^2\times 100$) | `0` | Superseded by §14 |
+| **§8** | 10,000-Step Convergence & 6-LR Sweep (`1e-4`–`1e-2`) | Legacy aliased (`study50_pilots`, $500^2\times 100$) | `0` | Superseded (`best_lrs.json` re-swept on $1000^2\times 200$) |
+| **§9** | Classical Baselines, Physical Scope Audit & Methodological Notes | Legacy aliased (`study50_pilots`, $500^2\times 100$) | `0` | Superseded (template matcher re-evaluated on $1000^2\times 200$) |
+| **§12** | Conditioning Mechanisms & Stage-Selective Modulation (E1, `lr=1e-3`) | Legacy aliased (`study50_pilots`, $500^2\times 100$) | `1` | Not in `arxiv_main.tex` |
 
 ---
 
-## Current Paper Results (Two-Grid Dealiased Dataset: `study50_pilots_hrmix` & `study50_pilots_hrmix_rho*`)
+## Current Paper Results (Uniform $1000\times 1000\times 200$ Dataset: `study50_pilots_hrmix` & `study50_pilots_hrmix_rho*`)
 
-All sections in this part (Sections 10, 11, and 13–18) report results on the dealiased two-grid dataset (`data/v2/study50_pilots_hrmix/manifest.json` and `data/v2/study50_pilots_hrmix_rho*/manifest.json`) matching `optics_letters/arxiv/arxiv_main.tex`. Each section is auto-updated in place by its corresponding script under `scripts/paper/`.
+All sections in this part (Sections 10, 11, and 13–18) report results on the uniform $1000\times 1000\times 200$ dataset (`data/v2/study50_pilots_hrmix/manifest.json` and `data/v2/study50_pilots_hrmix_rho*/manifest.json`) matching `optics_letters/arxiv/arxiv_main.tex`. Each section is auto-updated in place by its corresponding script under `scripts/paper/`.
 
 ---
 
@@ -205,7 +205,7 @@ Because `warm_finetune` trains for $10,000$ `plain` pretraining steps followed b
 | `vmamba` (VMamba) | $75.45 \pm 0.45$ / $49.57 \pm 0.31$ | $62.99 \pm 31.49$ / $41.66 \pm 19.57$ | $84.06 \pm 0.58$ / $68.36 \pm 1.81$ | $97.22 \pm 0.38$ / $93.83 \pm 0.70$ | $97.50 \pm 0.26$ / $95.69 \pm 0.80$ | $86.08 \pm 0.49$ / $70.59 \pm 0.51$ | $90.47 \pm 0.63$ / $79.00 \pm 1.06$ | $88.22 \pm 1.03$ / $75.39 \pm 2.02$ |
 ---
 
-## 16. Two-Grid Dataset Strong-Turbulence Benchmark (`study50_pilots_hrmix`, Experiment E10, 10k, N=5)
+## 16. Core Strong-Turbulence Benchmark (`study50_pilots_hrmix`, $1000\times 1000\times 200$, Experiment E10, 10k, N=5)
 
 All 39 shards (train/val/test across all 13 $C_n^2$ levels) use uniform **$\Delta x = 0.05\text{ mm}$ ($1000\times 1000\times 200$ grid, $\Delta z = 1.25\text{ cm}$, PML $80$, `sensor_pool = 20`, preserving the exact $1\text{ mm}$ detector pixel)** in `data/v2/study50_pilots_hrmix/manifest.json`. Below are the 10,000-step 5-seed core arms (`plain`, `same_real_global`, `same_real_spatial`) on `study50_pilots_hrmix`. Generated by [`scripts/paper/table_hrmix.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/table_hrmix.py).
 
@@ -385,7 +385,7 @@ A full scan of `csc/models/backbones/`, `csc/models/conditioning/`, `csc/models/
 ## Legacy (Aliased Data — Uniform 500x500 `study50_pilots`)
 
 > [!WARNING]
-> **Legacy Aliased Results (`data/v2/study50_pilots/manifest.json`):** Every section below (Sections 1–6, 8, 9, and 12) was computed on the original uniform $500 \times 500$ ($\Delta x = 0.10\text{ mm}$) dataset prior to the two-grid dealiasing fix (`study50_pilots_hrmix`). At $C_n^2 \ge 2.5 \times 10^{-8}\text{ m}^{-2/3}$, transverse-grid aliasing creates a non-monotonic speckle-averaging rebound (unconditioned `plain` strong-turbulence accuracy $\approx 68\text{--}74\%$ instead of $32\text{--}39\%$). Do **not** cite these numbers for the dealiased manuscript; they are retained solely for historical traceability (including Section 8's 6-LR sweep behind `configs/sweeps/best_lrs.json`).
+> **Legacy Aliased Results (`data/v2/study50_pilots/manifest.json`):** Every section below (Sections 1–6, 8, 9, and 12) was computed on the archived $500 \times 500 \times 100$ ($\Delta x = 0.10\text{ mm}$, $\Delta z = 2.5\text{ cm}$) dataset prior to regenerating the uniform $1000 \times 1000 \times 200$ dataset (`study50_pilots_hrmix`). At $C_n^2 \ge 2.5 \times 10^{-8}\text{ m}^{-2/3}$, transverse-grid aliasing creates a non-monotonic speckle-averaging rebound (unconditioned `plain` strong-turbulence accuracy $\approx 68\text{--}74\%$ instead of $48\text{--}54\%$). Do **not** cite these numbers for the current manuscript; they are retained solely for historical traceability.
 
 ---
 

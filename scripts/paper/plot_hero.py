@@ -3,7 +3,7 @@
 
 This module defines the shared style, constants (`BACKBONES`, `CN2`, `STRONG`, `RYTOV_COEF`,
 `ARMS`), and run-loading helpers imported by the other `scripts/paper/` scripts. Running it as a
-CLI delegates to `scripts/paper/plot_hero_hrmix.py` (two-grid dataset `study50_pilots_hrmix`).
+CLI delegates to `scripts/paper/plot_hero_hrmix.py` (uniform 1000x1000x200 dataset `study50_pilots_hrmix`).
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Appendix figure: confusion matrices at the strongest turbulence level, without and with pilots.
 
-Two-grid dataset (study50_pilots_hrmix), one backbone (default ShuffleNet-V2), C_n^2 = 8.0e-8 m^-2/3.
+Uniform 1000x1000x200 dataset (study50_pilots_hrmix), one backbone (default ShuffleNet-V2), C_n^2 = 8.0e-8 m^-2/3.
 Counts are summed over the five training seeds (5 x 750 = 3750 test samples per model) and
 row-normalised, so that entry (i, j) is the fraction of transmitted class i classified as j.
 Read from eval/best/results.h5 (checkpoint selected on validation).

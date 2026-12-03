@@ -12,7 +12,7 @@
     modulated block or stage, an affine map of z gives per-channel (gamma, beta) and the feature
     becomes (1 + gamma) * h + beta.  Transformer/state-space backbones use AdaLN-Zero instead.
 
-Thumbnails are real received intensities from the two-grid dataset `study50_pilots_hrmix`.
+Thumbnails are real received intensities from the uniform 1000x1000x200 dataset `study50_pilots_hrmix`.
 Usage: python scripts/paper/plot_conditioning_diagram.py [--cn2 4.400000e-09] [--row 0] [--symbol 14]
 """
 
