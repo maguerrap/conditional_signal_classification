@@ -178,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
 
   if args.k is not None or args.pilot_char is not None or args.target_fed_oracle:
     if not config.model.requires_conditioning:
-      print(f"warning: conditioning override passed for unconditional model; ignoring", file=sys.stderr)
+      print("warning: conditioning override passed for unconditional model; ignoring", file=sys.stderr)
     else:
       import dataclasses
       cond_kwargs = {}

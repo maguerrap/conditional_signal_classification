@@ -204,12 +204,15 @@ def test_an_empty_device_list_is_refused() -> None:
 # --------------------------------------------------------------------------- the shipped sweep
 
 
-def test_the_shipped_ablation_sweep_expands(tmp_path: Path) -> None:
-  """Every cell of the real study, checked for unique identity and a loadable config."""
+def test_the_shipped_ablation_sweep_expands(monkeypatch, tmp_path: Path) -> None:
+  """Every cell of the paper sweep expands to unique identities and loadable configs."""
   from csc.configs.loader import load_sweep
 
-  configs = load_sweep(Path("configs/sweeps/conditioning_ablation.py"))
-  assert len(configs) == 30, f"expected 30 cells, got {len(configs)}"
+  monkeypatch.setenv("CSC_PILOT_BACKBONES", "cnn,vit")
+  monkeypatch.setenv("CSC_PILOT_ARMS", "plain,same_real_global,same_real_spatial")
+  monkeypatch.setenv("CSC_PILOT_SEEDS", "0,1,2")
+  configs = load_sweep(Path("configs/sweeps/pilot_hypothesis.py"))
+  assert len(configs) == 18, f"expected 18 cells, got {len(configs)}"
 
   jobs = build_jobs(configs, workdir=tmp_path, manifest=tmp_path / "m.json")
   assert len({j.name for j in jobs}) == len(jobs)
@@ -306,93 +309,29 @@ def test_no_register_flag_when_none_is_given(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- the shipped study
 
 
-SHIPPED_SWEEPS = (
-  ("conditioning_ablation", 30),
-  ("k_sweep", 12),
-  ("scope_study", 12),
-  ("resolution_sweep", 8),
-  ("seed_replicates", 15),
-)
-
-
-@pytest.mark.parametrize(("name", "expected"), SHIPPED_SWEEPS)
-def test_each_shipped_sweep_expands_to_unique_cells(
-  name: str, expected: int, tmp_path: Path
-) -> None:
-  """Every cell of the real study, checked for a loadable config and a distinct identity."""
+def test_pilot_hypothesis_default_sweep_expands_to_unique_cells(tmp_path: Path) -> None:
+  """The shipped paper sweep expands into valid, uniquely named cells."""
   from csc.configs.loader import load_sweep
 
-  configs = load_sweep(Path("configs/sweeps") / f"{name}.py")
-  assert len(configs) == expected, f"{name} produced {len(configs)} cells, expected {expected}"
-
-  jobs = build_jobs(configs, workdir=tmp_path / name, manifest=tmp_path / "m.json")
+  configs = load_sweep(Path("configs/sweeps/pilot_hypothesis.py"))
+  assert len(configs) > 0
+  jobs = build_jobs(configs, workdir=tmp_path / "pilot_hypothesis", manifest=tmp_path / "m.json")
   assert len({j.name for j in jobs}) == len(jobs)
+  for config in configs:
+    assert f"seed{config.train.seed}" in config.name, config.name
 
 
-def test_the_k_sweep_varies_only_k() -> None:
-  """A sweep that changes two things at once cannot attribute the difference to either."""
+def test_pilot_hypothesis_core_multi_queue_covers_all_ten_backbones(
+  monkeypatch, tmp_path: Path
+) -> None:
+  """The core 10-backbone x 3-arm x 5-seed paper queue produces 150 unique jobs."""
   from csc.configs.loader import load_sweep
 
-  configs = load_sweep(Path("configs/sweeps/k_sweep.py"))
-  by_seed = [c for c in configs if c.train.seed == 0]
-
-  assert {c.model.conditioning.k_max for c in by_seed} == {1, 2, 4, 8}
-  assert len({c.model.conditioning.mechanism for c in by_seed}) == 1
-  assert len({c.model.conditioning.scope for c in by_seed}) == 1
-
-
-def test_the_scope_study_covers_every_trained_scope() -> None:
-  from csc.configs.loader import load_sweep
-
-  configs = load_sweep(Path("configs/sweeps/scope_study.py"))
-  assert {c.model.conditioning.scope for c in configs} == {
-    "same_realization",
-    "same_cn2",
-    "global",
-  }
-
-
-def test_the_scope_study_always_scores_against_the_null() -> None:
-  """``shuffled`` is the check that the model was using the references at all.
-
-  It costs no training run -- it permutes an already-built batch at evaluation -- so there is no
-  reason for any cell to omit it, and a cell that did would report an unfalsifiable improvement.
-  """
-  from csc.configs.loader import load_sweep
-
-  for config in load_sweep(Path("configs/sweeps/scope_study.py")):
-    assert "shuffled" in config.eval.scope_sweep, f"{config.name} omits the null test"
-
-
-def test_the_resolution_sweep_varies_only_what_the_network_receives() -> None:
-  """Every cell reads the same shards; ``array_resolution`` is the independent variable.
-
-  Coarsening happens in the loader, so a resolution comparison is a comparison of resolutions.
-  Reading a separately generated dataset per cell would vary the seeds alongside the resolution
-  and confound the two.
-  """
-  from csc.configs.loader import load_sweep
-
-  configs = load_sweep(Path("configs/sweeps/resolution_sweep.py"))
-  assert {c.data.array_resolution for c in configs} == {500, 250, 100, 50}
-  assert len({c.data.dataset for c in configs}) == 1
-  assert len({c.data.val_dataset for c in configs}) == 1
-
-
-def test_the_replicates_sweep_has_enough_seeds_to_estimate_a_spread() -> None:
-  """Three samples estimate a standard deviation badly, and the study's claim is a difference."""
-  from csc.configs.loader import load_sweep
-
-  configs = load_sweep(Path("configs/sweeps/seed_replicates.py"))
-  for mechanism in ("none", "film", "bn_adapt"):
-    seeds = {c.train.seed for c in configs if f"/{mechanism}/" in c.name}
-    assert len(seeds) >= 5, f"{mechanism} has only {len(seeds)} replicates"
-
-
-def test_every_sweep_cell_is_reproducible_from_its_name() -> None:
-  """The name carries the seed, so a result can be traced back without opening the config."""
-  from csc.configs.loader import load_sweep
-
-  for name, _ in SHIPPED_SWEEPS:
-    for config in load_sweep(Path("configs/sweeps") / f"{name}.py"):
-      assert f"seed{config.train.seed}" in config.name, config.name
+  monkeypatch.setenv("CSC_PILOT_MULTI_QUEUE", "hrmix_core_all")
+  configs = load_sweep(Path("configs/sweeps/pilot_hypothesis.py"))
+  assert len(configs) == 150
+  jobs = build_jobs(configs, workdir=tmp_path / "core", manifest=tmp_path / "m.json")
+  assert len({j.name for j in jobs}) == 150
+  assert len({c.model.name for c in configs}) == 10
+  for config in configs:
+    assert f"seed{config.train.seed}" in config.name, config.name

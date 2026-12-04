@@ -3,8 +3,7 @@
 The conditional and unconditional networks are one class, because they differ only in whether a
 modulation step runs between normalisation and activation.  The mechanism is a field:
 ``conditioning.mechanism="none"`` gives the plain network, ``"film"`` inserts per-stage modulation,
-``"oracle_cn2"`` drives the same modulation from the true turbulence strength, and ``"bn_adapt"``
-needs no parameters at all.
+and ``"channel_concat"`` stacks the pilots with the signal as extra input channels.
 
 Two conventions it shares with every other backbone here:
 
@@ -36,9 +35,7 @@ __all__ = ["CNN", "CNNConfig"]
 
 #: Mechanisms this backbone can host.  FiLM is per-channel, so it fits a convnet naturally;
 #: token-level mechanisms (AdaLN, cross-attention, sequence concatenation) do not.
-_CNN_MECHANISMS = frozenset(
-  {"none", "film", "oracle_cn2", "bn_adapt", "hypernet_lora", "channel_concat"}
-)
+_CNN_MECHANISMS = frozenset({"none", "film", "channel_concat"})
 
 
 @MODELS.register("cnn")
@@ -121,7 +118,7 @@ class CNN(ConditionedBackbone):
     # A FiLM generator per stage, but only for the stages the config selects.  Restricting
     # modulation to the deeper stages is a real ablation: early features are largely generic
     # edge detectors and conditioning them mostly wastes parameters.
-    if conditioning.mechanism in ("film", "oracle_cn2"):
+    if conditioning.mechanism == "film":
       selected = set(conditioning.resolve_stages(len(config.channels)))
       # One slot per stage, `None` where conditioning is not applied, so the forward pass
       # indexes positionally instead of carrying a dict through the pytree.
@@ -203,7 +200,6 @@ class CNN(ConditionedBackbone):
     code = self.encode_cond(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
-    x = self.adapt_input(x, cond, cond_mask)
     x = self.concat_references(x, cond, cond_mask)
 
     for index, block in enumerate(self.blocks):
@@ -213,7 +209,7 @@ class CNN(ConditionedBackbone):
         modulate = lambda h, f=film: f(h, code)  # noqa: E731
       x = max_pool(block(x, modulate=modulate), window=2)
 
-    pooled = self.condition_features(global_average_pool(x), code)
+    pooled = global_average_pool(x)
     features = self.head_trunk(pooled, train=train)
     logits, mode_logits = self.head(features)
 

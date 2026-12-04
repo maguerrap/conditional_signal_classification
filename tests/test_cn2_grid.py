@@ -44,29 +44,22 @@ def test_the_coarse_grid_is_a_subset_of_the_study_grid() -> None:
   assert set(cn2.CN2_GRID_COARSE) <= set(cn2.CN2_GRID)
 
 
-def test_the_local_data_configs_ask_for_levels_the_script_generates() -> None:
-  """``configs/data`` must match what ``scripts/generate_dataset.sh`` writes.
+def test_the_local_data_configs_ask_for_levels_the_generator_writes() -> None:
+  """``configs/data`` must match what the canonical grid defines."""
+  smoke = load_module(CONFIG_ROOT / "data" / "smoke64.py")
+  assert tuple(smoke.CN2_GRID) == cn2.CN2_GRID_COARSE
+  assert len(smoke.PER_CN2_TEST) == len(cn2.CN2_GRID_COARSE)
 
-  These configs name one evaluation dataset per turbulence level.  A level the generator never
-  writes makes the config refuse to resolve; a level it writes but the config omits is silently
-  never scored, and the accuracy-vs-Cn2 curve quietly loses a point.
-  """
-  for name in ("small256", "smoke64"):
-    module = load_module(CONFIG_ROOT / "data" / f"{name}.py")
-    assert tuple(module.CN2_GRID) == cn2.CN2_GRID_COARSE, name
-    assert len(module.PER_CN2_TEST) == len(cn2.CN2_GRID_COARSE), name
+  study = load_module(CONFIG_ROOT / "data" / "study50_pilots.py")
+  assert len(study.PER_CN2_TEST) == len(cn2.CN2_GRID)
 
 
-def test_the_generation_script_reads_the_canonical_grid() -> None:
-  """The script reads the grid rather than repeating it.
-
-  A grid written out in the shell would have to be kept in step with the one the registry's
-  held-out datasets are defined against, and nothing would report it when it drifted.
-  """
-  script = (Path(__file__).resolve().parent.parent / "scripts" / "generate_dataset.sh").read_text()
-  assert "csc.cn2" in script, "the script must read the grid rather than repeat it"
-  assert "CN2_GRID_COARSE" in script, "the cheap presets need the six-level subset"
-  assert "--sensor-pool" in script, "binning is part of a dataset's identity and must be settable"
+def test_the_paper_generator_reads_the_canonical_grid() -> None:
+  """The paper generator reads the grid rather than hardcoding a separate copy."""
+  script = (
+    Path(__file__).resolve().parent.parent / "scripts" / "paper" / "gen_exact_dataset.py"
+  ).read_text()
+  assert "CN2_GRID" in script, "the generator must read the canonical grid from csc.cn2"
 
 
 def test_every_shipped_data_config_names_registered_datasets() -> None:
@@ -105,22 +98,3 @@ def test_binning_at_generation_equals_coarsening_in_the_pipeline() -> None:
   from_pipeline = resize_area((np.abs(field) ** 2)[..., None], 4)[..., 0]
 
   np.testing.assert_allclose(from_shard, from_pipeline, rtol=1e-5)
-
-
-def test_the_resolution_study_reads_one_dataset() -> None:
-  """Every cell reads the same shards, so the comparison is of resolutions and nothing else.
-
-  A separately generated dataset per cell would carry its own seed blocks, confounding the
-  resolution with the data.
-  """
-  from csc.configs.loader import load_sweep
-
-  jobs = load_sweep(str(CONFIG_ROOT / "sweeps" / "resolution_sweep.py"))
-  assert len({job.data.dataset for job in jobs}) == 1
-  assert len({job.data.array_resolution for job in jobs}) > 1
-
-
-def test_the_generation_script_does_not_bin(tmp_path: Path) -> None:
-  """Shards keep the phase; resolution is a loader concern."""
-  script = (Path(__file__).resolve().parent.parent / "scripts" / "generate_dataset.sh").read_text()
-  assert "SENSOR_POOL" not in script

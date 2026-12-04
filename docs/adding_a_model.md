@@ -22,7 +22,7 @@ class MyNetConfig(ModelConfig):
 
   @property
   def supports(self) -> frozenset[str]:
-    return frozenset({"none", "film", "oracle_cn2", "bn_adapt"})
+    return frozenset({"none", "film", "channel_concat"})
 
   def validate_for_input(self, height: int, width: int) -> None:
     super().validate_for_input(height, width)
@@ -49,14 +49,18 @@ class MyNet(ConditionedBackbone):
     cond_scalar=None,
     cond_pool=None,
     cond_index=None,
+    cond_chars=None,
     train=False,
   ) -> ModelOutput:
-    code = self.encode_cond(cond, cond_mask, cond_scalar, cond_pool, cond_index, train=train)
-    x = self.adapt_input(x, cond)
+    code = self.encode_cond(
+      cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
+    )
+    x = self.concat_references(x, cond, cond_mask)
     ...
-    features = self.condition_features(pooled, code)
+    logits, mode_logits = self.head(pooled)
     return ModelOutput(
-      logits=self.head(features),
+      logits=logits,
+      mode_logits=mode_logits,
       cond_embedding=code,
       cn2_pred=self.predict_cn2(code, train=train),
     )
@@ -93,9 +97,9 @@ load, so a four-stage convnet at 50px fails before the run starts rather than af
 
 Add the name to `CONDITIONING_MECHANISMS`, implement it, and add it to the `supports` of every
 backbone that hosts it. *Where* the conditioning enters is the thing the ablation varies — FiLM per
-channel, AdaLN inside a transformer block, extra tokens in a sequence, a low-rank weight delta — so
+channel, AdaLN-Zero inside a transformer block, extra tokens in a sequence, or channel concatenation — so
 the injection stays in each backbone where it can be read, while the shared parts (encoding the
-references, `bn_adapt`, the auxiliary Cn² head) live in `ConditionedBackbone`.
+references, `channel_concat`, the auxiliary Cn² head) live in `ConditionedBackbone`.
 
 A mechanism with no backbone is caught: nothing may be declared in `CONDITIONING_MECHANISMS` and
 supported by nobody.

@@ -39,32 +39,21 @@ __all__ = [
   "ModelConfig",
 ]
 
-#: Injection mechanisms.  See ``docs/plan`` section 6.3 for what each one does and why it exists.
+#: Injection mechanisms supported across the study's ten backbones.
 CONDITIONING_MECHANISMS = (
   "none",
   "film",
   "adaln",
   "adaln_zero",
-  "xattn",
-  "xattn_rope",
   "token_concat",
   "token_concat_mid",
-  "token_concat_resampled",
   "channel_concat",
-  "hypernet_lora",
-  "oracle_cn2",
-  "bn_adapt",
 )
 
 #: Permutation-invariant encoders for the reference set.
 REFERENCE_ENCODERS = (
   "cnn_mean",
   "cnn_deepsets",
-  "lct",
-  "fct",
-  "set_transformer",
-  "shared_backbone",
-  "perceiver_resampler",
 )
 
 #: Where a conditioning reference may be drawn from.
@@ -88,11 +77,8 @@ CONDITIONING_SCOPES = ("same_realization", "same_cn2", "global", "shuffled")
 #: the references at the symbol's resolution, so none can use ``reference_resolution``.
 REFERENCE_ALIGNED_MECHANISMS = (
   "channel_concat",
-  "xattn",
-  "xattn_rope",
   "token_concat",
   "token_concat_mid",
-  "token_concat_resampled",
 )
 
 
@@ -213,11 +199,6 @@ class ConditioningConfig:
   #: Only valid when every example in the batch draws from the same pool.
   share_pool_within_batch: bool = False
 
-  #: Rank of the conditional low-rank weight update used by ``hypernet_lora``.  Small on
-  #: purpose: the question the mechanism asks is whether *any* off-diagonal structure helps, and
-  #: a rank approaching the feature width answers a different, much cheaper-to-overfit question.
-  lora_rank: int = 8
-
   #: Apply the injection at these stage indices.  ``None`` means every stage.
   stages: tuple[int, ...] | None = None
 
@@ -263,7 +244,7 @@ class ConditioningConfig:
         f"conditioning.reference_resolution is set but {self.mechanism!r} consumes the references "
         "as spatial input aligned to the symbol -- as extra channels, or through the image's own "
         "patch grid -- so they have to arrive at the symbol's resolution. Use a pooled-code "
-        "mechanism (film, adaln, adaln_zero, hypernet_lora), or leave reference_resolution unset."
+        "mechanism (film, adaln, adaln_zero), or leave reference_resolution unset."
       )
 
     if self.scope not in CONDITIONING_SCOPES:
@@ -284,17 +265,10 @@ class ConditioningConfig:
       raise ValueError(f"aux_cn2_weight must be >= 0, got {self.aux_cn2_weight}")
     if self.init_scale < 0:
       raise ValueError(f"init_scale must be >= 0, got {self.init_scale}")
-    if self.lora_rank < 1:
-      raise ValueError(f"lora_rank must be >= 1, got {self.lora_rank}")
     if self.mechanism == "channel_concat" and self.aux_cn2_weight:
       raise ValueError(
         "channel_concat forms no conditioning embedding -- the references enter as input "
         "channels -- so there is nothing for an auxiliary Cn2 head to read"
-      )
-    if self.mechanism == "oracle_cn2" and self.aux_cn2_weight:
-      raise ValueError(
-        "oracle_cn2 already receives the true log Cn2; an auxiliary head predicting it "
-        "would be trivially solved and would not regularise anything"
       )
     if self.stages is not None and not self.stages:
       raise ValueError(f"stages must be non-empty indices, got {self.stages}")
@@ -320,12 +294,8 @@ class ConditioningConfig:
 
   @property
   def needs_reference_images(self) -> bool:
-    """Whether the data pipeline must supply reference *images*.
-
-    ``oracle_cn2`` is the exception: it conditions on the true scalar turbulence strength and
-    needs no reference measurement.  It is a ceiling, not a deployable receiver.
-    """
-    return self.enabled and self.mechanism != "oracle_cn2"
+    """Whether the data pipeline must supply reference *images*."""
+    return self.enabled
 
   @property
   def needs_pilots(self) -> bool:
@@ -404,7 +374,7 @@ class ModelConfig(abc.ABC):
     depend on their internal structure (per-channel FiLM for convnets, AdaLN and attention for
     transformers).
     """
-    return frozenset({"none", "oracle_cn2", "bn_adapt", "hypernet_lora"})
+    return frozenset({"none"})
 
   @abc.abstractmethod
   def build(self, *, rngs: nnx.Rngs) -> Classifier:

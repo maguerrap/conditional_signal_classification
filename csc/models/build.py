@@ -20,7 +20,6 @@ from csc.models.backbones import convnext as _convnext  # noqa: F401
 from csc.models.backbones import fno as _fno  # noqa: F401
 from csc.models.backbones import funnel_vit as _funnel_vit  # noqa: F401
 from csc.models.backbones import mixer as _mixer  # noqa: F401
-from csc.models.backbones import modal_projection as _modal  # noqa: F401
 from csc.models.backbones import resnet as _resnet  # noqa: F401
 from csc.models.backbones import shufflenet as _shufflenet  # noqa: F401
 from csc.models.backbones import swin as _swin  # noqa: F401
@@ -60,12 +59,6 @@ def is_modulation_param(path: tuple[Any, ...], value: Any) -> bool:
       "modulation",
       "modulators",
       "generator",
-      "resampler",
-      "lora",
-      "xattn",
-      "cross_attention",
-      "cross_norm",
-      "cross_gate",
       "modality",
       "ref_patch",
       "char_embed",

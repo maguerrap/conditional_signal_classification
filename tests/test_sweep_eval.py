@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from csc.launch.sweep_eval import build_eval_jobs, build_parser, find_completed_runs, main
 
 

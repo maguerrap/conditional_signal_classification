@@ -171,6 +171,14 @@ def _coerce(value: Any, annotation: Any) -> Any:
   return value
 
 
+#: Legacy optional fields removed during publication cleanup that may still appear in saved
+#: ``config.json`` files alongside trained checkpoints. Ignored on load for compatibility.
+_LEGACY_IGNORED_FIELDS: dict[str, frozenset[str]] = {
+  "ConditioningConfig": frozenset({"lora_rank"}),
+  "ViTConfig": frozenset({"resampler_latents", "resampler_depth", "xattn_every"}),
+}
+
+
 def from_dict(data: dict[str, Any], cls: type[T] | None = None) -> T:
   """Rebuild a config from :func:`to_dict` output.
 
@@ -192,7 +200,8 @@ def from_dict(data: dict[str, Any], cls: type[T] | None = None) -> T:
     raise TypeError(f"{target.__name__} is not a dataclass")
 
   known = {field.name for field in dataclasses.fields(target)}
-  unknown = set(data) - known - {TYPE_KEY}
+  ignored = _LEGACY_IGNORED_FIELDS.get(target.__name__, frozenset())
+  unknown = set(data) - known - ignored - {TYPE_KEY}
   if unknown:
     raise ValueError(
       f"unknown field(s) for {target.__name__}: {', '.join(sorted(unknown))}. "
@@ -201,7 +210,9 @@ def from_dict(data: dict[str, Any], cls: type[T] | None = None) -> T:
 
   hints = _field_types(target)
   kwargs = {
-    name: _coerce(value, hints.get(name, Any)) for name, value in data.items() if name != TYPE_KEY
+    name: _coerce(value, hints.get(name, Any))
+    for name, value in data.items()
+    if name != TYPE_KEY and name not in ignored
   }
   return target(**kwargs)  # type: ignore[return-value]
 

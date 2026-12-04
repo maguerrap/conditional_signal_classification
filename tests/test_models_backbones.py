@@ -50,7 +50,6 @@ SMALL: dict[str, dict] = {
     window=2,
   ),
   "mixer": dict(resolution=RESOLUTION, patch_size=16, dim=32, depth=2),
-  "modal_projection": dict(resolution=RESOLUTION, w0_pixels=8.0, hidden=(16,)),
   "funnel_vit": dict(
     resolution=RESOLUTION,
     patch_size=16,
@@ -84,7 +83,7 @@ def image_mechanism(name: str) -> str:
   would silently skip whichever backbones do not support it.
   """
   supports = config_class(name)(**SMALL[name]).supports
-  for mechanism in ("film", "adaln_zero", "xattn"):
+  for mechanism in ("film", "adaln_zero"):
     if mechanism in supports:
       return mechanism
   raise AssertionError(f"{name} supports no image-conditioning mechanism")
@@ -237,8 +236,7 @@ def test_unconditional_models_ignore_conditioning(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", MODEL_NAMES)
-@pytest.mark.parametrize("kind", ["primary", "bn_adapt"])
-def test_conditioning_actually_reaches_the_output(name: str, kind: str) -> None:
+def test_conditioning_actually_reaches_the_output(name: str) -> None:
   """Catches the whole class of "the conditioning is silently ignored" bugs.
 
   A mechanism that is wired up but never influences the logits would look like a working
@@ -247,7 +245,7 @@ def test_conditioning_actually_reaches_the_output(name: str, kind: str) -> None:
   # A non-zero generator scale is essential here: with the default zero init the model is
   # deliberately identical to its unconditional twin at step 0, so this check could not
   # distinguish "correctly zero-initialised" from "completely disconnected".
-  mechanism = image_mechanism(name) if kind == "primary" else "bn_adapt"
+  mechanism = image_mechanism(name)
   config = make_config(
     name,
     conditioning=ConditioningConfig(
@@ -354,15 +352,6 @@ def test_zero_init_conditioning_bootstraps_off_zero(name: str) -> None:
 
 
 @pytest.mark.parametrize("name", MODEL_NAMES)
-def test_oracle_requires_the_scalar(name: str) -> None:
-  config = make_config(name, conditioning=ConditioningConfig(mechanism="oracle_cn2"))
-  model = build_model(config, rngs=nnx.Rngs(0))
-  model.eval()
-  with pytest.raises(ValueError, match="requires cond_scalar"):
-    model(small_batch()["x"])
-
-
-@pytest.mark.parametrize("name", MODEL_NAMES)
 def test_image_conditioning_requires_references(name: str) -> None:
   config = make_config(
     name,
@@ -417,18 +406,6 @@ def test_conditioning_is_permutation_invariant(name: str) -> None:
   original = model(inputs["x"], cond=inputs["cond"]).logits
   shuffled = model(inputs["x"], cond=inputs["cond"][:, ::-1]).logits
   np.testing.assert_allclose(original, shuffled, rtol=1e-4, atol=1e-5)
-
-
-@pytest.mark.parametrize("name", MODEL_NAMES)
-def test_bn_adapt_adds_no_parameters(name: str) -> None:
-  """It is the parameter-free control: if it matches FiLM, the learned code is not earning its
-  parameters.  That comparison is only meaningful if it really is free."""
-  plain = build_model(make_config(name), rngs=nnx.Rngs(0))
-  adapted = build_model(
-    make_config(name, conditioning=ConditioningConfig(mechanism="bn_adapt", k_max=K_MAX)),
-    rngs=nnx.Rngs(0),
-  )
-  assert parameter_count(adapted) == parameter_count(plain)
 
 
 @pytest.mark.parametrize("name", MODEL_NAMES)
@@ -513,7 +490,7 @@ def test_shufflenet_low_resolution_needs_a_shallower_stem() -> None:
 
 
 #: Mechanisms that do not consume reference *images* and so cannot be checked the same way.
-_NON_IMAGE_MECHANISMS = frozenset({"none", "oracle_cn2"})
+_NON_IMAGE_MECHANISMS = frozenset({"none"})
 
 
 @pytest.mark.parametrize("name", MODEL_NAMES)

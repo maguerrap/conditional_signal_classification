@@ -79,23 +79,10 @@ def test_every_declared_encoder_constructs(encoder: str) -> None:
   assert ConditioningConfig(mechanism="film", encoder=encoder).encoder == encoder
 
 
-def test_oracle_needs_no_reference_images() -> None:
-  """The oracle conditions on the true scalar Cn2, so the loader must not fetch references."""
-  config = ConditioningConfig(mechanism="oracle_cn2")
-  assert config.enabled is True
-  assert config.needs_reference_images is False
-  assert config.needs_pilots is False
-
-
 def test_pilots_are_needed_only_for_same_realization() -> None:
   assert ConditioningConfig(mechanism="film", scope="same_realization").needs_pilots is True
   assert ConditioningConfig(mechanism="film", scope="same_cn2").needs_pilots is False
   assert ConditioningConfig(mechanism="film", scope="global").needs_pilots is False
-
-
-def test_oracle_rejects_a_redundant_auxiliary_head() -> None:
-  with pytest.raises(ValueError, match="trivially solved"):
-    ConditioningConfig(mechanism="oracle_cn2", aux_cn2_weight=0.1)
 
 
 @pytest.mark.parametrize(
@@ -179,24 +166,20 @@ def test_unsupported_mechanism_is_rejected_at_construction() -> None:
 
 
 def test_supported_mechanisms_are_accepted() -> None:
-  for mechanism in ("film", "oracle_cn2", "bn_adapt", "hypernet_lora"):
+  for mechanism in ("none", "film"):
     config = _ToyModelConfig(conditioning=ConditioningConfig(mechanism=mechanism))
     assert config.conditioning.mechanism == mechanism
 
 
-def test_mechanism_agnostic_defaults_are_always_supported() -> None:
-  """Every backbone must accept the controls, or the ablation cannot be run uniformly."""
-  assert {"none", "oracle_cn2", "bn_adapt", "hypernet_lora"} <= _ToyModelConfig().supports
+def test_unconditional_default_is_always_supported() -> None:
+  """Every backbone must accept ``none``."""
+  assert "none" in _ToyModelConfig().supports
 
 
 def test_requires_conditioning_tracks_the_mechanism() -> None:
   assert _ToyModelConfig().requires_conditioning is False
   assert (
     _ToyModelConfig(conditioning=ConditioningConfig(mechanism="film")).requires_conditioning is True
-  )
-  assert (
-    _ToyModelConfig(conditioning=ConditioningConfig(mechanism="oracle_cn2")).requires_conditioning
-    is False
   )
 
 

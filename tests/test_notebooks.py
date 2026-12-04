@@ -169,7 +169,7 @@ def test_the_dataset_notebook_runs(tmp_path: Path) -> None:
   """
   data = Path(__file__).resolve().parent.parent / "data" / "v2" / "smoke"
   if not any(data.rglob("*.h5")):
-    pytest.skip(f"no dataset at {data}; run scripts/generate_dataset.sh")
+    pytest.skip(f"no dataset at {data}; generate smoke shards with csc-generate first")
 
   path = NOTEBOOKS / "02_dataset_explorer.ipynb"
   notebook = nbformat.read(path, as_version=4)

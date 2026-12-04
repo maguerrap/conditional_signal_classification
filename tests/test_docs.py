@@ -85,7 +85,7 @@ def test_referenced_entrypoints_are_registered() -> None:
 
   scripts = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["scripts"]
   body = "\n".join(p.read_text() for p in markdown_files())
-  for command in re.findall(r"\b(csc-[a-z]+)\b", body):
+  for command in re.findall(r"(?<![/\w-])(csc-[a-z]+(?:-[a-z]+)*)(?![/\w-])", body):
     assert command in scripts, f"the docs mention {command}, which is not an entrypoint"
 
 

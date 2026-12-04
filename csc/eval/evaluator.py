@@ -13,8 +13,8 @@ run's headline number depend on when it was scored.
 from __future__ import annotations
 
 import dataclasses
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import numpy as np
 

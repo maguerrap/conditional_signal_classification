@@ -3,10 +3,10 @@
 
 Produces:
   - optics_letters/arxiv/figures/all_lg_beams_initial.png
-  - optics_letters/arxiv/figures/all_lg_beams_turbulent_cn2_4.4e-10.png (500^2, dx=0.10mm, PML=40)
-  - optics_letters/arxiv/figures/all_lg_beams_turbulent_cn2_4.4e-09.png (500^2, dx=0.10mm, PML=40)
-  - optics_letters/arxiv/figures/all_lg_beams_turbulent_cn2_4.4e-08.png (1000^2, dx=0.05mm, PML=80)
-  - optics_letters/arxiv/figures/all_lg_beams_turbulent_cn2_8.0e-08.png (1000^2, dx=0.05mm, PML=80)
+  - optics_letters/arxiv/figures/all_lg_beams_turbulent_cn2_4.4e-10.png (1000^2x200, dx=0.05mm, dz=1.25cm, PML=80)
+  - optics_letters/arxiv/figures/all_lg_beams_turbulent_cn2_4.4e-09.png (1000^2x200, dx=0.05mm, dz=1.25cm, PML=80)
+  - optics_letters/arxiv/figures/all_lg_beams_turbulent_cn2_4.4e-08.png (1000^2x200, dx=0.05mm, dz=1.25cm, PML=80)
+  - optics_letters/arxiv/figures/all_lg_beams_turbulent_cn2_8.0e-08.png (1000^2x200, dx=0.05mm, dz=1.25cm, PML=80)
 
 All 15 nontrivial superpositions of the 4 basis modes ((0,1), (1,4), (0,-6), (1,9)) are
 propagated cleanly (no transmitter jitter) through one shared 3D modified von Karman

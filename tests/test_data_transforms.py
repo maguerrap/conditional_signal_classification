@@ -326,7 +326,7 @@ def test_shuffled_scope_is_not_a_sampling_strategy(train_source: HDF5ShardSource
 
 def test_mechanism_without_references_is_refused(train_source: HDF5ShardSource) -> None:
   with pytest.raises(ValueError, match="takes no reference images"):
-    SampleConditioning(source=train_source, config=ConditioningConfig(mechanism="oracle_cn2"))
+    SampleConditioning(source=train_source, config=ConditioningConfig(mechanism="none"))
 
 
 def test_attach_conditioning_produces_a_complete_example(pilot_source: HDF5ShardSource) -> None:

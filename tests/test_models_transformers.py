@@ -92,16 +92,6 @@ def test_plain_block_is_not_the_identity() -> None:
   assert not jnp.allclose(block(x), x)
 
 
-def test_cross_attention_starts_as_a_no_op() -> None:
-  """Same reasoning as AdaLN-Zero: the cross-attention gate is zero-initialised."""
-  plain = TransformerBlock(32, 2, rngs=nnx.Rngs(0))
-  crossed = TransformerBlock(32, 2, cross_attention=True, rngs=nnx.Rngs(0))
-  x = jax.random.normal(jax.random.key(0), (2, 5, 32))
-  context = jax.random.normal(jax.random.key(1), (2, 7, 32))
-  np.testing.assert_allclose(crossed(x, context=context), crossed(x), rtol=1e-6, atol=1e-6)
-  assert parameter_count(crossed) > parameter_count(plain)
-
-
 def test_key_padding_mask_shape_and_content() -> None:
   valid = jnp.array([[True, True, False]])
   mask = key_padding_mask(4, valid)
@@ -115,12 +105,13 @@ def test_key_padding_mask_shape_and_content() -> None:
 
 
 @pytest.mark.parametrize(
-  "mechanism", ["none", "adaln", "adaln_zero", "xattn", "token_concat", "oracle_cn2", "bn_adapt"]
+  "mechanism",
+  ["none", "adaln", "adaln_zero", "token_concat", "token_concat_mid", "channel_concat"],
 )
 def test_every_vit_mechanism_runs(mechanism: str) -> None:
   conditioning = (
     ConditioningConfig(mechanism=mechanism, k_max=K, scope="same_cn2")
-    if mechanism not in ("none", "oracle_cn2")
+    if mechanism != "none"
     else ConditioningConfig(mechanism=mechanism)
   )
   model = vit(conditioning=conditioning).build(rngs=nnx.Rngs(0))
@@ -167,24 +158,6 @@ def test_token_concat_ignores_masked_reference_content() -> None:
 
   junk_a = jnp.concatenate([real, jnp.zeros_like(data["cond"][:, 1:])], axis=1)
   junk_b = jnp.concatenate([real, 100.0 * jnp.ones_like(data["cond"][:, 1:])], axis=1)
-
-  a = model(data["x"], cond=junk_a, cond_mask=mask).logits
-  b = model(data["x"], cond=junk_b, cond_mask=mask).logits
-  np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-5)
-
-
-def test_xattn_ignores_masked_reference_content() -> None:
-  model = vit(
-    conditioning=ConditioningConfig(mechanism="xattn", k_max=K, scope="same_cn2"),
-    xattn_every=1,
-  ).build(rngs=nnx.Rngs(0))
-  model.eval()
-
-  data = inputs()
-  real = data["cond"][:, :1]
-  mask = jnp.array([[True, False, False]] * BATCH)
-  junk_a = jnp.concatenate([real, jnp.zeros_like(data["cond"][:, 1:])], axis=1)
-  junk_b = jnp.concatenate([real, -50.0 * jnp.ones_like(data["cond"][:, 1:])], axis=1)
 
   a = model(data["x"], cond=junk_a, cond_mask=mask).logits
   b = model(data["x"], cond=junk_b, cond_mask=mask).logits
@@ -304,11 +277,13 @@ def test_funnel_is_cheaper_than_a_vit_at_equal_depth() -> None:
   assert funnel_cost < vit_cost / 2, f"funnel {funnel_cost} vs vit {vit_cost}"
 
 
-@pytest.mark.parametrize("mechanism", ["none", "adaln", "adaln_zero", "oracle_cn2", "bn_adapt"])
+@pytest.mark.parametrize(
+  "mechanism", ["none", "adaln", "adaln_zero", "token_concat", "channel_concat"]
+)
 def test_every_funnel_mechanism_runs(mechanism: str) -> None:
   conditioning = (
     ConditioningConfig(mechanism=mechanism, k_max=K, scope="same_cn2")
-    if mechanism not in ("none", "oracle_cn2")
+    if mechanism != "none"
     else ConditioningConfig(mechanism=mechanism)
   )
   model = funnel(conditioning=conditioning).build(rngs=nnx.Rngs(0))

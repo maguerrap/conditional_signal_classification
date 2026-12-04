@@ -108,7 +108,7 @@ def find_completed_runs(
           import json
           cfg = json.loads((run_dir / "config.json").read_text())
           cond_mech = cfg.get("model", {}).get("conditioning", {}).get("mechanism", "none")
-          if cond_mech in ("none", "oracle_cn2", "bn_adapt"):
+          if cond_mech == "none":
             continue
         except Exception:
           pass

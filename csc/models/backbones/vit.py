@@ -1,33 +1,21 @@
-"""Vision transformer, hosting five conditioning mechanisms.
-
-This is where the transformer-specific conditioning lives, and each mechanism buys a different
-point on the cost/expressiveness curve:
+"""Vision transformer hosting AdaLN-Zero, channel concatenation, and token concatenation.
 
 ``adaln`` / ``adaln_zero``
-    A pooled code sets the normalisation scale and shift in every block.  Cheapest, and
-    ``adaln_zero`` starts as the identity so the model begins as its unconditional twin.
+    A pooled code sets the normalisation scale and shift in every block.
 
-``xattn``
-    Reference *tokens* as keys and values, image tokens as queries, in every n-th block.  Keeps
-    the spatial structure that pooling throws away, at the cost of an extra attention sublayer.
+``channel_concat``
+    Pilot intensities stacked with the signal as extra input channels to the patch stem.
 
 ``token_concat``
-    Reference tokens prepended to the image sequence with a learned modality embedding, so one
-    joint self-attention sees both.  Conceptually the simplest, and the most expensive: the
-    sequence grows to ``N * (1 + K)`` and attention is quadratic in that.
+    Reference tokens appended to the image sequence with a learned modality embedding and mode
+    embedding, so joint self-attention sees both.
 
 ``token_concat_mid``
-    As ``token_concat``, but the reference tokens join the sequence only at block ``depth // 2``:
-    the first half of the network processes the symbol alone, the second half runs joint
-    self-attention over symbol and reference tokens.
-
-``oracle_cn2`` / ``bn_adapt``
-    The two controls, shared with the convolutional backbones.
+    As ``token_concat``, but the reference tokens join the sequence only at block ``depth // 2``.
 
 The default positional encoding is ``radial_angular`` rather than a learned lookup: the natural
 coordinates of a Laguerre-Gaussian beam are radius and azimuth, and encoding those costs no
-parameters.  ``patch_mode="logpolar"`` goes further and resamples the image so that a change of
-mode index becomes a translation along a token axis.
+parameters.
 """
 
 from __future__ import annotations
@@ -41,11 +29,9 @@ from flax import nnx
 
 from csc.configs.model import ConditioningConfig, ModelConfig
 from csc.models.backbones.base import ConditionedBackbone
-from csc.models.conditioning.resampler import PerceiverResampler
 from csc.models.heads import build_head
 from csc.models.layers.attention import TransformerBlock, key_padding_mask
 from csc.models.layers.patch import POSITIONAL_ENCODINGS, PatchEmbed
-from csc.models.layers.rope2d import precompute_2d_rope_freqs
 from csc.models.protocol import ModelOutput
 from csc.registry import MODELS
 
@@ -59,25 +45,17 @@ _VIT_MECHANISMS = frozenset(
     "none",
     "adaln",
     "adaln_zero",
-    "xattn",
-    "xattn_rope",
     "token_concat",
     "token_concat_mid",
-    "oracle_cn2",
-    "bn_adapt",
-    "hypernet_lora",
-    "token_concat_resampled",
     "channel_concat",
   }
 )
 
 #: Mechanisms that need reference *tokens* rather than a pooled code.
-_TOKEN_MECHANISMS = frozenset(
-  {"xattn", "xattn_rope", "token_concat", "token_concat_mid", "token_concat_resampled"}
-)
+_TOKEN_MECHANISMS = frozenset({"token_concat", "token_concat_mid"})
 
 #: Mechanisms that drive AdaLN from a pooled code.
-_ADALN_MECHANISMS = {"adaln": "adaln", "adaln_zero": "adaln_zero", "oracle_cn2": "adaln_zero"}
+_ADALN_MECHANISMS = {"adaln": "adaln", "adaln_zero": "adaln_zero"}
 
 #: Maximum joint sequence length for ``token_concat``.  At the default 100 patch tokens this
 #: permits K_max = 4 -- the headline conditioning setting -- and refuses the configurations whose
@@ -102,12 +80,6 @@ class ViTConfig(ModelConfig):
   num_heads: int = 3
   mlp_ratio: float = 4.0
   dropout: float = 0.1
-  #: Latents the Perceiver resampler compresses the references into, for
-  #: ``token_concat_resampled``.  Sixteen is well below the 4 x 100 tokens it replaces and well
-  #: above the four numbers a pooled code carries -- the middle ground the mechanism exists to
-  #: test.
-  resampler_latents: int = 16
-  resampler_depth: int = 2
   in_channels: int = 1
 
   patch_mode: str = "cartesian"
@@ -116,8 +88,6 @@ class ViTConfig(ModelConfig):
   angular_bins: int | None = None
   register_tokens: int = 4
 
-  #: Insert a cross-attention sublayer every ``xattn_every`` blocks.  Only used by ``xattn``.
-  xattn_every: int = 2
   #: Resolution the model is built for.  Patchification needs it at construction time, unlike a
   #: convnet, so it is a model hyperparameter rather than purely a data one.
   resolution: int = 100
@@ -137,8 +107,6 @@ class ViTConfig(ModelConfig):
         f"unknown positional encoding {self.positional!r}; expected one of "
         f"{', '.join(POSITIONAL_ENCODINGS)}"
       )
-    if self.xattn_every < 1:
-      raise ValueError("xattn_every must be >= 1")
 
   @property
   def name(self) -> str:
@@ -187,7 +155,7 @@ class ViTConfig(ModelConfig):
           f"gives a joint sequence of {total} tokens, "
           f"{(1 + self.conditioning.k_max) ** 2}x the attention cost of the "
           f"unconditional model. The budget is {_TOKEN_CONCAT_BUDGET}. Use "
-          f"token_concat_resampled, a larger patch_size, or a smaller k_max."
+          f"a larger patch_size or a smaller k_max."
         )
 
   def build(self, *, rngs: nnx.Rngs) -> ViT:
@@ -238,25 +206,7 @@ class ViT(ConditionedBackbone):
       nnx.Param(jnp.zeros((config.dim,))) if self.mechanism in _TOKEN_MECHANISMS else None
     )
 
-    # A resampler compresses the K reference grids to a fixed number of latents, so the joint
-    # sequence is N + M rather than N * (1 + K) and the backbone's cost stops depending on K.
-    self.resampler = (
-      PerceiverResampler(
-        config.dim,
-        num_latents=config.resampler_latents,
-        num_heads=config.num_heads,
-        depth=config.resampler_depth,
-        mlp_ratio=config.mlp_ratio,
-        dropout=config.dropout,
-        rngs=rngs,
-      )
-      if self.mechanism == "token_concat_resampled"
-      else None
-    )
-
     block_mode = _ADALN_MECHANISMS.get(self.mechanism, "none")
-    use_xattn = self.mechanism in ("xattn", "xattn_rope")
-    use_rope = self.mechanism == "xattn_rope"
     selected = set(conditioning.resolve_stages(config.depth))
     self.blocks = nnx.List(
       [
@@ -268,8 +218,6 @@ class ViT(ConditionedBackbone):
           mode=block_mode if index in selected else "none",
           cond_dim=conditioning.embed_dim if (block_mode != "none" and index in selected) else None,
           init_scale=conditioning.init_scale,
-          cross_attention=use_xattn and (index % config.xattn_every == 0),
-          rope_2d=use_rope and (index % config.xattn_every == 0),
           rngs=rngs,
         )
         for index in range(config.depth)
@@ -285,24 +233,6 @@ class ViT(ConditionedBackbone):
         self.char_embed = None
     else:
       self.char_embed = None
-
-    if self.mechanism == "xattn_rope":
-      grid_h = config.resolution // config.patch_size
-      grid_w = config.resolution // config.patch_size
-      head_dim = config.dim // config.num_heads
-      cos_patch, sin_patch = precompute_2d_rope_freqs(grid_h, grid_w, head_dim)
-      if config.register_tokens > 0:
-        cos_reg = jnp.ones((config.register_tokens, head_dim), dtype=jnp.float32)
-        sin_reg = jnp.zeros((config.register_tokens, head_dim), dtype=jnp.float32)
-        self.cos_q = jnp.concatenate([cos_reg, cos_patch], axis=0)
-        self.sin_q = jnp.concatenate([sin_reg, sin_patch], axis=0)
-      else:
-        self.cos_q = cos_patch
-        self.sin_q = sin_patch
-      self.cos_k = jnp.tile(cos_patch, (conditioning.k_max, 1))
-      self.sin_k = jnp.tile(sin_patch, (conditioning.k_max, 1))
-    else:
-      self.cos_q = self.sin_q = self.cos_k = self.sin_k = None
 
     self.norm = nnx.LayerNorm(config.dim, rngs=rngs)
     self.head = build_head(
@@ -358,27 +288,6 @@ class ViT(ConditionedBackbone):
       valid = jnp.repeat(cond_mask, self.num_patches, axis=1)
     return tokens, valid
 
-  def _pooled_code(
-    self,
-    cond: jax.Array | None,
-    cond_mask: jax.Array | None,
-    cond_scalar: jax.Array | None,
-    cond_pool: jax.Array | None = None,
-    cond_index: jax.Array | None = None,
-    cond_chars: jax.Array | None = None,
-    *,
-    train: bool,
-  ) -> jax.Array | None:
-    if self.encoder is None:
-      return None
-    if self.mechanism == "oracle_cn2":
-      if cond_scalar is None:
-        raise ValueError("oracle_cn2 conditioning requires cond_scalar")
-      return self.encoder(cond_scalar, train=train)
-    if cond is None:
-      raise ValueError(f"{self.mechanism!r} conditioning requires reference images")
-    return self.encoder(cond, cond_mask, cond_chars=cond_chars, train=train)
-
   # -- forward -----------------------------------------------------------
 
   def __call__(
@@ -419,7 +328,6 @@ class ViT(ConditionedBackbone):
         cond = cond_pool[cond_index]
       if cond is None:
         raise ValueError(f"{self.mechanism!r} conditioning requires reference images")
-    x = self.adapt_input(x, cond, cond_mask)
     x = self.concat_references(x, cond, cond_mask)
 
     code = self.encode_cond(
@@ -437,7 +345,6 @@ class ViT(ConditionedBackbone):
       tokens = jnp.concatenate([registers, tokens], axis=1)
       num_image_tokens += self.registers[...].shape[0]
 
-    context = context_valid = None
     self_valid = None
     mid_reference = mid_self_valid = None
     if self.mechanism in ("token_concat", "token_concat_mid"):
@@ -455,21 +362,8 @@ class ViT(ConditionedBackbone):
       else:
         # Appended at block depth // 2; until then the symbol attends only to itself.
         mid_reference, mid_self_valid = reference, joint_valid
-    elif self.mechanism == "token_concat_resampled":
-      reference, reference_valid = self._reference_tokens(
-        cond, cond_mask, cond_chars=cond_chars
-      )  # type: ignore[arg-type]
-      latents = self.resampler(reference, reference_valid, train=train)
-      tokens = jnp.concatenate([tokens, latents], axis=1)
-      # Every latent is real whatever K was -- that is the point of resampling -- so the
-      # padding mask stops at the image tokens and the latents need none.
-    elif self.mechanism in ("xattn", "xattn_rope"):
-      context, context_valid = self._reference_tokens(
-        cond, cond_mask, cond_chars=cond_chars
-      )  # type: ignore[arg-type]
 
     self_mask = key_padding_mask(tokens.shape[1], self_valid)
-    cross_mask = key_padding_mask(tokens.shape[1], context_valid)
 
     mid_index = len(self.blocks) // 2
     for index, block in enumerate(self.blocks):
@@ -480,19 +374,13 @@ class ViT(ConditionedBackbone):
         tokens,
         cond=code,
         self_mask=self_mask,
-        context=context,
-        context_mask=cross_mask,
-        cos_q=self.cos_q,
-        sin_q=self.sin_q,
-        cos_k=self.cos_k,
-        sin_k=self.sin_k,
         train=train,
       )
 
     # Pool over the image and register tokens only -- reference tokens carry channel
     # information, not symbol identity, and averaging them in would dilute the classification
     # signal with a quantity that is constant across classes.
-    features = self.condition_features(self.norm(tokens[:, :num_image_tokens]).mean(axis=1), code)
+    features = self.norm(tokens[:, :num_image_tokens]).mean(axis=1)
     logits, mode_logits = self.head(features)
 
     cn2_pred = self.predict_cn2(code, train=train)

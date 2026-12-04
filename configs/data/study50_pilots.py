@@ -25,7 +25,7 @@ def get_config() -> DataConfig:
     val_dataset=f"{FAMILY}/val/all_cn2",
     array_resolution=RESOLUTION,
     observable="intensity",
-    normalise=NormaliseConfig(kind="dataset_zscore"),
+    normalise=NormaliseConfig(kind="per_image_zscore"),
     mixture=MixtureConfig(kind="concat"),
     augment=AugmentConfig(
       roll_deg=(-5.0, 5.0),
@@ -34,7 +34,7 @@ def get_config() -> DataConfig:
       read_sigma=0.02,
     ),
     sampling="uniform_class",
-    workers=4,
+    workers=0,
     prefetch=4,
     memmap_dir=None,
   )

@@ -53,14 +53,11 @@ _FUNNEL_MECHANISMS = frozenset(
     "none",
     "adaln",
     "adaln_zero",
-    "oracle_cn2",
-    "bn_adapt",
-    "hypernet_lora",
     "channel_concat",
     "token_concat",
   }
 )
-_ADALN_MECHANISMS = {"adaln": "adaln", "adaln_zero": "adaln_zero", "oracle_cn2": "adaln_zero"}
+_ADALN_MECHANISMS = {"adaln": "adaln", "adaln_zero": "adaln_zero"}
 
 #: Maximum stage-0 joint grid length (signal + pilots, registers excluded) for ``token_concat``.
 #: Same budget as the ViT: 100 patch tokens with K_max = 4 (500 tokens) is allowed.
@@ -406,7 +403,6 @@ class FunnelViT(ConditionedBackbone):
     cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars = self.unpack_conditioning(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars
     )
-    x = self.adapt_input(x, cond, cond_mask)
     x = self.concat_references(x, cond, cond_mask)
 
     code = self.encode_cond(
@@ -456,7 +452,7 @@ class FunnelViT(ConditionedBackbone):
         tokens = block(tokens, cond=code, train=train)
       registers, grid_tokens = split(tokens)
 
-    features = self.condition_features(self.norm(tokens).mean(axis=1), code)
+    features = self.norm(tokens).mean(axis=1)
     logits, mode_logits = self.head(features)
 
     cn2_pred = self.predict_cn2(code, train=train)
@@ -540,9 +536,7 @@ class FunnelViT(ConditionedBackbone):
 
     # Pool what the plain model pools -- registers and signal grid -- and nothing from the
     # pilots, so the feature vector has the plain model's meaning and dimension.
-    features = self.condition_features(
-      self.norm(tokens[:, : num_registers + signal.shape[1]]).mean(axis=1), code
-    )
+    features = self.norm(tokens[:, : num_registers + signal.shape[1]]).mean(axis=1)
     logits, mode_logits = self.head(features)
     return ModelOutput(
       logits=logits,

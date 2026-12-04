@@ -36,9 +36,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = ["ResNet", "ResNetConfig"]
 
-_RESNET_MECHANISMS = frozenset(
-  {"none", "film", "oracle_cn2", "bn_adapt", "hypernet_lora", "channel_concat"}
-)
+_RESNET_MECHANISMS = frozenset({"none", "film", "channel_concat"})
 
 
 class BasicBlock(nnx.Module):
@@ -177,7 +175,7 @@ class ResNet(ConditionedBackbone):
       conditioning, config.in_channels, rngs=rngs, feature_dim=config.channels[-1]
     )
 
-    if conditioning.mechanism in ("film", "oracle_cn2"):
+    if conditioning.mechanism == "film":
       selected = set(conditioning.resolve_stages(len(config.channels)))
       self.film = nnx.List(
         [
@@ -241,7 +239,6 @@ class ResNet(ConditionedBackbone):
     code = self.encode_cond(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
-    x = self.adapt_input(x, cond, cond_mask)
     x = self.concat_references(x, cond, cond_mask)
 
     x = jax.nn.relu(self.stem_norm(self.stem(x)))
@@ -254,7 +251,7 @@ class ResNet(ConditionedBackbone):
           modulate = lambda h, f=film: f(h, code)  # noqa: E731
         x = block(x, modulate=modulate)
 
-    features = self.condition_features(global_average_pool(x), code)
+    features = global_average_pool(x)
     if self.dropout is not None:
       features = self.dropout(features, deterministic=not train)
     logits, mode_logits = self.head(features)

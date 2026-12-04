@@ -30,18 +30,12 @@ import jax.numpy as jnp
 from flax import nnx
 
 from csc.configs.model import ConditioningConfig
-from csc.models.conditioning.fct import FunnelConditioningTransformer
-from csc.models.conditioning.lct import LightweightConditioningTransformer
 from csc.models.layers.conv import ConvBlock, global_average_pool, max_pool
 from csc.models.layers.mlp import MLP, masked_mean, masked_moments
 
 __all__ = [
   "CNNSetEncoder",
-  "FunnelConditioningTransformer",
-  "LightweightConditioningTransformer",
-  "OracleCn2Encoder",
   "build_encoder",
-  "fourier_features",
 ]
 
 
@@ -220,41 +214,6 @@ class CNNSetEncoder(nnx.Module):
     return self.project(pooled, train=train)
 
 
-def fourier_features(x: jax.Array, num_bands: int = 8, max_freq: float = 8.0) -> jax.Array:
-  """Sinusoidal features of a scalar, ``(B,) -> (B, 2 * num_bands)``.
-
-  A raw scalar entering a linear layer contributes a single direction and is nearly useless as a
-  conditioning signal; a Fourier expansion gives the network something it can actually shape a
-  response around.
-  """
-  frequencies = jnp.linspace(1.0, max_freq, num_bands)
-  scaled = x[:, None] * frequencies[None, :] * jnp.pi
-  return jnp.concatenate([jnp.sin(scaled), jnp.cos(scaled)], axis=-1)
-
-
-class OracleCn2Encoder(nnx.Module):
-  """Conditions on the *true* turbulence strength.
-
-  Not a deployable receiver -- it is handed a quantity a real one would have to estimate.  Its
-  purpose is to be a ceiling: if learned conditioning from reference images matches it, then the
-  conditioning network has learned nothing beyond ``log10(Cn2)``, and the interesting claim about
-  inverting the instantaneous channel does not hold.
-  """
-
-  def __init__(self, *, embed_dim: int = 128, num_bands: int = 8, rngs: nnx.Rngs) -> None:
-    self.num_bands = num_bands
-    self.project = MLP(2 * num_bands, (embed_dim,), embed_dim, rngs=rngs)
-    self.embed_dim = embed_dim
-
-  def __call__(self, cond_scalar: jax.Array, *, train: bool = False) -> jax.Array:
-    """Args: ``cond_scalar`` is ``log10(Cn2)``, shape ``(B,)`` or ``(B, 1)``."""
-    scalar = cond_scalar.reshape(cond_scalar.shape[0])
-    # Cn2 spans 4.4e-10 to 8e-8, i.e. log10 in roughly [-9.4, -7.1].  Centring and scaling to
-    # order 1 keeps the Fourier bands in a useful range.
-    normalised = (scalar + 8.0) / 2.0
-    return self.project(fourier_features(normalised, self.num_bands), train=train)
-
-
 def build_encoder(
   config: ConditioningConfig, in_channels: int, *, rngs: nnx.Rngs
 ) -> nnx.Module | None:
@@ -262,51 +221,18 @@ def build_encoder(
   if not config.enabled:
     return None
 
-  if config.mechanism == "oracle_cn2":
-    return OracleCn2Encoder(embed_dim=config.embed_dim, rngs=rngs)
-
-  if config.mechanism == "bn_adapt":
-    # Parameter-free: the mechanism normalises the input using reference statistics and needs
-    # no learned code at all.
-    return None
-
   if config.mechanism == "channel_concat":
     # The references enter as extra input channels, so the backbone's own first convolution is
     # the encoder.  Building a separate one would add parameters nothing reads.
     return None
 
-  if config.encoder == "lct":
-    res = config.reference_resolution if config.reference_resolution is not None else 50
-    return LightweightConditioningTransformer(
-      in_channels,
-      embed_dim=config.embed_dim,
-      pooling="deepsets",
-      pilot_char_type=getattr(config, "pilot_char_type", "index"),
-      num_modes=getattr(config, "num_modes", 15),
-      resolution=res,
-      rngs=rngs,
-    )
-
-  if config.encoder == "fct":
-    res = config.reference_resolution if config.reference_resolution is not None else 50
-    return FunnelConditioningTransformer(
-      in_channels,
-      embed_dim=config.embed_dim,
-      pooling="deepsets",
-      pilot_char_type=getattr(config, "pilot_char_type", "index"),
-      num_modes=getattr(config, "num_modes", 15),
-      resolution=res,
-      rngs=rngs,
-    )
-
-  if config.encoder in ("cnn_mean", "shared_backbone"):
+  if config.encoder == "cnn_mean":
     pooling = "mean"
   elif config.encoder == "cnn_deepsets":
     pooling = "deepsets"
   else:
-    raise NotImplementedError(
-      f"reference encoder {config.encoder!r} is declared but not yet implemented; "
-      "available now: cnn_mean, cnn_deepsets, lct"
+    raise ValueError(
+      f"unknown reference encoder {config.encoder!r}; expected 'cnn_mean' or 'cnn_deepsets'"
     )
 
   return CNNSetEncoder(

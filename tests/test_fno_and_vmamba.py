@@ -5,12 +5,11 @@ from __future__ import annotations
 import jax
 import jax.numpy as jnp
 import numpy as np
-import pytest
 from flax import nnx
 
 from csc.configs.model import ConditioningConfig
-from csc.models.backbones.fno import FNO2D, FNO2DConfig
-from csc.models.backbones.vmamba import VMamba, VMambaConfig
+from csc.models.backbones.fno import FNO2DConfig
+from csc.models.backbones.vmamba import VMambaConfig
 from csc.models.build import build_model, parameter_count
 from csc.models.protocol import ModelOutput
 

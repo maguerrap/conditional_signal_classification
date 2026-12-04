@@ -15,12 +15,11 @@ costs one shard, and a `Cn²`-stratified evaluation is a filter rather than a re
 
 `N` realizations, `C` symbols (`2^M − 1` for the `subsets` alphabet), `M` modes, `P` pilots.
 
-**`psi_pilot` is absent unless the shard was generated with `--pilots P`.** It is five times the
-dataset — a pilot is a full propagated field, and no two `(realization, class)` pairs share a
-medium, so pilots cannot be amortised. It buys exactly one thing: `scope="same_realization"`
-conditioning, where the references come from the symbol's *own* channel. The conditioning this study
-uses instead draws references from other samples at the same Cn² (`scope="same_cn2"`), which needs
-nothing beyond `psi_symbol`.
+**`psi_pilot` is present whenever the shard is generated with `--pilots P`** (e.g. `P = 4` in the paper).
+Each pilot is a full propagated basis mode through the symbol's *own* turbulence medium (`scope="same_realization"`),
+or through a partially correlated medium $\delta n_p = \rho\,\delta n + \sqrt{1 - \rho^2}\,\delta n'$ when
+`--pilot-rho` $< 1$. When `scope="same_cn2"` is used as a control, references are instead drawn from other
+samples at the same $C_n^2$ within the shard.
 
 When present, `psi_pilot[i, c, k]` is basis mode `k` propagated through the same refractive-index
 volume as `psi_symbol[i, c]` — that identity is what makes `same_realization` meaningful, and it is

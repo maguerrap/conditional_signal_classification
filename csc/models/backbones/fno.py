@@ -36,9 +36,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = ["FNO2D", "FNO2DConfig", "SpectralConv2d", "FNOBlock2d"]
 
-_FNO_MECHANISMS = frozenset(
-  {"none", "film", "oracle_cn2", "bn_adapt", "hypernet_lora", "channel_concat"}
-)
+_FNO_MECHANISMS = frozenset({"none", "film", "channel_concat"})
 
 
 class SpectralConv2d(nnx.Module):
@@ -223,7 +221,7 @@ class FNO2D(ConditionedBackbone):
     )
 
     # Per-block FiLM generators
-    if conditioning.mechanism in ("film", "oracle_cn2"):
+    if conditioning.mechanism == "film":
       selected = set(conditioning.resolve_stages(config.depth))
       self.film = nnx.List(
         [
@@ -277,7 +275,6 @@ class FNO2D(ConditionedBackbone):
     code = self.encode_cond(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
-    x = self.adapt_input(x, cond, cond_mask)
     x = self.concat_references(x, cond, cond_mask)
 
     # Lifting projection
@@ -290,7 +287,7 @@ class FNO2D(ConditionedBackbone):
         modulate = lambda feat, f=film: f(feat, code)  # noqa: E731
       h = block(h, modulate=modulate)
 
-    pooled = self.condition_features(global_average_pool(h), code)
+    pooled = global_average_pool(h)
     features = self.head_trunk(pooled, train=train)
     logits, mode_logits = self.head(features)
 

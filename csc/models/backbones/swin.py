@@ -67,9 +67,6 @@ _SWIN_MECHANISMS = frozenset(
     "none",
     "adaln",
     "adaln_zero",
-    "oracle_cn2",
-    "bn_adapt",
-    "hypernet_lora",
     "channel_concat",
     "token_concat",
   }
@@ -463,7 +460,6 @@ class Swin(ConditionedBackbone):
     code = self.encode_cond(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
-    x = self.adapt_input(x, cond, cond_mask)
     x = self.concat_references(x, cond, cond_mask)
 
     pilots = None
@@ -494,7 +490,7 @@ class Swin(ConditionedBackbone):
           x = block(x, code, train=train)
 
     # Only the signal grid is pooled; pilot grids are discarded here.
-    features = self.condition_features(self.norm(jnp.mean(x, axis=(1, 2))), code)
+    features = self.norm(jnp.mean(x, axis=(1, 2)))
     if self.dropout is not None:
       features = self.dropout(features, deterministic=not train)
     logits, mode_logits = self.head(features)

@@ -141,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
   )
 
   import os
+
   from csc.parallel.scheduler import JobResult
 
   retry_failed = args.retry_failed or (

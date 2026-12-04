@@ -314,7 +314,7 @@ def test_training_a_mismatched_model_is_refused() -> None:
   from csc.alphabet import AlphabetSpec, dictionary_alphabet
   from csc.configs.loader import load_config
 
-  config = load_config("configs/experiments/small_cnn.py")
+  config = load_config("configs/experiments/resnet_plain.py")
 
   # Same class count, different fields: fifteen characters whose coefficients are not the code.
   impostor = AlphabetSpec.of(
@@ -325,7 +325,7 @@ def test_training_a_mismatched_model_is_refused() -> None:
   )
   with pytest.raises(ValueError, match="index different transmitted fields"):
     config.validate_against_dataset(
-      resolution=256, num_classes=15, has_pilots=True, alphabet=impostor
+      resolution=50, num_classes=15, has_pilots=True, alphabet=impostor
     )
 
 
@@ -333,8 +333,8 @@ def test_a_matching_alphabet_is_accepted() -> None:
   from csc.alphabet import AlphabetSpec
   from csc.configs.loader import load_config
 
-  load_config("configs/experiments/small_cnn.py").validate_against_dataset(
-    resolution=256, num_classes=15, has_pilots=True, alphabet=AlphabetSpec()
+  load_config("configs/experiments/resnet_plain.py").validate_against_dataset(
+    resolution=50, num_classes=15, has_pilots=True, alphabet=AlphabetSpec()
   )
 
 
@@ -342,8 +342,8 @@ def test_a_legacy_shard_without_an_alphabet_is_not_blocked() -> None:
   """A v1 shard records none; skipping the check beats inventing one it cannot support."""
   from csc.configs.loader import load_config
 
-  load_config("configs/experiments/small_cnn.py").validate_against_dataset(
-    resolution=256, num_classes=15, has_pilots=True, alphabet=None
+  load_config("configs/experiments/resnet_plain.py").validate_against_dataset(
+    resolution=50, num_classes=15, has_pilots=True, alphabet=None
   )
 
 

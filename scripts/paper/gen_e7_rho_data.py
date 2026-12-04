@@ -6,12 +6,12 @@ Physical model:
   Pilots propagate through:
       delta_n_p = rho * delta_n + sqrt(1 - rho^2) * delta_n'
   where delta_n' is an independent Von Karman volume at the same C_n^2 (seed ^ 0x9E3779B9).
-  Uses the exact high-resolution discretization from E10 (500^2, dx=0.1 mm, sensor_pool=10 for
-  C_n^2 < 2.5e-8; 1000^2, dx=0.05 mm, sensor_pool=20 for C_n^2 >= 2.5e-8).
+  Uses the uniform high-resolution discretization across all 13 levels (1000^2 x 200,
+  dx=0.05 mm, dz=1.25 cm, PML=80, sensor_pool=20 -> 50x50 detector pixels).
 
 Generates:
   1. Test-only shards for rho in {0, 0.25, 0.5, 0.75, 0.9, 0.95} (rho=1 is study50_pilots_hrmix).
-  2. Train + Val shards for rho in {0.5, 0.9} (for E7b retraining).
+  2. Train + Val shards for rho in {0, 0.5, 0.9} (for E7b retraining).
   3. Assembles data/v2/study50_pilots_hrmix_rho<rho>/manifest.json for each rho.
 """
 

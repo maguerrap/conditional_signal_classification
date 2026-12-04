@@ -36,9 +36,7 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = ["ShuffleNetV2", "ShuffleNetV2Block", "ShuffleNetV2Config"]
 
-_SHUFFLENET_MECHANISMS = frozenset(
-  {"none", "film", "oracle_cn2", "bn_adapt", "hypernet_lora", "channel_concat"}
-)
+_SHUFFLENET_MECHANISMS = frozenset({"none", "film", "channel_concat"})
 
 
 class ShuffleNetV2Block(nnx.Module):
@@ -244,7 +242,7 @@ class ShuffleNetV2(ConditionedBackbone):
 
     # Modulation is applied after the stem and after each stage: the points where the channel
     # width changes, so a per-channel scale and shift has a distinct set of channels to act on.
-    if conditioning.mechanism in ("film", "oracle_cn2"):
+    if conditioning.mechanism == "film":
       widths = [config.stem_features, *config.stage_features]
       selected = set(conditioning.resolve_stages(len(widths)))
       self.film = nnx.List(
@@ -315,7 +313,6 @@ class ShuffleNetV2(ConditionedBackbone):
     code = self.encode_cond(
       cond, cond_mask, cond_scalar, cond_pool, cond_index, cond_chars=cond_chars, train=train
     )
-    x = self.adapt_input(x, cond, cond_mask)
     x = self.concat_references(x, cond, cond_mask)
 
     x = self.stem(x)
@@ -328,7 +325,7 @@ class ShuffleNetV2(ConditionedBackbone):
         x = block(x)
       x = self._modulate(x, index + 1, code)
 
-    features = self.condition_features(global_average_pool(self.final(x)), code)
+    features = global_average_pool(self.final(x))
     if self.dropout is not None:
       features = self.dropout(features, deterministic=not train)
     logits, mode_logits = self.head(features)

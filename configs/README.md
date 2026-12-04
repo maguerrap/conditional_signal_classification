@@ -1,36 +1,22 @@
-# Config instances
+# Configurations
 
-Python files, each exposing `get_config()` (a single experiment) or `get_sweep()` (a list of them).
+Every configuration in `configs/` is a Python module exposing `get_config()` (single data/experiment config) or `get_sweep()` (list of `ExperimentConfig` jobs).
 
-```
-data/          reusable DataConfig fragments, one per resolution/split combination
-experiments/   one file per experiment; `_base.py` holds the shared defaults
-sweeps/        get_sweep() files that expand a base config across an axis
-generate/      data-generation recipes
-```
-
-Being python rather than YAML, a config can import a base and mutate it with
-`dataclasses.replace`, compute derived values, and loop to build a sweep:
-
-```python
-def get_sweep():
-  base = importlib.import_module("_base").get_config()
-  return [
-    dataclasses.replace(base, name=f"ablation/{m}", model=dataclasses.replace(base.model, ...))
-    for m in ("none", "film", "adaln_zero")
-  ]
+```text
+configs/
+├── _base.py                           # Shared defaults (study50_pilots, 10k steps, AdamW + cosine)
+├── data/
+│   ├── study50_pilots.py              # Paper dataset: uniform 1000x1000x200 -> 50x50 (lg15/res50_bin20)
+│   └── smoke64.py                     # Fast 64x64 local smoke-test dataset
+├── experiments/                       # Ready-to-run single-model examples
+│   ├── resnet_plain.py                # Unconditioned ResNet-18 (GN)
+│   ├── resnet_channel_concat.py       # ResNet-18 (GN) + K=4 channel concatenation
+│   ├── resnet_film.py                 # ResNet-18 (GN) + K=4 DeepSets + FiLM
+│   ├── vit_token_concat.py            # ViT-Tiny + K=4 token concatenation
+│   └── smoke_cnn.py                   # Minimal 64x64 pipeline smoke check
+└── sweeps/
+    ├── pilot_hypothesis.py            # Complete paper experiment suite (all 10 backbones & ablations)
+    └── best_lrs.json                  # Validation-selected peak learning rates (30 backbone/arm cells)
 ```
 
-Config files are loaded as standalone modules with their own directory on `sys.path`, so a
-sibling is imported by plain name — `import res100_all_cn2`, not `from . import res100_all_cn2`.
-That keeps a config runnable directly (`python configs/data/res100_all_cn2.py`) and keeps the
-loader free of package machinery.
-
-Every file here is exercised by `tests/test_shipped_configs.py`, which globs this directory and
-parameterises over what it finds — so a new config is covered the moment it is added.
-
-Values can be overridden on the command line, typed against the dataclass field:
-
-```bash
-csc-train --config configs/experiments/cnn_baseline.py --cfg.optim.schedule.peak=3e-4
-```
+All nested fields can be overridden from the command line using `--cfg.<dot.path>=<value>`.

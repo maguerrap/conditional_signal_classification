@@ -34,7 +34,13 @@ def test_train_config_serialization():
 
 
 def test_experiment_config_hash_distinguishes_freeze():
-  cond = ConditioningConfig(mechanism="film", encoder="lct", k_max=4, embed_dim=64)
+  cond = ConditioningConfig(
+      mechanism="film",
+      encoder="cnn_deepsets",
+      encoder_channels=(8, 16),
+      k_max=4,
+      embed_dim=64,
+  )
   model = ResNetConfig(
       channels=(16, 32),
       blocks_per_stage=(1, 1),
@@ -61,7 +67,8 @@ def test_strict_backbone_freezing():
   """Verify that optimizer wrt=is_modulation_param strictly freezes backbone weights."""
   cond = ConditioningConfig(
       mechanism="film",
-      encoder="lct",
+      encoder="cnn_deepsets",
+      encoder_channels=(8, 16),
       k_max=4,
       embed_dim=32,
       init_scale=0.0,
@@ -142,7 +149,8 @@ def test_partial_checkpoint_restore_and_identity_match():
         dropout=0.0,
         conditioning=ConditioningConfig(
             mechanism="film",
-            encoder="lct",
+            encoder="cnn_deepsets",
+            encoder_channels=(8, 16),
             k_max=4,
             embed_dim=32,
             init_scale=0.0,

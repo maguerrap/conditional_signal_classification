@@ -1,9 +1,9 @@
 """Training data from the locally generated ``smoke`` dataset.
 
 64x64 fields with no detector binning, six turbulence levels, four pilot beams per sample.  Small
-enough that ``scripts/generate_dataset.sh smoke`` produces the whole thing on a laptop CPU in under
-a minute, which makes it the right dataset for checking that the pipeline runs end to end -- and
-the wrong one for drawing any conclusion about the physics.
+enough that ``csc-generate --all --preset smoke --train 4 --val 2 --test 2 --pilots 4`` produces
+the whole thing on a laptop CPU in under a minute, which makes it the right dataset for checking
+that the pipeline runs end to end -- and the wrong one for drawing any conclusion about the physics.
 
 The dataset names are registered here rather than in ``csc/data/registry.py`` because they describe
 a dataset someone generated locally, not one the project ships.  ``csc-train`` and ``csc-eval``
@@ -23,9 +23,7 @@ from csc.registry import DATASETS
 
 RESOLUTION = 64
 
-#: The turbulence grid ``scripts/generate_dataset.sh`` writes for the cheap presets.  Imported
-#: rather than repeated: a level named here that the generator never writes would make this config
-#: refuse to resolve, and one it writes but this omits would be silently unused.
+#: The turbulence grid written for the cheap smoke preset.
 CN2_GRID = CN2_GRID_COARSE
 
 

@@ -273,16 +273,6 @@ def test_summary_reports_conditioning_when_enabled() -> None:
   assert summary["k_max"] == 4
 
 
-def test_summary_omits_scope_for_mechanisms_without_references() -> None:
-  """`oracle_cn2` reads the true Cn2 scalar, so reporting a reference scope would be misleading."""
-  summary = make(
-    model=_ToyModelConfig(conditioning=ConditioningConfig(mechanism="oracle_cn2"))
-  ).summary()
-  assert summary["conditioning"] == "oracle_cn2"
-  assert summary["scope"] == "-"
-  assert summary["k_max"] == 0
-
-
 def test_nonphysical_augmentation_is_surfaced() -> None:
   from csc.configs.data import AugmentConfig
 

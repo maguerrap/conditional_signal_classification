@@ -1,22 +1,17 @@
-"""Transformer blocks, with conditioning as a mode rather than a separate class.
+"""Transformer blocks with optional AdaLN / AdaLN-Zero conditioning.
 
-One block covers every transformer conditioning mechanism in the study:
+One block covers the transformer conditioning modes used in the paper:
 
 ``none``
-    Standard pre-norm block.  The unconditional baseline.
+    Standard pre-norm block (unconditional baseline and token-concatenation blocks).
 
 ``adaln``
-    LayerNorm's scale and shift come from the conditioning code instead of from free parameters.
+    LayerNorm scale and shift generated from the conditioning code (used in Funnel-ViT
+    transition blocks).
 
 ``adaln_zero``
-    AdaLN plus a per-branch residual gate initialised to zero, so the block is *exactly* the
-    identity at step 0 and the model begins as its unconditional counterpart.  This is the
-    recommended default for conditional transformers at this data scale -- plain AdaLN perturbs
-    every block's normalisation from the first step, which on a few thousand samples is enough to
-    destabilise training.
-
-Cross-attention is orthogonal to all three and can be enabled alongside any of them: the block
-gains a second attention sublayer whose keys and values are the reference tokens.
+    AdaLN plus per-branch residual gates initialized near zero so the block begins near
+    the identity residual pass-through.
 """
 
 from __future__ import annotations
@@ -26,7 +21,6 @@ import jax.numpy as jnp
 from flax import nnx
 
 from csc.models.layers.modulation import AdaLN, AdaLNZeroGates, modulate
-from csc.models.layers.rope2d import CrossAttention2DRoPE
 
 __all__ = ["BLOCK_MODES", "TransformerBlock", "key_padding_mask"]
 
@@ -44,8 +38,7 @@ def key_padding_mask(
       key_len: length to broadcast to when ``key_valid`` is ``None``.
 
   Returns ``(B, 1, L_q, L_k)`` for ``nnx.MultiHeadAttention``, or ``None`` when nothing is
-  masked.  Padded reference slots *must* be masked rather than zeroed: a zeroed token is a
-  perfectly ordinary token and attention would happily attend to it.
+  masked.
   """
   if key_valid is None:
     return None
@@ -71,7 +64,7 @@ class FeedForward(nnx.Module):
 
 
 class TransformerBlock(nnx.Module):
-  """Self-attention and MLP, with optional conditioning and cross-attention."""
+  """Self-attention and MLP with optional AdaLN / AdaLN-Zero conditioning."""
 
   def __init__(
     self,
@@ -83,8 +76,6 @@ class TransformerBlock(nnx.Module):
     mode: str = "none",
     cond_dim: int | None = None,
     init_scale: float = 0.0,
-    cross_attention: bool = False,
-    rope_2d: bool = False,
     rngs: nnx.Rngs,
   ) -> None:
     if mode not in BLOCK_MODES:
@@ -96,7 +87,6 @@ class TransformerBlock(nnx.Module):
 
     self.mode = mode
     self.dim = dim
-    self.rope_2d = rope_2d
 
     self.attention = nnx.MultiHeadAttention(
       num_heads=num_heads,
@@ -122,53 +112,18 @@ class TransformerBlock(nnx.Module):
       self.adaln1 = self.adaln2 = None
       self.gates = AdaLNZeroGates(dim, cond_dim, init_scale=init_scale, rngs=rngs)  # type: ignore[arg-type]
 
-    if cross_attention:
-      self.cross_norm = nnx.LayerNorm(dim, rngs=rngs)
-      if rope_2d:
-        self.cross_attention = CrossAttention2DRoPE(
-          dim,
-          num_heads,
-          dropout=dropout,
-          rngs=rngs,
-        )
-      else:
-        self.cross_attention = nnx.MultiHeadAttention(
-          num_heads=num_heads,
-          in_features=dim,
-          dropout_rate=dropout,
-          decode=False,
-          rngs=rngs,
-        )
-      # Zero-initialised output projection, so cross-attention also starts as a no-op and the
-      # model is unchanged at step 0 -- same reasoning as AdaLN-Zero.
-      self.cross_gate = nnx.Param(jnp.full((dim,), init_scale))
-    else:
-      self.cross_norm = None
-      self.cross_attention = None
-      self.cross_gate = None
-
   def __call__(
     self,
     x: jax.Array,
     *,
     cond: jax.Array | None = None,
     self_mask: jax.Array | None = None,
-    context: jax.Array | None = None,
-    context_mask: jax.Array | None = None,
-    cos_q: jax.Array | None = None,
-    sin_q: jax.Array | None = None,
-    cos_k: jax.Array | None = None,
-    sin_k: jax.Array | None = None,
     train: bool = False,
   ) -> jax.Array:
     """Args:
     x: token sequence, ``(B, N, D)``.
     cond: conditioning code, ``(B, D_cond)``, for the AdaLN modes.
     self_mask: attention mask over ``x``, ``(B, 1, N, N)``.
-    context: reference tokens for cross-attention, ``(B, M, D)``.
-    context_mask: attention mask over ``context``, ``(B, 1, N, M)``.
-    cos_q, sin_q: 2D RoPE query frequencies, ``(N, head_dim)``.
-    cos_k, sin_k: 2D RoPE key frequencies, ``(M, head_dim)``.
     """
     if self.mode != "none" and cond is None:
       raise ValueError(f"block mode {self.mode!r} requires a conditioning code")
@@ -184,26 +139,6 @@ class TransformerBlock(nnx.Module):
         else self.norm1(x)  # type: ignore[misc]
       )
       x = x + self.attention(h, mask=self_mask, deterministic=not train)
-
-    if self.cross_attention is not None and context is not None:
-      h = self.cross_norm(x)  # type: ignore[misc]
-      if self.rope_2d:
-        attended = self.cross_attention(
-          h,
-          context,
-          context,
-          cos_q=cos_q,
-          sin_q=sin_q,
-          cos_k=cos_k,
-          sin_k=sin_k,
-          mask=context_mask,
-          deterministic=not train,
-        )
-      else:
-        attended = self.cross_attention(
-          h, context, context, mask=context_mask, deterministic=not train
-        )
-      x = x + self.cross_gate[...] * attended  # type: ignore[union-attr]
 
     if self.mode == "adaln_zero":
       h = modulate(self.norm2(x), shift2, scale2)  # type: ignore[misc]

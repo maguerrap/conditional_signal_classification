@@ -1,15 +1,14 @@
-"""ViT conditioned by concatenating the reference tokens onto the image sequence.
+"""Example: ViT-Tiny conditioned on K=4 matched pilots via token concatenation.
 
-The most direct transformer conditioning: patchify the K references, tag them with a learned
-modality embedding, and let one joint self-attention see both.  It adds almost no parameters -- the
-patch embedding is shared -- and instead pays in sequence length: 100 image tokens plus 4x100
-reference tokens is 500, so attention costs 25x the unconditional model.  That is the trade this
-experiment exists to measure against the far cheaper AdaLN-Zero.
+Tokenizes the unknown signal and K=4 received pilots with the shared 5x5 patch embedding, adds
+shared radial-angular spatial positional codes plus learned pilot modality and mode embeddings,
+and runs joint self-attention across all tokens. Train with::
+
+    csc-train --config configs/experiments/vit_token_concat.py \
+        --manifest data/v2/study50_pilots_hrmix/manifest.json \
+        --workdir runs/examples
 """
 
-import dataclasses
-
-import vit_small
 from _base import base_config
 
 from csc.configs.experiment import ExperimentConfig
@@ -18,26 +17,26 @@ from csc.models.backbones.vit import ViTConfig
 
 
 def get_config() -> ExperimentConfig:
-  """Build the token-concatenation conditioned ViT.
-
-  Returns:
-    The experiment, with the house training and evaluation settings applied.
-  """
-  reference = vit_small.get_config()
-  model = dataclasses.replace(
-    reference.model,
-    conditioning=ConditioningConfig(
-      mechanism="token_concat",
-      scope="same_cn2",
-      embed_dim=192,
-      k_max=4,
-      k_train="uniform",
-    ),
-  )
-  assert isinstance(model, ViTConfig)
+  """Build the token-concatenated ViT-Tiny classifier."""
   return base_config(
     "vit_token_concat",
-    model,
-    tags=("conditional", "token_concat", "transformer"),
-    optim=reference.optim,
+    ViTConfig(
+      resolution=50,
+      patch_size=5,
+      dim=192,
+      depth=6,
+      num_heads=3,
+      dropout=0.1,
+      conditioning=ConditioningConfig(
+        mechanism="token_concat",
+        scope="same_realization",
+        k_max=4,
+        k_train="fixed",
+        pilot_char_type="index",
+        num_modes=4,
+        init_scale=0.02,
+      ),
+    ),
+    peak_lr=1e-3,
+    tags=("example", "conditioned", "token_concat", "vit"),
   )
