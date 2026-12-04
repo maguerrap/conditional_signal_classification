@@ -1,4 +1,4 @@
-"""Correctness tests for VMamba ``token_concat`` (width tiling); see ``docs/TOKEN_CONCAT.md``."""
+"""Correctness tests for VMamba ``token_concat`` (width tiling)."""
 
 from __future__ import annotations
 

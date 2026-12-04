@@ -3,7 +3,7 @@
 
 This module defines the shared style, constants (`BACKBONES`, `CN2`, `STRONG`, `RYTOV_COEF`,
 `ARMS`), and run-loading helpers imported by the other `scripts/paper/` scripts. Running it as a
-CLI delegates to `scripts/paper/plot_hero_hrmix.py` (uniform 1000x1000x200 dataset `study50_pilots_hrmix`).
+CLI delegates to `optics_letters/scripts/fig02_09_10_hero_and_all_backbones.py` (uniform 1000x1000x200 dataset `study50_pilots_hrmix`).
 """
 
 from __future__ import annotations
@@ -193,7 +193,7 @@ def plot(curves: dict, arms: list[str], classical: np.ndarray | None, backbones:
 
 
 def main() -> int:
-  from scripts.paper.plot_hero_hrmix import main as hrmix_main
+  from optics_letters.scripts.fig02_09_10_hero_and_all_backbones import main as hrmix_main
 
   return hrmix_main()
 

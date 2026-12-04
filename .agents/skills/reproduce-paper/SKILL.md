@@ -43,7 +43,7 @@ The full study consists of **8 resumable stages** orchestrated by `scripts/paper
 | 4 | `appendix` | All appendix sweeps (1,825 runs): 20k plain, warm-frozen/warm-FT, 2×-width capacity, variable-$K$, fixed-$K$, single-pilot identity, $C_n^2$ extrapolation, token concatenation, photon-budget noisy training | `runs/pilot_study/all_per_image_zscore_*_hrmix*` & `extrap_*` |
 | 5 | `rho` | Retrained partial-coherence sweeps for $\rho \in \{0, 0.5, 0.9\}$ across 4 backbones × 2 arms × 5 seeds (120 runs) | `runs/pilot_study/all_per_image_zscore_10k_hrmix_rho{0,0.5,0.9}/` |
 | 6 | `evals` | Shuffled-pilot derangement null, variable-$K \in \{0..4\}$, zero-shot $\rho$ evals, clean-model shot-noise evals | `eval/best_shuffled/`, `eval/best_k{0..4}/`, `eval/rho*/`, `eval/phot*/` |
-| 7 | `figures` | Turbulence diagnostics, all PDF/PNG figures, all LaTeX tables, and sync to `optics_letters/arxiv/figures/` | `optics_letters/figures/` & `optics_letters/arxiv/figures/` |
+| 7 | `figures` | Turbulence diagnostics & LaTeX tables (`scripts/paper/`), all 19 paper figures (`optics_letters/scripts/fig*.py`), and sync to `optics_letters/arxiv/figures/` | `optics_letters/figures/` & `optics_letters/arxiv/figures/` |
 | 8 | `audit` | Cross-check HDF5 `results.h5` integrity and run counts across all 2,275 runs | stdout audit report |
 
 **Total training runs:** `180 + 150 + 1,825 + 120 = 2,275` runs (10k steps each, except 50 runs at 20k steps).
@@ -159,7 +159,7 @@ python scripts/paper/eval_e7_e8.py --gpus 0,1,2,3,4,5,6,7 --jobs-per-gpu 2 --mod
 
 ### Stage 7: Regenerate All Figures, Tables, Diagnostics & Manuscript PDF (`figures`)
 
-Most plotting scripts run on CPU in seconds (`JAX_PLATFORMS=cpu`); `turbulence_diagnostics.py` benefits from GPU if recomputing field statistics.
+Most plotting scripts (`optics_letters/scripts/fig*.py`) and table builders (`scripts/paper/table_*.py`) run on CPU in seconds (`JAX_PLATFORMS=cpu`); `scripts/paper/turbulence_diagnostics.py` benefits from GPU if recomputing field statistics.
 
 ```bash
 # Run all figure/table/diagnostic scripts and sync into optics_letters/arxiv/figures/
@@ -197,7 +197,7 @@ Mean ± std test accuracy (%) over 5 seeds (`table_main.tex`, `Strong` = average
 | Funnel-ViT | `48.69 ± 0.91` / `75.79 ± 0.40` | `80.92 ± 0.73` / `91.04 ± 0.34` | `96.85 ± 0.30` / `97.83 ± 0.16` |
 | VMamba | `49.57 ± 0.31` / `75.45 ± 0.45` | `75.39 ± 2.02` / `88.22 ± 1.03` | `95.69 ± 0.80` / `97.50 ± 0.26` |
 
-- **Training-free incoherent template matcher (`plot_hero_hrmix.py`):** `~95.6%` at the strongest level $C_n^2 = 8.0 \times 10^{-8}\,\mathrm{m}^{-2/3}$.
+- **Training-free incoherent template matcher (`optics_letters/scripts/fig02_09_10_hero_and_all_backbones.py`):** `~95.6%` at the strongest level $C_n^2 = 8.0 \times 10^{-8}\,\mathrm{m}^{-2/3}$.
 - **Shuffled-pilot null (`table_null.tex`):** Global conditioning drops from `88.2–93.2%` to `69.0–75.2%`; channel concatenation collapses from `96.4–99.7%` to `37.9–54.8%`.
 - **Token concatenation (`table_token_concat.tex`, Strong / Overall):** ViT-Tiny `94.4 ± 0.9` (`97.2`), Swin-Tiny `95.9 ± 1.0` (`98.0`), Funnel-ViT `89.3 ± 0.4` (`94.6`), VMamba `89.0 ± 0.6` (`95.1`); mid-depth ViT `78.7 ± 1.7` (`89.0`).
 

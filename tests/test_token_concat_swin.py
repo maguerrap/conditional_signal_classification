@@ -1,6 +1,6 @@
 """Correctness tests for Swin ``token_concat`` (window-joint attention).
 
-See ``docs/TOKEN_CONCAT.md`` section 3.  Each pilot is carried as its own grid, windowed and
+Each pilot is carried as its own grid, windowed and
 shifted exactly like the signal, and every window attends over ``(1 + K) * M^2`` tokens.
 """
 

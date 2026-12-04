@@ -1,4 +1,4 @@
-"""Correctness tests for ``token_concat`` on the Funnel-ViT (see ``docs/TOKEN_CONCAT.md`` sec. 3)."""
+"""Correctness tests for ``token_concat`` on the Funnel-ViT."""
 
 from __future__ import annotations
 

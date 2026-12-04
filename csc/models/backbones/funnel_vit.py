@@ -14,7 +14,7 @@ length.
 Register tokens are carried through unpooled: they are a fixed-size global scratchpad, and
 averaging them into their neighbours would defeat the point.
 
-``token_concat`` (see ``docs/TOKEN_CONCAT.md``) carries each of the K pilots as its own grid
+``token_concat`` carries each of the K pilots as its own grid
 alongside the signal grid.  The pilots are tokenized by the shared patch embedding (and so get the
 signal's positional encoding), plus a zero-initialised modality vector and a mode-label embedding.
 Every pilot grid is pooled with the same ``pool_grid`` as the signal, so pilot and signal tokens

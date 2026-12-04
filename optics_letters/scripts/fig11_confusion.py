@@ -8,7 +8,7 @@ Read from eval/best/results.h5 (checkpoint selected on validation).
 
 Panels: (a) no pilots, (b) set encoder + FiLM/AdaLN-Zero, (c) channel concatenation.
 
-Usage: python scripts/paper/plot_confusion.py [--backbone shufflenet] [--cn2 8.0e-08]
+Usage: python optics_letters/scripts/fig11_confusion.py [--backbone shufflenet] [--cn2 8.0e-08]
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.paper.plot_hero import (  # noqa: E402
+from optics_letters.scripts._common import (  # noqa: E402
   BACKBONES,
   ROOT,
   RUNS,

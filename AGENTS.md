@@ -13,10 +13,9 @@ This repository contains the official JAX/Flax NNX codebase, configurations, ana
   - `csc/eval/` — `Evaluator`, metrics (accuracy, BER, SER, mutual information, calibration, selective prediction, McNemar bootstrap), HDF5 `results.h5`/`predictions.h5` writers, and JAX-free offline reader (`csc.eval.io`).
   - `csc/parallel/` & `csc/launch/` — Multi-GPU slot scheduler (`GpuPool`, SQLite `sweep.db`, Slurm backend) and CLI entrypoints (`csc-generate`, `csc-train`, `csc-eval`, `csc-sweep`, `csc-sweep-eval`).
 - `configs/` — Shipped data views (`configs/data/study50_pilots.py`, `smoke64.py`), single-run examples (`configs/experiments/`), and the paper sweep generator (`configs/sweeps/pilot_hypothesis.py` + `best_lrs.json`).
-- `scripts/` — Single-run helper (`scripts/train_model.sh`), results indexer (`scripts/build_results_index.py`), and the complete paper generation/evaluation/plotting/audit suite (`scripts/paper/`, orchestrated by `scripts/paper/reproduce_all.sh`).
+- `scripts/` — Single-run helper (`scripts/train_model.sh`), results indexer (`scripts/build_results_index.py`), and paper generation/evaluation/table/diagnostics/audit scripts (`scripts/paper/`, orchestrated by `scripts/paper/reproduce_all.sh`; documented in `scripts/README.md`).
 - `notebooks/` — Offline analysis (`01_offline_analysis.ipynb`), dataset explorer (`02_dataset_explorer.ipynb`), ShuffleNet-V2 checkpoint inference (`03_shufflenet_inference_colab.ipynb`), and self-contained simple classification demo (`04_simple_classification.ipynb`).
-- `docs/` — Data/results format specs, model-extension guide, token-concatenation notes, and paper summary results.
-- `optics_letters/` — Clean arXiv manuscript (`optics_letters/arxiv/arxiv_main.{tex,bbl,pdf}`, `reference.bib`, `figures/`), `arxiv_submission.tar.gz`, and generated JSON/PDF/PNG/TeX artifacts (`optics_letters/figures/`).
+- `optics_letters/` — Clean arXiv manuscript (`optics_letters/arxiv/arxiv_main.{tex,bbl,pdf}`, `reference.bib`, `figures/`), `arxiv_submission.tar.gz`, numbered figure-plotting scripts (`optics_letters/scripts/fig*.py`, documented in `optics_letters/scripts/README.md`), and generated JSON/PDF/PNG/TeX artifacts (`optics_letters/figures/`).
 - `.agents/skills/` — Agent skills for working with this codebase (`csc-codebase`) and reproducing every paper result (`reproduce-paper`).
 
 ## Non-Negotiable Physics & Code Invariants
@@ -35,7 +34,7 @@ This repository contains the official JAX/Flax NNX codebase, configurations, ana
    - Adding a config field changes `config_hash` unless registered in `HASH_TRANSPARENT_DEFAULTS`.
    - `_LEGACY_IGNORED_FIELDS` preserves deserialization of saved checkpoints on disk; do not remove entries without checking existing `runs/`.
 5. **Test-enforced repository rules:**
-   - `tests/test_docs.py` verifies every relative link, backticked path (`csc/`, `configs/`, `scripts/`, `docs/`, `tests/`), `csc-*` CLI command, `test_*` name, and `lg15/...` dataset name in `README.md` and `docs/*.md` exists.
+   - `tests/test_docs.py` verifies every relative link, backticked path (`csc/`, `configs/`, `scripts/`, `tests/`), `csc-*` CLI command, `test_*` name, and `lg15/...` dataset name in `README.md`, `AGENTS.md`, and `.agents/skills/**/*.md` exists.
    - `tests/test_shipped_configs.py` imports and validates every config under `configs/`.
    - `tests/test_notebooks.py` enforces that all committed `notebooks/*.ipynb` have empty `outputs` and `execution_count: null`.
 
@@ -44,7 +43,7 @@ This repository contains the official JAX/Flax NNX codebase, configurations, ana
 ```bash
 # Run unit tests (fast CPU suite) and linter
 JAX_PLATFORMS=cpu pytest -q -m "not slow"
-ruff check --select F,E9,W,I --ignore F722 csc/ configs/ scripts/ tests/
+ruff check --select F,E9,W,I --ignore F722 csc/ configs/ scripts/ optics_letters/scripts/ tests/
 
 # Train & evaluate a single example model (ResNet-18 with K=4 channel concat)
 scripts/train_model.sh configs/experiments/resnet_channel_concat.py data/v2/study50_pilots_hrmix

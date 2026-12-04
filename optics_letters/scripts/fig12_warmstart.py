@@ -11,7 +11,7 @@ dataset, mean +- sample std over 5 seeds) of
   - pilot conditioning trained from scratch (validation-best LR).
 Panel (a): set encoder + FiLM/AdaLN-Zero; panel (b): channel concatenation.
 
-Usage: python scripts/paper/plot_warmstart.py
+Usage: python optics_letters/scripts/fig12_warmstart.py
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.paper.plot_hero import (  # noqa: E402
+from optics_letters.scripts._common import (  # noqa: E402
   BACKBONES,
   ROOT,
   RUNS,

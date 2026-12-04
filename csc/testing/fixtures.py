@@ -13,7 +13,7 @@ Two formats are produced:
 
 ``v2``
     The new layout: per-sample seeds, per-sample transmitter coefficients, optional pilot beams,
-    and a complete attribute header.  See ``docs/plan`` section 5.2.
+    and a complete attribute header.
 
 The synthetic fields are deterministic functions of the seed, and -- importantly -- they respect
 the one physical invariant the pipeline relies on: **within a single medium the solver is linear**,

@@ -19,7 +19,6 @@ Computes from the physical simulator (`csc.generate`) and the held-out test shar
 Writes:
   - optics_letters/figures/tables/turbulence_diagnostics.tex
   - optics_letters/figures/turbulence_diagnostics.json
-  - Updates Section 10 of docs/PILOT_HYPOTHESIS_RESULTS.md
 """
 
 from __future__ import annotations
@@ -43,7 +42,6 @@ from csc.generate.simulate import Propagator
 ROOT = Path(__file__).resolve().parents[2]
 HRMIX_DIR = ROOT / "data" / "v2" / "study50_pilots_hrmix"
 HRMIX_MANIFEST = HRMIX_DIR / "manifest.json"
-RESULTS_MD = ROOT / "docs" / "PILOT_HYPOTHESIS_RESULTS.md"
 TEX_OUT = ROOT / "optics_letters" / "figures" / "tables" / "turbulence_diagnostics.tex"
 JSON_OUT = ROOT / "optics_letters" / "figures" / "turbulence_diagnostics.json"
 
@@ -482,90 +480,16 @@ def write_latex_table(rows: list[dict]) -> None:
   TEX_OUT.write_text("\n".join(lines))
 
 
-def update_markdown_report(rows: list[dict], res_ctrl: list[dict]) -> None:
-  r_top = rows[12]  # 8.0e-8
-
-  rc_def = res_ctrl[0]["metrics"]
-  rc_ax = res_ctrl[1]["metrics"]
-  rc_tr = res_ctrl[2]["metrics"]
-
-  sec_lines = [
-    "## 10. Turbulence Simulation Diagnostics & Resolution Verification (Experiment E6)",
-    "",
-    "All numbers in this section are computed programmatically from the physical split-step simulator ([`csc/generate/`](file:///home/lzepedanunez_google_com/conditional_signal_classification/csc/generate/)), the anti-aliased held-out test shards (`data/v2/study50_pilots_hrmix/manifest.json`), and the 10,000-step `plain` evaluations (`runs/pilot_study/all_per_image_zscore_10k_hrmix/*/plain/**/results.h5`) by [`scripts/paper/turbulence_diagnostics.py`](file:///home/lzepedanunez_google_com/conditional_signal_classification/scripts/paper/turbulence_diagnostics.py) (LaTeX table snippet exported to [`optics_letters/figures/tables/turbulence_diagnostics.tex`](file:///home/lzepedanunez_google_com/conditional_signal_classification/optics_letters/figures/tables/turbulence_diagnostics.tex)).",
-    "",
-    "### 10.1 Nominal Kolmogorov Regime, Exact Discrete-Spectrum Phase Coherence ($c_j \\equiv 1$), Scintillation, and `plain` Accuracy Across All 13 $C_n^2$ Levels",
-    "",
-    "With propagation path $L = n_z \\Delta z = 200 \\times 0.0125\\text{ m} = 2.5\\text{ m}$, refractive index $n_0 = 1.33$, wavelength $\\lambda = 632.8\\text{ nm}$ ($k_0 = 2\\pi / \\lambda = 9.929\\times 10^6\\text{ rad/m}$, nominal Kolmogorov $\\sigma_R^2 = 1.23\\,C_n^2 k_0^{7/6} n_0^{-5/6} L^{11/6}$, $r_0 = (0.423\\,k_0^2 C_n^2 L)^{-3/5}$), uniform transverse grid spacing $\\Delta x = 0.05\\text{ mm}$ ($1000\\times 1000$, PML $= 80\\text{ px}$, `sensor_pool = 20`, fixed $\\Delta x_{\\text{bin}} = 1.0\\text{ mm}$, $50\\times 50$ detector pixels), inner scale $l_0 = 1.0\\text{ mm}$, and outer scale $L_0 = 2.0\\text{ cm}$. With bijective midpoint plane indexing ($c_j \\equiv 1$, `slice_var_factor = 1.0000` across all 13 levels):",
-    "",
-    "| Shard | $C_n^2\\;(\\text{m}^{-2/3})$ | Grid $N$ | Nom. $\\sigma_R^2$ | Nom. $r_0\\;(\\text{mm})$ | $r_0 / \\Delta x$ | Emp. $r_c / \\Delta x$ | $\\text{rms}(\\Delta\\phi_{\\text{path}})\\;(\\text{rad})$ | Unbinned $\\sigma_I^2(\\text{LG}_{0,1})$ | $1\\text{ mm}$ Binned $\\sigma_I^2(\\text{LG}_{0,1})$ | Within-Class Cosine Sim. | LOO Centroid Acc. (\\%) | 10-Backbone Mean `plain` Acc. (\\%) |",
-    "| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |",
-  ]
-  for r in rows:
-    mant, exp = f"{r['cn2']:.1e}".split("e")
-    cn2_md = f"${mant}\\times 10^{{{int(exp)}}}$"
-    rc_str = f"${r['r_c_over_dx']:.2f}$" if np.isfinite(r.get("r_c_over_dx", float("nan"))) else "—"
-    sec_lines.append(
-      f"| `{r['idx']:02d}` | {cn2_md} | `${r['sim_resolution']}^2$` | ${r['rytov']:.2f}$ | ${r['r0_mm']:.3f}$ | "
-      f"${r['r0_over_dx']:.2f}$ | {rc_str} | ${r['rms_step_100_rad']:.3f}$ | "
-      f"${r['unbin_si']:.3f}$ | ${r['bin_si']:.3f}$ | ${r['within_class_cos']:.4f}$ | "
-      f"${100.0 * r['loo_centroid_acc']:.2f}\\%$ | **${100.0 * r['plain_10bb_acc']:.2f}\\%$** |"
-    )
-
-  sec_lines.extend(
-    [
-      "",
-      "### 10.2 Resolution Sensitivity Control (Production $1000^2 \\times 200$ vs. $2\\times$ Axial $n_z=400$ and $1.5\\times$ Transverse $N=1500$)",
-      "",
-      "To verify both axial ($n_z=200$ vs. $n_z=400$) and transverse ($N=1000, \\Delta x=0.05\\text{ mm}$ vs. $N=1500, \\Delta x=0.033\\text{ mm}$) convergence while keeping the physical $1\\text{ mm}\\times 1\\text{ mm}$ sensor bin identical, we propagated $\\text{LG}_{0,1}$ fields under three grid resolutions:",
-      "",
-      "| Grid Configuration | $C_n^2 = 4.4\\times 10^{-10}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) | $C_n^2 = 1.4\\times 10^{-8}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) | $C_n^2 = 2.5\\times 10^{-8}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) | $C_n^2 = 4.4\\times 10^{-8}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) | $C_n^2 = 8.0\\times 10^{-8}$ ($\\sigma_{I,\\text{bin}}^2$ / CosSim) |",
-      "| :--- | :---: | :---: | :---: | :---: | :---: |",
-    ]
-  )
-  for rc in res_ctrl:
-    cells = [
-      f"${m['bin_si']:.3f}$ / ${m['bin_cos_sim']:.4f}$ ($r_0/\\Delta x={m['r0_over_dx']:.2f}$)"
-      for m in rc["metrics"]
-    ]
-    sec_lines.append(f"| **{rc['config']}** | " + " | ".join(cells) + " |")
-
-  sec_lines.extend(
-    [
-      "",
-      "### 10.3 Diagnosis & Verification Summary",
-      "",
-      f"- **Uniform `1000x1000x200` resolution:** Across all 13 $C_n^2$ levels (`slice_var_factor = 1.0000`), both the nominal Kolmogorov Fried parameter ($r_0 / \\Delta x \\ge {r_top['r0_over_dx']:.2f}$) and the exact discrete-spectrum path-integrated phase coherence length ($r_c / \\Delta x \\ge {r_top['r_c_exact_over_dx']:.2f}$, $D_\\phi(\\Delta x) \\le {r_top['dphi_exact_dx']:.3f}\\text{{ rad}}^2$, $\\mathbb{{P}}(|\\Delta\\phi|>\\pi) \\le {100.0 * r_top['frac_gt_pi_exact']:.4f}\\%$ at $8.0\\times 10^{{-8}}$) remain well-resolved.",
-      f"- **Monotonic unconditioned decay:** On `study50_pilots_hrmix`, 10-backbone mean `plain` accuracy decreases cleanly to **${100.0 * r_top['plain_10bb_acc']:.2f}\\%$** at $8.0\\times 10^{{-8}}$ (LOO centroid accuracy **${100.0 * r_top['loo_centroid_acc']:.2f}\\%$**, within-class cosine similarity **${r_top['within_class_cos']:.4f}$**).",
-      f"- **Resolution convergence:** At $C_n^2 = 8.0\\times 10^{{-8}}$, production ($1000^2\\times 200$, $\\sigma_{{I,\\text{{bin}}}}^2={rc_def[4]['bin_si']:.3f}$, CosSim ${rc_def[4]['bin_cos_sim']:.4f}$), $2\\times$ axial ($1000^2\\times 400$, $\\sigma_{{I,\\text{{bin}}}}^2={rc_ax[4]['bin_si']:.3f}$, CosSim ${rc_ax[4]['bin_cos_sim']:.4f}$), and $1.5\\times$ transverse ($1500^2\\times 200$, $\\sigma_{{I,\\text{{bin}}}}^2={rc_tr[4]['bin_si']:.3f}$, CosSim ${rc_tr[4]['bin_cos_sim']:.4f}$) agree cleanly across the saturation regime.",
-      "",
-    ]
-  )
-  section_text = "\n".join(sec_lines)
-
-  md_text = RESULTS_MD.read_text()
-  marker = "## 10. Turbulence Simulation Diagnostics"
-  if marker in md_text:
-    start_idx = md_text.index(marker)
-    next_sep = md_text.find("\n---\n\n## ", start_idx + len(marker))
-    tail = md_text[next_sep:] if next_sep != -1 else ""
-    md_text = md_text[:start_idx].rstrip() + "\n\n" + section_text.rstrip() + tail + "\n"
-  else:
-    md_text = md_text.rstrip() + "\n\n---\n\n" + section_text
-  RESULTS_MD.write_text(md_text)
-
-
 def main() -> None:
   import argparse
 
   ap = argparse.ArgumentParser()
-  ap.add_argument("--from-json", action="store_true", help="regenerate TeX and Markdown from existing JSON")
+  ap.add_argument("--from-json", action="store_true", help="regenerate TeX from existing JSON")
   args = ap.parse_args()
 
   if args.from_json and JSON_OUT.is_file():
     payload = json.loads(JSON_OUT.read_text())
     rows = payload["per_cn2"]
-    res_ctrl = payload["resolution_control"]
   else:
     print("Computing Experiment E6 turbulence diagnostics on CPU...", flush=True)
     rows = compute_shard_and_phase_metrics()
@@ -574,10 +498,8 @@ def main() -> None:
     JSON_OUT.write_text(json.dumps({"per_cn2": rows, "resolution_control": res_ctrl}, indent=2))
 
   write_latex_table(rows)
-  update_markdown_report(rows, res_ctrl)
   print(f"Wrote {JSON_OUT}", flush=True)
   print(f"Wrote {TEX_OUT}", flush=True)
-  print(f"Updated {RESULTS_MD}", flush=True)
 
 
 if __name__ == "__main__":

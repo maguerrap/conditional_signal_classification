@@ -68,9 +68,15 @@ configs/
 └── sweeps/                  # Paper sweep generator (pilot_hypothesis.py) + validation-selected LRs (best_lrs.json)
 
 scripts/
+├── README.md                # Guide to every training, generation, evaluation, table, and audit script
 ├── train_model.sh           # Single-command manifest rebuild + csc-train + csc-eval
 ├── build_results_index.py   # Summarize all results.h5 under a directory into markdown & JSON
-└── paper/                   # Complete paper pipeline (reproduce_all.sh, generators, evals, plotting, tables, audit)
+└── paper/                   # Paper pipeline (reproduce_all.sh, generators, evals, tables, diagnostics, audit)
+
+optics_letters/
+├── arxiv/                   # Clean arXiv manuscript source (arxiv_main.{tex,bbl,pdf}, reference.bib, figures/)
+├── scripts/                 # Numbered figure-plotting scripts (fig01..fig19, _common.py, README.md)
+└── figures/                 # Generated PDF/PNG/JSON/TeX figure and table artifacts
 
 notebooks/
 ├── 01_offline_analysis.ipynb            # Offline analysis and plotting of results.h5 / predictions.h5 (no JAX)

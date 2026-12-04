@@ -15,7 +15,7 @@ using input-dependent selective state-space models (S6) across 4 complementary s
 This implementation uses pure JAX functional primitives with `jax.lax.associative_scan` for parallel
 prefix scans, providing static shapes, full XLA GPU acceleration, and zero custom CUDA dependencies.
 
-``token_concat`` (width tiling; see ``docs/TOKEN_CONCAT.md``):
+``token_concat`` (width tiling):
 Each of the K pilots is embedded with the *same* ``patch_embed`` as the signal.  Plain VMamba has
 no positional table; for ``token_concat`` only, a *fixed* (parameter-free) 2-D ``radial_angular``
 positional encoding of the ``(h, w)`` token grid (``csc.models.layers.patch.positional_embedding``,

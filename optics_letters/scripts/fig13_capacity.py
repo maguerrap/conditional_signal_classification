@@ -10,7 +10,7 @@ Uniform 1000x1000x200 dataset (study50_pilots_hrmix), 10k steps, 5 seeds.
     backbone and model; arrows join each base unconditioned model to its large version.
 (b) per-backbone strong-turbulence accuracy (mean +- sample std over seeds).
 
-Usage: python scripts/paper/plot_capacity.py [--min-seeds 5]
+Usage: python optics_letters/scripts/fig13_capacity.py [--min-seeds 5]
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.paper.plot_hero import (  # noqa: E402
+from optics_letters.scripts._common import (  # noqa: E402
   BACKBONES,
   ROOT,
   RUNS,

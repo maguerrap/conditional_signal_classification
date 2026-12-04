@@ -13,7 +13,7 @@
     becomes (1 + gamma) * h + beta.  Transformer/state-space backbones use AdaLN-Zero instead.
 
 Thumbnails are real received intensities from the uniform 1000x1000x200 dataset `study50_pilots_hrmix`.
-Usage: python scripts/paper/plot_conditioning_diagram.py [--cn2 4.400000e-09] [--row 0] [--symbol 14]
+Usage: python optics_letters/scripts/fig08_conditioning_diagram.py [--cn2 4.400000e-09] [--row 0] [--symbol 14]
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ import numpy as np
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.paper.plot_hero import ROOT, set_style  # noqa: E402
+from optics_letters.scripts._common import ROOT, set_style  # noqa: E402
 
 OUT = ROOT / "optics_letters" / "figures" / "diagrams"
 DATA = ROOT / "data" / "v2" / "study50_pilots_hrmix" / "test"

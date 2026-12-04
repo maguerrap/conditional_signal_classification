@@ -16,7 +16,7 @@ the 4 basis modes are propagated through the medium once and combined linearly a
 a linearity check against direct propagation of class [1111] is run automatically.
 
 Usage:
-  JAX_PLATFORMS=cpu python scripts/paper/plot_lg_beams.py
+  JAX_PLATFORMS=cpu python optics_letters/scripts/fig03_to_07_lg_beams.py
 """
 
 from __future__ import annotations

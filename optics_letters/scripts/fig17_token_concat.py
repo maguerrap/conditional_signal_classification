@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Supplement figure + table: token concatenation vs the other conditioning arms (docs/TOKEN_CONCAT.md).
+"""Supplement figure + table: token concatenation vs the other conditioning arms.
 
 Uniform 1000x1000x200 dataset (study50_pilots_hrmix), K=4 same-realization pilots, 10k steps, 5 seeds.
   - token concatenation:  runs/.../all_per_image_zscore_10k_hrmix_tok_lr{lr}/{bb}/{arm}, with the
@@ -8,7 +8,7 @@ Uniform 1000x1000x200 dataset (study50_pilots_hrmix), K=4 same-realization pilot
 Figure: test accuracy vs C_n^2 per backbone (mean +- std over seeds), one panel per backbone.
 Table:  strong-turbulence and overall accuracy, selected learning rate.
 
-Usage: python scripts/paper/plot_token_concat.py [--min-seeds 5]
+Usage: python optics_letters/scripts/fig17_token_concat.py [--min-seeds 5]
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.paper.plot_hero import (  # noqa: E402
+from optics_letters.scripts._common import (  # noqa: E402
   BACKBONES,
   CN2,
   ROOT,

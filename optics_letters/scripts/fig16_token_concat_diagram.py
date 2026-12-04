@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Minimal schematic of token concatenation (docs/TOKEN_CONCAT.md), same style as the conditioning
+"""Minimal schematic of token concatenation, same style as the conditioning
 diagram.  Checked against csc/models/backbones/vit.py (``_reference_tokens``, ``token_concat`` and
 ``token_concat_mid`` paths):
 
@@ -10,7 +10,7 @@ diagram.  Checked against csc/models/backbones/vit.py (``_reference_tokens``, ``
 (b) token_concat_mid (ViT): the first half of the blocks sees the signal tokens alone; the pilot
     tokens join at block L/2.
 
-Usage: python scripts/paper/plot_token_concat_diagram.py [--cn2 4.400000e-09]
+Usage: python optics_letters/scripts/fig16_token_concat_diagram.py [--cn2 4.400000e-09]
 """
 
 from __future__ import annotations
@@ -23,7 +23,8 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.paper.plot_conditioning_diagram import (  # noqa: E402
+from optics_letters.scripts._common import ROOT, set_style  # noqa: E402
+from optics_letters.scripts.fig08_conditioning_diagram import (  # noqa: E402
   C_PIL,
   C_SIG,
   MODES,
@@ -32,7 +33,6 @@ from scripts.paper.plot_conditioning_diagram import (  # noqa: E402
   load,
   thumb,
 )
-from scripts.paper.plot_hero import ROOT, set_style  # noqa: E402
 
 OUT = ROOT / "optics_letters" / "figures" / "diagrams"
 C_TOK = "#009E73"

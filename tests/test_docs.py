@@ -1,12 +1,9 @@
-"""The documentation must describe code that exists.
+"""The documentation and agent guides must describe code that exists.
 
 Docs rot faster than anything else in a project, and they rot silently: a renamed function leaves
 the prose reading perfectly well while pointing at nothing.  These tests check the claims that are
 *checkable* -- file paths, symbol names, dataset names, links -- so a rename fails here rather than
 wasting somebody's afternoon.
-
-What they deliberately do not check is whether the prose is *true*.  No test can do that, and a
-test that pretended to would be worse than none.
 """
 
 from __future__ import annotations
@@ -17,12 +14,15 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-DOCS = sorted((ROOT / "docs").glob("*.md"))
 README = ROOT / "README.md"
+AGENTS = ROOT / "AGENTS.md"
+SCRIPTS_README = ROOT / "scripts" / "README.md"
+PAPER_SCRIPTS_README = ROOT / "optics_letters" / "scripts" / "README.md"
+SKILLS = sorted((ROOT / ".agents" / "skills").rglob("*.md"))
 
 
 def markdown_files() -> list[Path]:
-  return [README, *DOCS]
+  return [README, AGENTS, SCRIPTS_README, PAPER_SCRIPTS_README, *SKILLS]
 
 
 def backticked(text: str) -> list[str]:
@@ -30,24 +30,26 @@ def backticked(text: str) -> list[str]:
   return re.findall(r"`([^`\n]+)`", text)
 
 
-# --------------------------------------------------------------------------- the docs exist
+# --------------------------------------------------------------------------- core guides exist
 
 
-@pytest.mark.parametrize("name", ["data_format.md", "results_format.md", "adding_a_model.md"])
-def test_the_promised_docs_are_present(name: str) -> None:
-  assert (ROOT / "docs" / name).is_file()
+def test_core_guides_are_present() -> None:
+  assert README.is_file()
+  assert AGENTS.is_file()
+  assert (ROOT / ".agents" / "skills" / "csc-codebase" / "SKILL.md").is_file()
+  assert (ROOT / ".agents" / "skills" / "reproduce-paper" / "SKILL.md").is_file()
 
 
-def test_the_readme_links_to_them() -> None:
+def test_the_readme_links_to_agent_guides() -> None:
   body = README.read_text()
-  for name in ("data_format", "results_format", "adding_a_model"):
-    assert name in body, f"the README never mentions docs/{name}.md"
+  for target in ("AGENTS.md", ".agents/skills/csc-codebase/SKILL.md", ".agents/skills/reproduce-paper/SKILL.md"):
+    assert target in body, f"the README never mentions {target}"
 
 
 # --------------------------------------------------------------------------- links resolve
 
 
-@pytest.mark.parametrize("path", markdown_files(), ids=lambda p: p.name)
+@pytest.mark.parametrize("path", markdown_files(), ids=lambda p: str(p.relative_to(ROOT)))
 def test_relative_links_resolve(path: Path) -> None:
   """A broken link is the cheapest kind of documentation rot to catch."""
   broken = []
@@ -57,26 +59,30 @@ def test_relative_links_resolve(path: Path) -> None:
     resolved = (path.parent / target.split("#")[0]).resolve()
     if not resolved.exists():
       broken.append(target)
-  assert not broken, f"{path.name} links to missing files: {broken}"
+  assert not broken, f"{path.relative_to(ROOT)} links to missing files: {broken}"
 
 
 # --------------------------------------------------------------------------- code references
 
 
-@pytest.mark.parametrize("path", markdown_files(), ids=lambda p: p.name)
+@pytest.mark.parametrize("path", markdown_files(), ids=lambda p: str(p.relative_to(ROOT)))
 def test_referenced_source_paths_exist(path: Path) -> None:
   """Every backticked path that looks like a file in this repo must be one."""
   missing = []
   for span in backticked(path.read_text()):
-    candidate = span.split(":")[0].strip()
-    if not candidate.startswith(("csc/", "tests/", "configs/", "scripts/", "docs/", "legacy/")):
+    candidate = span.split(":")[0].strip().split()[0]
+    if not candidate.startswith(
+      ("csc/", "tests/", "configs/", "scripts/", "optics_letters/", "legacy/")
+    ):
+      continue
+    if any(ch in candidate for ch in ("<", "*", "{", "...")) or "..." in candidate:
       continue
     if candidate.endswith("/"):
       if not (ROOT / candidate).is_dir():
         missing.append(candidate)
     elif not (ROOT / candidate).exists():
       missing.append(candidate)
-  assert not missing, f"{path.name} names paths that do not exist: {sorted(set(missing))}"
+  assert not missing, f"{path.relative_to(ROOT)} names paths that do not exist: {sorted(set(missing))}"
 
 
 def test_referenced_entrypoints_are_registered() -> None:
@@ -85,7 +91,10 @@ def test_referenced_entrypoints_are_registered() -> None:
 
   scripts = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["scripts"]
   body = "\n".join(p.read_text() for p in markdown_files())
+  skill_names = {p.parent.name for p in SKILLS if p.name == "SKILL.md"}
   for command in re.findall(r"(?<![/\w-])(csc-[a-z]+(?:-[a-z]+)*)(?![/\w-])", body):
+    if command in skill_names:
+      continue
     assert command in scripts, f"the docs mention {command}, which is not an entrypoint"
 
 
@@ -93,7 +102,9 @@ def test_referenced_test_names_exist() -> None:
   """The docs cite regression tests as evidence; a citation to nothing is worse than none."""
   cited = set()
   for path in markdown_files():
-    cited.update(name for name in backticked(path.read_text()) if name.startswith("test_"))
+    cited.update(
+      name for name in backticked(path.read_text()) if name.startswith("test_") and "*" not in name
+    )
   if not cited:
     pytest.skip("no tests are cited")
 
@@ -112,8 +123,10 @@ def test_referenced_dataset_names_are_registered() -> None:
   from csc.registry import DATASETS
 
   body = "\n".join(p.read_text() for p in markdown_files())
-  # A trailing `*` names a family rather than a dataset -- `lg15/res500_bin1/*` is prose for
-  # "the datasets under this prefix", and there is nothing to look up.
-  cited = {s for s in backticked(body) if s.startswith("lg15/") and not s.endswith("*")}
+  cited = {
+    s
+    for s in backticked(body)
+    if s.startswith("lg15/") and not s.endswith("*") and "/" in s[len("lg15/") :]
+  }
   missing = sorted(name for name in cited if name not in DATASETS)
   assert not missing, f"the docs name unregistered datasets: {missing}"

@@ -23,7 +23,7 @@ Test accuracy (%, mean ± std over 5 seeds) on the uniform `1000 × 1000 × 200`
 | Funnel-ViT (`funnel_vit`) | 48.69 ± 0.91 / 75.79 ± 0.40 | 80.92 ± 0.73 / 91.04 ± 0.34 | **96.85 ± 0.30** / **97.83 ± 0.16** |
 | VMamba (`vmamba`) | 49.57 ± 0.31 / 75.45 ± 0.45 | 75.39 ± 2.02 / 88.22 ± 1.03 | **95.69 ± 0.80** / **97.50 ± 0.26** |
 
-Across all 10 architecture families, spatially aligned pilot conditioning (`channel_concat`) lifts strong-turbulence accuracy from **48–54%** to **94–99%** (token concatenation reaches **89–96%** on sequence backbones; a training-free incoherent template matcher reaches **~95.6%** at $C_n^2 = 8.0 \times 10^{-8}\,\mathrm{m}^{-2/3}$). See [docs/PILOT_HYPOTHESIS_RESULTS.md](docs/PILOT_HYPOTHESIS_RESULTS.md) and [docs/TOKEN_CONCAT.md](docs/TOKEN_CONCAT.md) for full tables and ablations.
+Across all 10 architecture families, spatially aligned pilot conditioning (`channel_concat`) lifts strong-turbulence accuracy from **48–54%** to **94–99%** (token concatenation reaches **89–96%** on sequence backbones; a training-free incoherent template matcher reaches **~95.6%** at $C_n^2 = 8.0 \times 10^{-8}\,\mathrm{m}^{-2/3}$). See the [manuscript PDF](optics_letters/arxiv/arxiv_main.pdf) for full tables and ablations.
 
 ---
 
@@ -127,7 +127,7 @@ STAGES=evals,figures,audit GPUS=0-7 JOBS_PER_GPU=2 scripts/paper/reproduce_all.s
 | `appendix` | 1,825 appendix runs: 20k plain, warm-frozen/warm-FT, 2×-width capacity, variable-$K$, fixed-$K$, single-pilot identity, $C_n^2$ extrapolation, token concatenation, and photon-budget noisy training. |
 | `rho` | 120 retrained partial-coherence runs ($\rho \in \{0, 0.5, 0.9\}$). |
 | `evals` | Shuffled-pilot null (`scripts/paper/table_null.py`), variable-$K$ sweep (`scripts/paper/eval_many.py`), zero-shot $\rho$ and shot-noise evaluations (`scripts/paper/eval_e7_e8.py`). |
-| `figures` | Regenerates all figures, LaTeX tables, and physics diagnostics (`optics_letters/figures/`) and syncs publication assets into `optics_letters/arxiv/figures/`. |
+| `figures` | Regenerates physics diagnostics & LaTeX tables (`scripts/paper/`) and all 19 paper figures (`optics_letters/scripts/fig*.py`), then syncs assets into `optics_letters/arxiv/figures/`. |
 | `audit` | Audits HDF5 integrity and run counts via `scripts/paper/audit_accuracy.py`. |
 
 See [.agents/skills/reproduce-paper/SKILL.md](.agents/skills/reproduce-paper/SKILL.md) for the detailed stage-by-stage replication runbook, expected benchmark numbers, and manuscript compilation commands.
@@ -139,10 +139,9 @@ See [.agents/skills/reproduce-paper/SKILL.md](.agents/skills/reproduce-paper/SKI
 ```text
 csc/                  Core JAX/Flax NNX package (models, configs, generate, data, train, eval, parallel, launch)
 configs/              Shipped data views (configs/data/), single-run examples (configs/experiments/), paper sweep (configs/sweeps/)
-scripts/              train_model.sh, build_results_index.py, and scripts/paper/ (reproduce_all.sh + generators/evals/plots)
+scripts/              train_model.sh, build_results_index.py, and scripts/paper/ (reproduce_all.sh, generators, evals, tables, diagnostics, audit)
 notebooks/            Interactive classification demo, ShuffleNet-V2 inference, dataset explorer, offline analysis
-docs/                 Technical documentation and result summaries
-optics_letters/       arXiv manuscript source (optics_letters/arxiv/), submission tarball, and generated figure/table artifacts
+optics_letters/       arXiv manuscript (optics_letters/arxiv/), submission tarball, numbered figure scripts (optics_letters/scripts/), and generated figures/tables
 tests/                Unit, contract, config, doc, and notebook test suite
 AGENTS.md             Repository guide and invariants for AI coding agents
 .agents/skills/       Agent skills for codebase usage and full paper reproduction
@@ -150,15 +149,11 @@ AGENTS.md             Repository guide and invariants for AI coding agents
 
 ---
 
-## Documentation & Agent Guides
+## Guides & Agent Skills
 
-- [docs/data_format.md](docs/data_format.md) — HDF5 shard schema, deterministic seeding, manifests, and `lg15/res50_bin20/*` views.
-- [docs/results_format.md](docs/results_format.md) — `results.h5` / `predictions.h5` layouts and offline `csc.eval.io` API.
-- [docs/adding_a_model.md](docs/adding_a_model.md) — Adding a new backbone, conditioning mechanism, or reference encoder.
-- [docs/PILOT_HYPOTHESIS_RESULTS.md](docs/PILOT_HYPOTHESIS_RESULTS.md) — Summary of all pilot-conditioning results and controls.
-- [docs/TOKEN_CONCAT.md](docs/TOKEN_CONCAT.md) — Token-concatenation design and sequence-backbone benchmarks.
-- [AGENTS.md](AGENTS.md) — Quick reference and invariants for AI agents working in this repository.
-- [.agents/skills/csc-codebase/SKILL.md](.agents/skills/csc-codebase/SKILL.md) & [.agents/skills/reproduce-paper/SKILL.md](.agents/skills/reproduce-paper/SKILL.md) — Detailed agent skills for codebase development and paper reproduction.
+- [AGENTS.md](AGENTS.md) — Quick reference, repository map, and invariants for AI agents working in this repository.
+- [.agents/skills/csc-codebase/SKILL.md](.agents/skills/csc-codebase/SKILL.md) — Codebase guide covering models/conditioning, `lg15/res50_bin20/*` data generation, Orbax checkpoints, and offline `csc.eval.io` analysis (with detailed manuals under [.agents/skills/csc-codebase/references/](.agents/skills/csc-codebase/references/)).
+- [.agents/skills/reproduce-paper/SKILL.md](.agents/skills/reproduce-paper/SKILL.md) — End-to-end paper replication runbook, expected benchmark tables, and arXiv PDF build commands.
 
 ---
 
@@ -172,7 +167,7 @@ JAX_PLATFORMS=cpu pytest -q -m "not slow"
 JAX_PLATFORMS=cpu pytest -q tests/test_docs.py tests/test_shipped_configs.py tests/test_notebooks.py
 
 # Lint with ruff:
-ruff check --select F,E9,W,I --ignore F722 csc/ configs/ scripts/ tests/
+ruff check --select F,E9,W,I --ignore F722 csc/ configs/ scripts/ optics_letters/scripts/ tests/
 ```
 
 ---

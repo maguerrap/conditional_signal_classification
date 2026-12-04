@@ -110,24 +110,24 @@ if wants evals; then
 fi
 
 if wants figures; then
-    echo "=== [Stage 7/8: figures] Regenerate physics diagnostics, figures, tables, and sync to optics_letters/arxiv/ ==="
+    echo "=== [Stage 7/8: figures] Regenerate physics diagnostics, tables, figures, and sync to optics_letters/arxiv/ ==="
     "${PYTHON}" scripts/paper/turbulence_diagnostics.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_hero_hrmix.py
     JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/table_hrmix.py
     JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/table_null.py
     JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/table_warmstart.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_confusion.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_warmstart.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_capacity.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_k_scaling.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_extrap.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_token_concat.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_e7_rho.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_e8_photons.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_conditioning_diagram.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_token_concat_diagram.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_pipeline_architecture.py
-    JAX_PLATFORMS=cpu "${PYTHON}" scripts/paper/plot_lg_beams.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig01_pipeline_architecture.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig02_09_10_hero_and_all_backbones.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig03_to_07_lg_beams.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig08_conditioning_diagram.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig11_confusion.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig12_warmstart.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig13_capacity.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig14_k_scaling.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig15_extrap.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig16_token_concat_diagram.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig17_token_concat.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig18_rho.py
+    JAX_PLATFORMS=cpu "${PYTHON}" optics_letters/scripts/fig19_photons.py
 
     # Sync paper assets into the clean arXiv directory and strip internal generator comments.
     cp optics_letters/figures/hero/hero_hrmix.pdf optics_letters/arxiv/figures/hero/hero.pdf

@@ -20,8 +20,7 @@ classifiers = [
 ]
 
 # Core runtime. Deliberately excludes `torch` and `equinox`: the former was used only for
-# `DataLoader` and one `avg_pool2d`, the latter is replaced by `flax.nnx`. See
-# docs/plan/PRODUCTION_PLAN.md section 4.
+# `DataLoader` and one `avg_pool2d`, the latter is replaced by `flax.nnx`.
 dependencies = [
   "jax>=0.5",
   "flax>=0.10",
