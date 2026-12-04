@@ -29,7 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "configs"))
 
-PY = "/home/lzepedanunez_google_com/anaconda3/envs/jax/bin/python"
+PY = sys.executable
 HRMIX_MANIFEST = ROOT / "data" / "v2" / "study50_pilots_hrmix" / "manifest.json"
 RUNS_HRMIX = ROOT / "runs" / "pilot_study" / "all_per_image_zscore_10k_hrmix"
 RUNS_E8CLEAN_1E6 = ROOT / "runs" / "pilot_study" / "all_per_image_zscore_10k_hrmix_e8clean_phot1e6"

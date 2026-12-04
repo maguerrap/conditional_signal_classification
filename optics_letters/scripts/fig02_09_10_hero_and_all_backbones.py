@@ -217,7 +217,8 @@ def main() -> int:
   ap.add_argument(
     "--artifact-dir",
     type=Path,
-    default=Path("/home/lzepedanunez_google_com/.gemini/antigravity/brain/3be0917e-7d5c-4250-b689-02b6688504c5"),
+    default=None,
+    help="Optional directory to copy PDF/PNG outputs to.",
   )
   args = ap.parse_args()
 
@@ -240,15 +241,12 @@ def main() -> int:
       row += f"{r['overall'].mean():6.2f}±{r['overall'].std(ddof=1):4.2f} [{r['lr']}]".rjust(26)
     print(f"{bb:<11}{strong_gap(curves, bb):11.2f}{row}")
 
-  # 1. Main-text 2x3 hero (both hero_hrmix.{pdf,png} and hero.{pdf,png})
+  # 1. Main-text 2x3 hero (Fig. 2)
   plot_hrmix(curves, arms, None, hero_bbs, "acc", hero_dir, "hero_hrmix")
-  plot_hrmix(curves, arms, None, hero_bbs, "acc", hero_dir, "hero")
 
-  # 2. Supplement 2x5 all-10-backbones accuracy (with classical template decoder) and cross-entropy
+  # 2. Supplement 2x5 all-10-backbones accuracy (Fig. 9) and cross-entropy (Fig. 10)
   plot_hrmix(curves, arms, classical, ranked, "acc", supp_dir, "supp_acc_all_hrmix")
-  plot_hrmix(curves, arms, classical, ranked, "acc", supp_dir, "supp_acc_all")
   plot_hrmix(curves, arms, None, ranked, "xent", supp_dir, "supp_xent_all_hrmix")
-  plot_hrmix(curves, arms, None, ranked, "xent", supp_dir, "supp_xent_all")
 
   summary = {
     f"{bb}/{arm}": {k: (v.tolist() if isinstance(v, np.ndarray) else v) for k, v in rec.items()}
@@ -258,12 +256,12 @@ def main() -> int:
   summary["classical_template_raw_hrmix"] = classical.tolist()
   (hero_dir / "hero_hrmix_plot_data.json").write_text(json.dumps(summary, indent=2))
 
-  if args.artifact_dir.exists():
+  if args.artifact_dir is not None and args.artifact_dir.exists():
     for ext in ("pdf", "png"):
       shutil.copy2(hero_dir / f"hero_hrmix.{ext}", args.artifact_dir / f"hero_optics_letters_2x3_hrmix.{ext}")
       shutil.copy2(supp_dir / f"supp_acc_all_hrmix.{ext}", args.artifact_dir / f"supp_acc_all_2x5_hrmix.{ext}")
 
-  print("Wrote hero_hrmix.{pdf,png}, hero.{pdf,png}, and supplement grids.")
+  print("Wrote hero_hrmix.{pdf,png}, supp_acc_all_hrmix.{pdf,png}, and supp_xent_all_hrmix.{pdf,png}.")
   return 0
 
 

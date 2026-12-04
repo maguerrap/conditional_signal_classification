@@ -2,7 +2,7 @@
 """Shared paper plotting constants/helpers and hero figure entrypoint (`study50_pilots_hrmix`).
 
 This module defines the shared style, constants (`BACKBONES`, `CN2`, `STRONG`, `RYTOV_COEF`,
-`ARMS`), and run-loading helpers imported by the other `scripts/paper/` scripts. Running it as a
+`ARMS`), and run-loading helpers imported by the figure scripts in `optics_letters/scripts/` and table scripts in `scripts/paper/`. Running it as a
 CLI delegates to `optics_letters/scripts/fig02_09_10_hero_and_all_backbones.py` (uniform 1000x1000x200 dataset `study50_pilots_hrmix`).
 """
 

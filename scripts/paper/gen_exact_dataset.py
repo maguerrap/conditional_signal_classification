@@ -34,7 +34,7 @@ from csc.data.manifest import DatasetManifest, build_manifest  # noqa: E402
 from csc.data.registry import resolve_dataset  # noqa: E402
 from csc.generate.run import plan_shards  # noqa: E402
 
-PY = "/home/lzepedanunez_google_com/anaconda3/envs/jax/bin/python"
+PY = sys.executable
 OUT_DIR = ROOT / "data" / "v2" / "study50_pilots_hrmix"
 
 GRID_FLAGS = [

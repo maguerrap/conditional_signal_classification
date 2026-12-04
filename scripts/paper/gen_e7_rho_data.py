@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 HRMIX = ROOT / "data" / "v2" / "study50_pilots_hrmix"
-PY = "/home/lzepedanunez_google_com/anaconda3/envs/jax/bin/python"
+PY = sys.executable
 CN2_MIN_HR = 2.5e-8
 
 TEST_RHOS = (0.0, 0.25, 0.5, 0.75, 0.9, 0.95)
