@@ -199,9 +199,7 @@ class ShardWriter:
       sample: the propagated fields, coefficients and seed.
     """
     pool = (
-      1
-      if sample.symbol.shape[-1] == self.config.output_resolution
-      else self.config.sensor_pool
+      1 if sample.symbol.shape[-1] == self.config.output_resolution else self.config.sensor_pool
     )
     self._symbols[row, class_index] = detector_response(sample.symbol, pool)
     if self._pilots is not None:

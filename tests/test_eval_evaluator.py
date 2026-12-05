@@ -242,4 +242,3 @@ def test_aggregate_excludes_multishard_views_when_single_level_shards_exist() ->
   assert agg["mean_accuracy"] == pytest.approx(0.70)
   assert agg["worst_accuracy"] == pytest.approx(0.50)
   assert agg["auac"] == pytest.approx(0.70)
-

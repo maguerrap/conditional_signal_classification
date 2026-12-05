@@ -73,7 +73,9 @@ class Predictions:
     )
 
 
-def _derangement(n: int, realization_ids: np.ndarray | None, rng: np.random.Generator) -> np.ndarray:
+def _derangement(
+  n: int, realization_ids: np.ndarray | None, rng: np.random.Generator
+) -> np.ndarray:
   """Return a permutation of ``0..n-1`` that avoids self-assignment and same-realization matches."""
   if n <= 1:
     return np.arange(n, dtype=np.int64)

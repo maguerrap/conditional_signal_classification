@@ -66,7 +66,10 @@ def run_Needs_work(run_root: Path, mode: str) -> bool:
   if mode in ("all", "e7") and is_cond:
     for r in TEST_RHOS:
       m_path = ROOT / "data" / "v2" / f"study50_pilots_hrmix_rho{rho_tag(r)}" / "manifest.json"
-      if m_path.exists() and not (run_root / "eval" / f"best_rho{rho_tag(r)}" / "results.h5").exists():
+      if (
+        m_path.exists()
+        and not (run_root / "eval" / f"best_rho{rho_tag(r)}" / "results.h5").exists()
+      ):
         return True
   if mode in ("all", "e8"):
     for p_tag in PHOTON_TAGS:
@@ -88,7 +91,9 @@ def run_Needs_work(run_root: Path, mode: str) -> bool:
 SHM_CACHE_ROOT = Path("/dev/shm/csc_eval_cache")
 
 
-def build_cache_worker(cache_tag: str, manifest_path: str, photons: float, read_sigma: float) -> int:
+def build_cache_worker(
+  cache_tag: str, manifest_path: str, photons: float, read_sigma: float
+) -> int:
   import numpy as np
 
   from csc.configs.data import AugmentConfig, DataConfig, NormaliseConfig
@@ -319,7 +324,9 @@ def evaluate_checkpoint_fast(
       bootstrap_seed=config.eval.bootstrap_seed,
     )
     levels = np.array([shard.cn2 for shard in shards], dtype=np.float64)
-    weights = np.array([shard.n_realizations * shard.num_classes for shard in shards], dtype=np.float64)
+    weights = np.array(
+      [shard.n_realizations * shard.num_classes for shard in shards], dtype=np.float64
+    )
     cn2_by_dataset[name] = float(np.exp(np.average(np.log(levels), weights=weights)))
     sample_counts[name] = len(preds)
     shard_counts[name] = len(shards)
@@ -445,7 +452,12 @@ def evaluate_arm_dir(arm_dir: Path, mode: str) -> int:
             manifest=manifest_hr,
             cache_tag=f"phot_{p_val:g}",
             output_dir=out_pf,
-            attrs={**base_attrs, "shot_noise_photons": p_val, "read_sigma": READ_SIGMA, "equal_total_photons": 0},
+            attrs={
+              **base_attrs,
+              "shot_noise_photons": p_val,
+              "read_sigma": READ_SIGMA,
+              "equal_total_photons": 0,
+            },
           )
           print(f"  wrote {out_pf.relative_to(ROOT)}/results.h5", flush=True)
 
@@ -486,7 +498,12 @@ def evaluate_arm_dir(arm_dir: Path, mode: str) -> int:
             manifest=manifest_hr,
             cache_tag=f"photclean_{p_val:g}",
             output_dir=out_pf,
-            attrs={**base_attrs, "shot_noise_photons": p_val, "read_sigma": 0.0, "equal_total_photons": 0},
+            attrs={
+              **base_attrs,
+              "shot_noise_photons": p_val,
+              "read_sigma": 0.0,
+              "equal_total_photons": 0,
+            },
           )
           print(f"  wrote {out_pf.relative_to(ROOT)}/results.h5", flush=True)
 
@@ -558,7 +575,10 @@ def main() -> int:
 
   gpus = [g.strip() for g in args.gpus.split(",") if g.strip()]
   slots = [(g, s) for g in gpus for s in range(args.jobs_per_gpu)]
-  print(f"Evaluating {len(todo)} (backbone, arm) groups (mode={args.mode}) across {len(slots)} GPU slots", flush=True)
+  print(
+    f"Evaluating {len(todo)} (backbone, arm) groups (mode={args.mode}) across {len(slots)} GPU slots",
+    flush=True,
+  )
 
   log_dir = ROOT / "logs" / "eval_e7_e8"
   log_dir.mkdir(parents=True, exist_ok=True)
@@ -573,7 +593,14 @@ def main() -> int:
         arm_dir = todo.pop(0)
         gpu, _ = slot
         env = dict(os.environ, CUDA_VISIBLE_DEVICES=gpu, XLA_PYTHON_CLIENT_PREALLOCATE="false")
-        cmd = [PY, str(Path(__file__).resolve()), "--worker-arm-dir", str(arm_dir), "--mode", args.mode]
+        cmd = [
+          PY,
+          str(Path(__file__).resolve()),
+          "--worker-arm-dir",
+          str(arm_dir),
+          "--mode",
+          args.mode,
+        ]
         tag = f"{arm_dir.parent.name}_{arm_dir.name}"
         log_f = open(log_dir / f"{tag}.log", "w")
         proc = subprocess.Popen(cmd, env=env, stdout=log_f, stderr=subprocess.STDOUT, cwd=ROOT)
@@ -587,7 +614,10 @@ def main() -> int:
         if proc.returncode == 0:
           print(f"[{done:>2}/{total}] ok   {tag:<32s} gpu={slot[0]} ({dt:.1f}s)", flush=True)
         else:
-          print(f"[{done:>2}/{total}] FAIL {tag:<32s} gpu={slot[0]} rc={proc.returncode} ({dt:.1f}s)", flush=True)
+          print(
+            f"[{done:>2}/{total}] FAIL {tag:<32s} gpu={slot[0]} rc={proc.returncode} ({dt:.1f}s)",
+            flush=True,
+          )
           rc_all = 1
         del running[slot]
 

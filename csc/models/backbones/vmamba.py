@@ -42,7 +42,8 @@ Only the signal block is pooled for classification.
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING, Callable
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import jax
 import jax.numpy as jnp
@@ -61,7 +62,7 @@ from csc.registry import MODELS
 if TYPE_CHECKING:  # pragma: no cover
   from jaxtyping import Array, Bool, Float, Int
 
-__all__ = ["VMamba", "VMambaConfig", "SelectiveScan2d", "VMambaBlock"]
+__all__ = ["SelectiveScan2d", "VMamba", "VMambaBlock", "VMambaConfig"]
 
 #: Fixed positional encoding shared by the signal and pilot blocks under ``token_concat``.
 _TOKEN_CONCAT_POSITIONAL = "radial_angular"
@@ -87,6 +88,7 @@ def _parallel_associative_scan(bar_A: jax.Array, u: jax.Array) -> jax.Array:
   Returns:
     Hidden state sequence of shape (B, L, D, d_state).
   """
+
   def binary_op(elem1, elem2):
     a1, b1 = elem1
     a2, b2 = elem2
@@ -110,9 +112,7 @@ class S6SelectiveScan(nnx.Module):
     self.d_state = d_state
 
     # Learnable diagonal state transition A: initialized as negative exp
-    a_init = jnp.repeat(
-      jnp.arange(1, d_state + 1, dtype=jnp.float32)[None, :], dim, axis=0
-    )
+    a_init = jnp.repeat(jnp.arange(1, d_state + 1, dtype=jnp.float32)[None, :], dim, axis=0)
     self.log_a = nnx.Param(jnp.log(a_init))
 
     # Skip connection D
@@ -124,12 +124,12 @@ class S6SelectiveScan(nnx.Module):
 
   def __call__(self, x: jax.Array) -> jax.Array:
     """Forward pass over sequence of shape (B, L, D)."""
-    batch, seq_len, dim = x.shape
+    _batch, _seq_len, dim = x.shape
     proj = self.x_proj(x)  # (B, L, dim + 2 * d_state)
 
     delta_raw = proj[:, :, :dim]
     b_proj = proj[:, :, dim : dim + self.d_state]  # (B, L, d_state)
-    c_proj = proj[:, :, dim + self.d_state :]      # (B, L, d_state)
+    c_proj = proj[:, :, dim + self.d_state :]  # (B, L, d_state)
 
     # Discretization step size Delta via softplus
     delta = jax.nn.softplus(delta_raw + self.delta_bias[...])  # (B, L, dim)
@@ -141,16 +141,16 @@ class S6SelectiveScan(nnx.Module):
     bar_A = jnp.exp(delta[:, :, :, None] * a[None, None, :, :])  # (B, L, dim, d_state)
 
     # Discretized bar_B = Delta * B
-    bar_B = delta[:, :, :, None] * b_proj[:, :, None, :]         # (B, L, dim, d_state)
+    bar_B = delta[:, :, :, None] * b_proj[:, :, None, :]  # (B, L, dim, d_state)
 
     # Input driving term u = bar_B * x
-    u = bar_B * x[:, :, :, None]                                 # (B, L, dim, d_state)
+    u = bar_B * x[:, :, :, None]  # (B, L, dim, d_state)
 
     # Associative scan along sequence dimension (axis 1)
-    states = _parallel_associative_scan(bar_A, u)                # (B, L, dim, d_state)
+    states = _parallel_associative_scan(bar_A, u)  # (B, L, dim, d_state)
 
     # Output y = states * C + D * x
-    y = jnp.sum(states * c_proj[:, :, None, :], axis=-1)         # (B, L, dim)
+    y = jnp.sum(states * c_proj[:, :, None, :], axis=-1)  # (B, L, dim)
     y = y + self.d_skip[...][None, None, :] * x
     return y
 
@@ -181,7 +181,12 @@ class SelectiveScan2d(nnx.Module):
 
     # 3. Vertical forward (column scan)
     x_v_fwd = x.transpose(0, 2, 1, 3).reshape(batch, seq_len, d)
-    y3 = self.s6_fwd_v(x_v_fwd).reshape(batch, w, h, d).transpose(0, 2, 1, 3).reshape(batch, seq_len, d)
+    y3 = (
+      self.s6_fwd_v(x_v_fwd)
+      .reshape(batch, w, h, d)
+      .transpose(0, 2, 1, 3)
+      .reshape(batch, seq_len, d)
+    )
 
     # 4. Vertical backward
     x_v_bwd = jnp.flip(x_v_fwd, axis=1)
@@ -448,7 +453,7 @@ class VMamba(ConditionedBackbone):
   @staticmethod
   def _rezero_masked(h: jax.Array, keep: jax.Array, width: int) -> jax.Array:
     """Zero every masked pilot block of a tiled map; the signal block is always kept."""
-    b, k = keep.shape
+    b, _k = keep.shape
     block_keep = jnp.concatenate([jnp.ones((b, 1), keep.dtype), keep], axis=1)  # (B, 1+K)
     column_keep = jnp.repeat(block_keep, width, axis=1)  # (B, (1+K) w)
     return h * column_keep[:, None, :, None].astype(h.dtype)
@@ -492,20 +497,26 @@ class VMamba(ConditionedBackbone):
       modulate_fn = None
       if mod is not None and code is not None:
         if self.config.conditioning.mechanism == "adaln_zero":
+
           def make_mod(m_layer=mod):
             def _fn(feat):
               params = m_layer(code)
               scale, shift, gate = jnp.split(params, 3, axis=-1)
               return scale[:, None, None, :], shift[:, None, None, :], gate[:, None, None, :]
+
             return _fn
+
           modulate_fn = make_mod()
         else:
+
           def make_film(m_film=mod):
             def _fn(feat):
               gamma, beta = jnp.split(m_film.generator(code), 2, axis=-1)
               gate = jnp.ones_like(gamma)
               return gamma[:, None, None, :], beta[:, None, None, :], gate[:, None, None, :]
+
             return _fn
+
           modulate_fn = make_film()
 
       h = block(h, modulate=modulate_fn)

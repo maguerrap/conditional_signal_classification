@@ -42,11 +42,11 @@ from matplotlib.colors import PowerNorm
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from csc.alphabet import DEFAULT_MODES, class_bit_table, class_labels  # noqa: E402
-from csc.generate.config import GenerateConfig  # noqa: E402
-from csc.generate.lg import mode_basis, superpose  # noqa: E402
-from csc.generate.medium import build_volume  # noqa: E402
-from csc.generate.simulate import Propagator  # noqa: E402
+from csc.alphabet import DEFAULT_MODES, class_bit_table, class_labels
+from csc.generate.config import GenerateConfig
+from csc.generate.lg import mode_basis, superpose
+from csc.generate.medium import build_volume
+from csc.generate.simulate import Propagator
 
 OUT_DIR = ROOT / "optics_letters" / "arxiv" / "figures"
 
@@ -132,7 +132,9 @@ def _render_grid(
       norm = PowerNorm(gamma=gamma, vmin=0.0, vmax=1.0)
       ax.imshow(img_norm, cmap="inferno", origin="lower", norm=norm, interpolation="bilinear")
     else:
-      ax.imshow(img_norm, cmap="inferno", origin="lower", vmin=0.0, vmax=1.0, interpolation="bilinear")
+      ax.imshow(
+        img_norm, cmap="inferno", origin="lower", vmin=0.0, vmax=1.0, interpolation="bilinear"
+      )
     ax.set_title(
       f"LG [{labels[idx]}]\n{_mode_subtitle(bits_table[idx])}",
       fontsize=11.5,

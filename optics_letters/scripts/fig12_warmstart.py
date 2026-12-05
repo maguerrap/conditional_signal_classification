@@ -24,7 +24,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from optics_letters.scripts._common import (  # noqa: E402
+from optics_letters.scripts._common import (
   BACKBONES,
   ROOT,
   RUNS,
@@ -46,7 +46,9 @@ REGIMES = [
 
 
 def cell(directory: Path) -> np.ndarray:
-  recs = [_read_run(r) for r in _latest_finished_run_per_seed(directory)] if directory.exists() else []
+  recs = (
+    [_read_run(r) for r in _latest_finished_run_per_seed(directory)] if directory.exists() else []
+  )
   return np.array([r["overall"] for r in recs])
 
 
@@ -72,16 +74,27 @@ def plot(data: dict) -> None:
   fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.05), sharey=True)
   fig.subplots_adjust(left=0.135, right=0.99, bottom=0.14, top=0.80, wspace=0.06)
   offsets = np.linspace(-0.28, 0.28, len(REGIMES))
-  for ax, arm, title in zip(axes, ("same_real_global", "same_real_spatial"),
-                            ("(a)", "(b)")):
-    for (key, label, color, marker), dy in zip(REGIMES, offsets):
+  for ax, arm, title in zip(
+    axes, ("same_real_global", "same_real_spatial"), ("(a)", "(b)"), strict=False
+  ):
+    for (key, label, color, marker), dy in zip(REGIMES, offsets, strict=False):
       for i, bb in enumerate(order):
         v = data[(bb, arm)][key]
         if len(v) == 0:
           continue
-        ax.errorbar(v.mean(), i + dy, xerr=v.std(ddof=1) if len(v) > 1 else None, fmt=marker,
-                    color=color, mfc=color if key != "plain20" else "white", mew=0.8, ms=3.4,
-                    elinewidth=0.7, capsize=0, label=label if i == 0 else None)
+        ax.errorbar(
+          v.mean(),
+          i + dy,
+          xerr=v.std(ddof=1) if len(v) > 1 else None,
+          fmt=marker,
+          color=color,
+          mfc=color if key != "plain20" else "white",
+          mew=0.8,
+          ms=3.4,
+          elinewidth=0.7,
+          capsize=0,
+          label=label if i == 0 else None,
+        )
     for i in range(len(order)):
       if i % 2 == 0:
         ax.axhspan(i - 0.5, i + 0.5, color="0.95", zorder=0, lw=0)
@@ -94,8 +107,16 @@ def plot(data: dict) -> None:
   axes[0].set_yticklabels([BACKBONES[bb] for bb in order])
   axes[0].set_ylim(-0.6, len(order) - 0.4)
   handles, labels = axes[0].get_legend_handles_labels()
-  fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.56, 1.0),
-             columnspacing=1.2, handletextpad=0.3)
+  fig.legend(
+    handles,
+    labels,
+    loc="upper center",
+    ncol=3,
+    frameon=False,
+    bbox_to_anchor=(0.56, 1.0),
+    columnspacing=1.2,
+    handletextpad=0.3,
+  )
   OUT.mkdir(parents=True, exist_ok=True)
   fig.savefig(OUT / "warmstart.pdf")
   fig.savefig(OUT / "warmstart.png", dpi=300)
@@ -111,7 +132,9 @@ def main() -> None:
       row = ""
       for key, *_ in REGIMES:
         v = data[(bb, arm)][key]
-        row += (f"{v.mean():6.2f}±{v.std(ddof=1):4.2f}(N{len(v)})" if len(v) > 1 else "      -").rjust(16)
+        row += (
+          f"{v.mean():6.2f}±{v.std(ddof=1):4.2f}(N{len(v)})" if len(v) > 1 else "      -"
+        ).rjust(16)
       print(f"{bb:12s}{row}")
   summary = {f"{bb}/{arm}": {k: v.tolist() for k, v in d.items()} for (bb, arm), d in data.items()}
   OUT.mkdir(parents=True, exist_ok=True)
@@ -122,4 +145,3 @@ def main() -> None:
 
 if __name__ == "__main__":
   main()
-

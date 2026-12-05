@@ -149,6 +149,7 @@ def main(argv: list[str] | None = None) -> int:
   )
   with SweepState(workdir / "sweep.db") as state:
     state.register(jobs)
+
     def _live_run_ids() -> set[str]:
       live: set[str] = set()
       proc = Path("/proc")
@@ -183,9 +184,7 @@ def main(argv: list[str] | None = None) -> int:
     queued = [
       j
       for j in (
-        state.pending(jobs, retry_failed=retry_failed)
-        if args.resume or retry_failed
-        else jobs
+        state.pending(jobs, retry_failed=retry_failed) if args.resume or retry_failed else jobs
       )
       if j.name not in live_now
     ]

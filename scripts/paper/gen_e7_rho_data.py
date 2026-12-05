@@ -37,7 +37,9 @@ PY = sys.executable
 CN2_MIN_HR = 2.5e-8
 
 TEST_RHOS = (0.0, 0.25, 0.5, 0.75, 0.9, 0.95)
-TRAIN_VAL_RHOS = tuple(float(x) for x in os.environ.get("CSC_E7_TRAIN_RHOS", "0.5,0.9").split(","))  # override for extra retraining arms (e.g. "0,0.5,0.9")
+TRAIN_VAL_RHOS = tuple(
+  float(x) for x in os.environ.get("CSC_E7_TRAIN_RHOS", "0.5,0.9").split(",")
+)  # override for extra retraining arms (e.g. "0,0.5,0.9")
 
 
 def rho_tag(rho: float) -> str:
@@ -77,7 +79,7 @@ def run_worker(split: str, cn2: float, rel_path: str, rhos_str: str) -> int:
   dz = float(attrs.get("dz", 1.25e-2))
   nz = int(attrs.get("nz", 200))
   pool = int(attrs.get("sensor_pool", sim_res // 50))
-  pml_width = int(round(0.004 / dx))
+  pml_width = round(0.004 / dx)
 
   base_cfg = dataclasses.replace(
     PRESETS["study"],
@@ -177,7 +179,10 @@ def assemble_manifests() -> None:
             dst.unlink()
           dst.symlink_to(os.path.relpath(src, dst.parent))
     if missing_test:
-      print(f"rho={r:g}: {len(missing_test)} test shards still pending before manifest assembly", flush=True)
+      print(
+        f"rho={r:g}: {len(missing_test)} test shards still pending before manifest assembly",
+        flush=True,
+      )
       continue
     (rdir / "manifest.json").write_text(json.dumps(base_manifest, indent=2) + "\n")
     notes = {
@@ -186,10 +191,15 @@ def assemble_manifests() -> None:
       "formula": "delta_n_p = rho * delta_n + sqrt(1 - rho^2) * delta_n_indep",
       "indep_seed_xor": "0x9E3779B9",
       "base_dataset": "data/v2/study50_pilots_hrmix",
-      "splits_generated": ["train", "val", "test"] if (has_train_val and real_train_val == 26) else ["test"],
+      "splits_generated": ["train", "val", "test"]
+      if (has_train_val and real_train_val == 26)
+      else ["test"],
     }
     (rdir / "rho_notes.json").write_text(json.dumps(notes, indent=2) + "\n")
-    print(f"Assembled {rdir.relative_to(ROOT)}/manifest.json (real_train_val={real_train_val}/26)", flush=True)
+    print(
+      f"Assembled {rdir.relative_to(ROOT)}/manifest.json (real_train_val={real_train_val}/26)",
+      flush=True,
+    )
 
 
 def schedule_all(gpus: list[str], test_only: bool = False) -> int:
@@ -214,7 +224,9 @@ def schedule_all(gpus: list[str], test_only: bool = False) -> int:
       continue
     rhos = TEST_RHOS if split == "test" else TRAIN_VAL_RHOS
     rel = s["path"]
-    missing = [r for r in rhos if not (rho_dir(r) / rel).exists() or (rho_dir(r) / rel).is_symlink()]
+    missing = [
+      r for r in rhos if not (rho_dir(r) / rel).exists() or (rho_dir(r) / rel).is_symlink()
+    ]
     if not missing:
       continue
     rhos_str = ",".join(rho_tag(r) for r in missing)
@@ -233,7 +245,10 @@ def schedule_all(gpus: list[str], test_only: bool = False) -> int:
     ]
     tasks.append((f"{split}_cn2-{s['cn2']:.1e}", cmd))
 
-  print(f"E7 shard generation: {len(tasks)} multi-rho shard groups across {len(gpus)} GPUs {gpus}", flush=True)
+  print(
+    f"E7 shard generation: {len(tasks)} multi-rho shard groups across {len(gpus)} GPUs {gpus}",
+    flush=True,
+  )
   log_dir = ROOT / "logs" / "e7_gen"
   log_dir.mkdir(parents=True, exist_ok=True)
 

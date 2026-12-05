@@ -310,9 +310,7 @@ def evaluate_checkpoint(
     shard_counts[name] = len(shards)
 
   if not scored:
-    raise ValueError(
-      f"None of the evaluation datasets {names} could be resolved in the manifest."
-    )
+    raise ValueError(f"None of the evaluation datasets {names} could be resolved in the manifest.")
 
   evaluated_names = list(scored.keys())
   aggregate = _aggregate(scored, cn2_by_dataset, shard_counts)

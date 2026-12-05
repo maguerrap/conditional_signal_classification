@@ -50,20 +50,20 @@ def is_modulation_param(path: tuple[Any, ...], value: Any) -> bool:
     return False
   path_str = "/".join(str(p).lower() for p in path)
   keywords = (
-      "encoder",
-      "conditioning_encoder",
-      "cond_encoder",
-      "film",
-      "adaln",
-      "gates",
-      "modulation",
-      "modulators",
-      "generator",
-      "modality",
-      "ref_patch",
-      "char_embed",
-      "fuse",
-      "cn2_head",
+    "encoder",
+    "conditioning_encoder",
+    "cond_encoder",
+    "film",
+    "adaln",
+    "gates",
+    "modulation",
+    "modulators",
+    "generator",
+    "modality",
+    "ref_patch",
+    "char_embed",
+    "fuse",
+    "cn2_head",
   )
   return any(kw in path_str for kw in keywords)
 

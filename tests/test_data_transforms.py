@@ -370,5 +370,3 @@ def test_derangement_never_preserves_realization_id() -> None:
   perm = _derangement(len(real_ids), real_ids, rng)
   assert perm.shape == real_ids.shape
   assert np.all(real_ids[perm] != real_ids)
-
-

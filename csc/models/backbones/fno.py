@@ -16,7 +16,8 @@ layer and natural resolution invariance.
 from __future__ import annotations
 
 import dataclasses
-from typing import TYPE_CHECKING, Callable
+from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 import jax
 import jax.numpy as jnp
@@ -34,7 +35,7 @@ from csc.registry import MODELS
 if TYPE_CHECKING:  # pragma: no cover
   from jaxtyping import Array, Bool, Float, Int
 
-__all__ = ["FNO2D", "FNO2DConfig", "SpectralConv2d", "FNOBlock2d"]
+__all__ = ["FNO2D", "FNO2DConfig", "FNOBlock2d", "SpectralConv2d"]
 
 _FNO_MECHANISMS = frozenset({"none", "film", "channel_concat"})
 
@@ -119,15 +120,9 @@ class FNOBlock2d(nnx.Module):
     norm_groups: int = 4,
     rngs: nnx.Rngs,
   ) -> None:
-    self.spectral_conv = SpectralConv2d(
-      in_channels, out_channels, modes_x, modes_y, rngs=rngs
-    )
-    self.bypass_conv = nnx.Conv(
-      in_channels, out_channels, kernel_size=(1, 1), rngs=rngs
-    )
-    self.norm = nnx.GroupNorm(
-      num_groups=norm_groups, num_features=out_channels, rngs=rngs
-    )
+    self.spectral_conv = SpectralConv2d(in_channels, out_channels, modes_x, modes_y, rngs=rngs)
+    self.bypass_conv = nnx.Conv(in_channels, out_channels, kernel_size=(1, 1), rngs=rngs)
+    self.norm = nnx.GroupNorm(num_groups=norm_groups, num_features=out_channels, rngs=rngs)
 
   def __call__(
     self, x: jax.Array, modulate: Callable[[jax.Array], jax.Array] | None = None
@@ -216,9 +211,7 @@ class FNO2D(ConditionedBackbone):
     )
 
     conditioning: ConditioningConfig = config.conditioning
-    self.setup_conditioning(
-      conditioning, config.in_channels, rngs=rngs, feature_dim=config.width
-    )
+    self.setup_conditioning(conditioning, config.in_channels, rngs=rngs, feature_dim=config.width)
 
     # Per-block FiLM generators
     if conditioning.mechanism == "film":

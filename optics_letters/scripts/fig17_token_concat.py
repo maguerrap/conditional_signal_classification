@@ -23,7 +23,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from optics_letters.scripts._common import (  # noqa: E402
+from optics_letters.scripts._common import (
   BACKBONES,
   CN2,
   ROOT,
@@ -43,7 +43,14 @@ ARMS = [
   ("global", "same_real_global", "Set encoder + AdaLN-Zero", "#0072B2", "^", "base"),
   ("channel", "same_real_spatial", "Channel concatenation", "#D55E00", "D", "base"),
   ("token", "same_real_token_concat", "Token concatenation", "#009E73", "s", "tok"),
-  ("token_mid", "same_real_token_concat_mid", "Token concatenation (mid-depth, ViT)", "#CC79A7", "v", "tok"),
+  (
+    "token_mid",
+    "same_real_token_concat_mid",
+    "Token concatenation (mid-depth, ViT)",
+    "#CC79A7",
+    "v",
+    "tok",
+  ),
 ]
 
 
@@ -86,7 +93,7 @@ def plot(data: dict) -> None:
   set_style()
   fig, axes = plt.subplots(1, 4, figsize=(7.0, 2.3), sharey=True)
   fig.subplots_adjust(left=0.07, right=0.982, bottom=0.2, top=0.78, wspace=0.08)
-  for ax, bb, letter in zip(axes, TOK_BACKBONES, "abcd"):
+  for ax, bb, letter in zip(axes, TOK_BACKBONES, "abcd", strict=False):
     for key, _arm, label, color, marker, _src in ARMS:
       c = data.get((bb, key))
       if not c:
@@ -104,12 +111,20 @@ def plot(data: dict) -> None:
   axes[0].set_ylabel("Test accuracy (%)")
   handles, labels = [], []
   for ax in axes:
-    for h, l in zip(*ax.get_legend_handles_labels()):
+    for h, l in zip(*ax.get_legend_handles_labels(), strict=False):
       if l not in labels:
         handles.append(h)
         labels.append(l)
-  fig.legend(handles, labels, loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.53, 1.0),
-             columnspacing=1.2, handletextpad=0.4)
+  fig.legend(
+    handles,
+    labels,
+    loc="upper center",
+    ncol=3,
+    frameon=False,
+    bbox_to_anchor=(0.53, 1.0),
+    columnspacing=1.2,
+    handletextpad=0.4,
+  )
   OUT.mkdir(parents=True, exist_ok=True)
   fig.savefig(OUT / "token_concat.pdf")
   fig.savefig(OUT / "token_concat.png", dpi=300)
@@ -120,16 +135,26 @@ def write_table(data: dict) -> None:
   def cell(c):
     if not c:
       return "---"
-    return f"${c['strong'].mean():.1f}\\pm{c['strong'].std(ddof=1):.1f}$ ({c['overall'].mean():.1f})"
+    return (
+      f"${c['strong'].mean():.1f}\\pm{c['strong'].std(ddof=1):.1f}$ ({c['overall'].mean():.1f})"
+    )
 
   head = " & ".join(label for _k, _a, label, *_ in ARMS)
-  lines = [r"\begin{tabular}{l" + "c" * len(ARMS) + "c}", r"\hline",
-           f"Backbone & {head} & $\\eta_\\mathrm{{tok}}$ \\\\", r"\hline"]
+  lines = [
+    r"\begin{tabular}{l" + "c" * len(ARMS) + "c}",
+    r"\hline",
+    f"Backbone & {head} & $\\eta_\\mathrm{{tok}}$ \\\\",
+    r"\hline",
+  ]
   for bb in TOK_BACKBONES:
     tok = data.get((bb, "token"))
     lr = tok["lr"] if tok else "--"
     lr_tex = "$" + lr.replace("e-", r"\times10^{-") + "}$" if lr != "--" else lr
-    lines.append(f"{BACKBONES[bb]} & " + " & ".join(cell(data.get((bb, k))) for k, *_ in ARMS) + f" & {lr_tex} \\\\")
+    lines.append(
+      f"{BACKBONES[bb]} & "
+      + " & ".join(cell(data.get((bb, k))) for k, *_ in ARMS)
+      + f" & {lr_tex} \\\\"
+    )
   lines += [r"\hline", r"\end{tabular}"]
   TABLE.write_text("\n".join(lines) + "\n")
 
@@ -143,11 +168,25 @@ def main() -> None:
     row = []
     for key, *_ in ARMS:
       c = data.get((bb, key))
-      row.append(f"{key}=" + ("-" if not c else f"{c['strong'].mean():.1f}/{c['overall'].mean():.1f} N{c['n']}"
-                                + (f" lr{c['lr']}" if 'lr' in c else "") + f" P{c['params']/1e6:.2f}M"))
+      row.append(
+        f"{key}="
+        + (
+          "-"
+          if not c
+          else f"{c['strong'].mean():.1f}/{c['overall'].mean():.1f} N{c['n']}"
+          + (f" lr{c['lr']}" if "lr" in c else "")
+          + f" P{c['params'] / 1e6:.2f}M"
+        )
+      )
     print(f"{bb:11s} " + " | ".join(row))
-  summary = {f"{bb}/{k}": ({kk: (vv.tolist() if isinstance(vv, np.ndarray) else vv) for kk, vv in c.items()} if c else None)
-             for (bb, k), c in data.items()}
+  summary = {
+    f"{bb}/{k}": (
+      {kk: (vv.tolist() if isinstance(vv, np.ndarray) else vv) for kk, vv in c.items()}
+      if c
+      else None
+    )
+    for (bb, k), c in data.items()
+  }
   OUT.mkdir(parents=True, exist_ok=True)
   (OUT / "token_concat_data.json").write_text(json.dumps(summary, indent=1))
   plot(data)
@@ -157,4 +196,3 @@ def main() -> None:
 
 if __name__ == "__main__":
   main()
-

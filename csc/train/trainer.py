@@ -339,6 +339,7 @@ class Trainer:
     self.logger.close()
     self.checkpoints.close()
     import os
+
     if os.environ.get("CSC_CLEAN_STEP_CKPTS") == "1":
       import shutil
 

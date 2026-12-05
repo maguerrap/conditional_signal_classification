@@ -75,7 +75,9 @@ def generate_thumbnails() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarra
   return y0_ref, y0_sig, y_ref, y_sig
 
 
-def draw_diagram(y0_ref: np.ndarray, y0_sig: np.ndarray, y_ref: np.ndarray, y_sig: np.ndarray) -> None:
+def draw_diagram(
+  y0_ref: np.ndarray, y0_sig: np.ndarray, y_ref: np.ndarray, y_sig: np.ndarray
+) -> None:
   plt.rcParams.update(
     {
       "font.family": "sans-serif",
@@ -105,7 +107,9 @@ def draw_diagram(y0_ref: np.ndarray, y0_sig: np.ndarray, y_ref: np.ndarray, y_si
   c_gray_ec = "#CCCCCC"
   c_arrow = "#444444"
 
-  def draw_thumb(img: np.ndarray, x: float, y: float, size: float, label: str, label_color: str = c_navy):
+  def draw_thumb(
+    img: np.ndarray, x: float, y: float, size: float, label: str, label_color: str = c_navy
+  ):
     ax.imshow(
       img,
       cmap="inferno",
@@ -114,9 +118,7 @@ def draw_diagram(y0_ref: np.ndarray, y0_sig: np.ndarray, y_ref: np.ndarray, y_si
       interpolation="bilinear",
       zorder=3,
     )
-    ax.add_patch(
-      Rectangle((x, y), size, size, fill=False, ec="#BDBDBD", lw=1.2, zorder=4)
-    )
+    ax.add_patch(Rectangle((x, y), size, size, fill=False, ec="#BDBDBD", lw=1.2, zorder=4))
     ax.text(
       x + size / 2,
       y - 0.14,
@@ -128,7 +130,9 @@ def draw_diagram(y0_ref: np.ndarray, y0_sig: np.ndarray, y_ref: np.ndarray, y_si
       zorder=5,
     )
 
-  def draw_box(x: float, y: float, w: float, h: float, title: str, subtitle: str, fc: str, ec: str, tc: str):
+  def draw_box(
+    x: float, y: float, w: float, h: float, title: str, subtitle: str, fc: str, ec: str, tc: str
+  ):
     ax.add_patch(
       FancyBboxPatch(
         (x, y),
@@ -163,7 +167,9 @@ def draw_diagram(y0_ref: np.ndarray, y0_sig: np.ndarray, y_ref: np.ndarray, y_si
       zorder=5,
     )
 
-  def draw_arrow(x0: float, y0: float, x1: float, y1: float, color: str = c_arrow, lw: float = 1.7, ls: str = "-"):
+  def draw_arrow(
+    x0: float, y0: float, x1: float, y1: float, color: str = c_arrow, lw: float = 1.7, ls: str = "-"
+  ):
     ax.add_patch(
       FancyArrowPatch(
         (x0, y0),
@@ -357,7 +363,9 @@ def draw_diagram(y0_ref: np.ndarray, y0_sig: np.ndarray, y_ref: np.ndarray, y_si
     c_gray_ec,
     "#111111",
   )
-  draw_arrow(x_net + w_net + 0.06, y_bot + s / 2, x_out - 0.08, y_bot + s / 2, color="#222222", lw=2.0)
+  draw_arrow(
+    x_net + w_net + 0.06, y_bot + s / 2, x_out - 0.08, y_bot + s / 2, color="#222222", lw=2.0
+  )
 
   # Save outputs
   out_paths = [

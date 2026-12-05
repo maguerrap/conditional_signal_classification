@@ -166,9 +166,7 @@ class Mixer(ConditionedBackbone):
     )
 
     conditioning: ConditioningConfig = config.conditioning
-    self.setup_conditioning(
-      conditioning, config.in_channels, rngs=rngs, feature_dim=config.dim
-    )
+    self.setup_conditioning(conditioning, config.in_channels, rngs=rngs, feature_dim=config.dim)
 
     if conditioning.mechanism == "film":
       selected = set(conditioning.resolve_stages(config.depth))

@@ -49,7 +49,9 @@ from csc.configs.serialize import read_json
 from csc.models.build import build_model
 from csc.train.checkpoint import CheckpointManager
 
-run_dir = Path("runs/pilot_study/all_per_image_zscore_10k_hrmix/shufflenet/same_real_spatial/seed0/<run_id>")
+run_dir = Path(
+  "runs/pilot_study/all_per_image_zscore_10k_hrmix/shufflenet/same_real_spatial/seed0/<run_id>"
+)
 
 # 1. Reconstruct the exact ModelConfig from config.json
 exp_cfg = read_json(run_dir / "config.json")
@@ -147,17 +149,17 @@ python -m csc.launch.sweep_eval \
 `csc.eval.io` imports only `h5py` and `numpy`:
 ```python
 from csc.eval.io import (
-    scan,
-    load_results,
-    select,
-    pivot,
-    load_confusion,
-    load_curve,
-    load_per_class,
-    load_per_mode,
-    load_meta,
-    load_predictions,
-    paired_correctness,
+  scan,
+  load_results,
+  select,
+  pivot,
+  load_confusion,
+  load_curve,
+  load_per_class,
+  load_per_mode,
+  load_meta,
+  load_predictions,
+  paired_correctness,
 )
 
 runs = scan("runs/pilot_study/all_per_image_zscore_10k_hrmix")

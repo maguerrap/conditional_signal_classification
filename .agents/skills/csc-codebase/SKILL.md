@@ -194,7 +194,9 @@ from csc.configs.serialize import read_json
 from csc.models.build import build_model
 from csc.train.checkpoint import CheckpointManager
 
-run_dir = Path("runs/pilot_study/all_per_image_zscore_10k_hrmix/shufflenet/same_real_spatial/seed0/<run_id>")
+run_dir = Path(
+  "runs/pilot_study/all_per_image_zscore_10k_hrmix/shufflenet/same_real_spatial/seed0/<run_id>"
+)
 config = read_json(run_dir / "config.json")
 model = build_model(config.model, rngs=nnx.Rngs(config.train.seed))
 record = CheckpointManager(run_dir / "checkpoints").restore_named(model, "best")

@@ -316,9 +316,7 @@ def _get_single_sweep(env_overrides: dict[str, str] | None = None) -> list[Exper
     "yes",
   )
   seeds = tuple(int(s) for s in env.get("CSC_PILOT_SEEDS", "0,1,2").split(","))
-  backbones = tuple(
-    env.get("CSC_PILOT_BACKBONES", ",".join(DEFAULT_BACKBONES)).split(",")
-  )
+  backbones = tuple(env.get("CSC_PILOT_BACKBONES", ",".join(DEFAULT_BACKBONES)).split(","))
   arms = tuple(env.get("CSC_PILOT_ARMS", ",".join(DEFAULT_ARMS)).split(","))
 
   module = load_module(CONFIG_ROOT / "data" / "study50_pilots.py")
@@ -401,9 +399,7 @@ def _get_single_sweep(env_overrides: dict[str, str] | None = None) -> list[Exper
     ]
   else:
     pilot_subset = (
-      tuple(int(x) for x in pilot_subset_env.split(",") if x.strip())
-      if pilot_subset_env
-      else None
+      tuple(int(x) for x in pilot_subset_env.split(",") if x.strip()) if pilot_subset_env else None
     )
     subset_specs = [("", pilot_subset)]
 
@@ -587,7 +583,8 @@ def get_sweep() -> list[ExperimentConfig]:
     import json
 
     best_lrs = {
-      str(k): str(v) for k, v in json.loads((CONFIG_ROOT / "sweeps" / "best_lrs.json").read_text()).items()
+      str(k): str(v)
+      for k, v in json.loads((CONFIG_ROOT / "sweeps" / "best_lrs.json").read_text()).items()
     }
     lr_grid = ("1e-4", "3e-4", "1e-3", "3e-3", "5e-3", "1e-2")
     all_bbs = ",".join(DEFAULT_BACKBONES)

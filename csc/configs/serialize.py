@@ -269,7 +269,9 @@ def config_hash(obj: Any, *, length: int = _HASH_LENGTH) -> str:
   while at their default.
   """
   canonical = json.dumps(
-    _drop_transparent_defaults(to_dict(obj)), sort_keys=True, separators=(",", ":"),
+    _drop_transparent_defaults(to_dict(obj)),
+    sort_keys=True,
+    separators=(",", ":"),
     ensure_ascii=True,
   )
   digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()

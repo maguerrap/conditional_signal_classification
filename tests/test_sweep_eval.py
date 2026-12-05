@@ -21,13 +21,13 @@ def test_find_completed_runs_and_build_eval_jobs(tmp_path: Path) -> None:
   run1 = tmp_path / "run1"
   run1.mkdir(parents=True)
   (run1 / "STATUS").write_text('{"status": "DONE"}')
-  (run1 / "config.json").write_text('{}')
+  (run1 / "config.json").write_text("{}")
 
   # Create mock run directory that already has results.h5
   run2 = tmp_path / "run2"
   (run2 / "eval" / "best").mkdir(parents=True)
   (run2 / "STATUS").write_text('{"status": "DONE"}')
-  (run2 / "config.json").write_text('{}')
+  (run2 / "config.json").write_text("{}")
   (run2 / "eval" / "best" / "results.h5").write_text("data")
 
   # Create run directory that is NOT done
@@ -49,8 +49,7 @@ def test_sweep_eval_dry_run(tmp_path: Path) -> None:
   run1 = tmp_path / "run1"
   run1.mkdir(parents=True)
   (run1 / "STATUS").write_text('{"status": "DONE"}')
-  (run1 / "config.json").write_text('{}')
+  (run1 / "config.json").write_text("{}")
 
   ret = main(["--workdir", str(tmp_path), "--manifest", "m.json", "--dry-run"])
   assert ret == 0
-

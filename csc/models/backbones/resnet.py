@@ -144,9 +144,7 @@ class ResNet(ConditionedBackbone):
     if config.conditioning.mechanism == "channel_concat":
       stem_channels += config.conditioning.k_max * config.in_channels
 
-    self.stem = nnx.Conv(
-      stem_channels, config.stem_features, (3, 3), padding="SAME", rngs=rngs
-    )
+    self.stem = nnx.Conv(stem_channels, config.stem_features, (3, 3), padding="SAME", rngs=rngs)
     self.stem_norm = make_norm(config.stem_features, config.norm_groups, rngs=rngs)
 
     stages = []

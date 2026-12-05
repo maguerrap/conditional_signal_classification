@@ -81,18 +81,25 @@ exclude = ["legacy"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 ignore = [
+  "E501",   # line length enforced on code by `ruff format`
+  "E402",   # imports after env/path setup or across notebook cells
   "E741",   # ambiguous name `l` -- it is the azimuthal mode index throughout this codebase
   "B008",   # function call in default argument; dataclasses.field handles our cases
   # jaxtyping puts shape specifications inside the annotation string (`Float[Array, "B H W C"]`).
   # Ruff parses those as forward references and objects; and UP037 would strip the quotes from
   # single-axis ones like `Float[Array, " B"]`, silently turning a shape spec into an undefined
   # name.  Both rules have to be off for shape-annotated code.
+  "RUF001", # allow Unicode minus (`−`) and Greek symbols (`ℓ`, `ρ`, `σ`) in strings
+  "RUF002", # allow Unicode math symbols in docstrings
+  "RUF003", # allow Unicode math symbols in comments
   "F722",   # syntax error in forward annotation -- these are jaxtyping shape specs
   "UP037",  # remove quotes from type annotation -- would break jaxtyping shape specs
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E501"]
+"notebooks/*" = ["B023", "SIM115"]
+"scripts/*" = ["B023", "SIM115"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["csc"]

@@ -95,7 +95,11 @@ class SampleConditioning:
         "scope='shuffled' is applied by permuting an already-built batch at evaluation "
         "time, not by sampling; it is a null test, not a source of references"
       )
-    if self.config.scope == "same_realization" and isinstance(self.source, HDF5ShardSource) and not self.source.load_pilots:
+    if (
+      self.config.scope == "same_realization"
+      and isinstance(self.source, HDF5ShardSource)
+      and not self.source.load_pilots
+    ):
       raise ValueError(
         "scope='same_realization' needs pilot beams, but the source was not built to load them"
       )
@@ -260,12 +264,18 @@ class SampleConditioning:
           "could not find a reference from a different realization; the dataset is too "
           "small for this conditioning scope"
         )
-    return np.stack(fields), np.asarray(chars, dtype=np.int32), np.asarray(realizations, dtype=np.int64)
+    return (
+      np.stack(fields),
+      np.asarray(chars, dtype=np.int32),
+      np.asarray(realizations, dtype=np.int64),
+    )
 
   def __call__(self, record: SymbolRecord, rng: np.random.Generator) -> ConditioningResult:
     """Grain ``random_map`` signature: the RNG is derived per record, deterministically."""
     if not self.training and self.config.k_eval == 0:
-      ref_img = record.field if self.observable is None else to_observable(record.field, self.observable)
+      ref_img = (
+        record.field if self.observable is None else to_observable(record.field, self.observable)
+      )
       k_max = self.config.k_max
       padded = np.zeros((k_max, *ref_img.shape), dtype=np.float32)
       mask = np.zeros(k_max, dtype=np.bool_)

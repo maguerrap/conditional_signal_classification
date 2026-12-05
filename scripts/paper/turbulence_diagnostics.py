@@ -184,13 +184,21 @@ def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> lis
   nz = int(base_cfg.nz)
 
   coeff_lg01 = np.array([1.0, 0.0, 0.0, 0.0], dtype=np.complex64)
-  prop_cache: dict[tuple[int, float, int, float, int], tuple[GenerateConfig, Propagator, np.ndarray]] = {}
+  prop_cache: dict[
+    tuple[int, float, int, float, int], tuple[GenerateConfig, Propagator, np.ndarray]
+  ] = {}
 
   def _get_prop(sim_res: int, dx_val: float, pml_w: int, dz_val: float, nz_val: int):
     key = (sim_res, dx_val, pml_w, dz_val, nz_val)
     if key not in prop_cache:
       cfg = GenerateConfig(
-        resolution=sim_res, dx=dx_val, dz=dz_val, nz=nz_val, pml_width=pml_w, n_pilots=1, sensor_pool=1
+        resolution=sim_res,
+        dx=dx_val,
+        dz=dz_val,
+        nz=nz_val,
+        pml_width=pml_w,
+        n_pilots=1,
+        sensor_pool=1,
       )
       yy, xx = np.ogrid[:sim_res, :sim_res]
       r_phys = np.sqrt((xx - sim_res / 2) ** 2 + (yy - sim_res / 2) ** 2) * dx_val
@@ -223,7 +231,7 @@ def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> lis
       psi_sym = f["psi_symbol"][:]  # (50, 15, 50, 50)
       psi_pil = f["psi_pilot"][:, 0, 0, :, :]  # (50, 50, 50) for class 0, pilot 0 (LG_{0,1})
 
-    pml_w = int(round(0.004 / dx))
+    pml_w = round(0.004 / dx)
     cfg, prop_unbin, ring_mask_unbin = _get_prop(sim_res, dx, pml_w, dz, nz)
     sim_cfg = cfg.simulation_config()
 
@@ -252,7 +260,9 @@ def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> lis
     def _solver_plane_indices() -> jax.Array:
       zs = jnp.float32(0.0) + jnp.float32(dz) * jnp.arange(nz, dtype=jnp.float32)
       z_mids = zs + jnp.float32(0.5) * jnp.float32(dz)
-      return jnp.clip(jnp.floor(z_mids / jnp.float32(dz) + jnp.float32(1e-4)).astype(jnp.int32), 0, nz - 1)
+      return jnp.clip(
+        jnp.floor(z_mids / jnp.float32(dz) + jnp.float32(1e-4)).astype(jnp.int32), 0, nz - 1
+      )
 
     plane_idx = np.asarray(_solver_plane_indices(), dtype=np.int32)
     plane_counts = np.bincount(plane_idx, minlength=nz).astype(np.float64)
@@ -284,7 +294,9 @@ def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> lis
     # Empirical coherence length r_c where D_phi(r_c) = 6.88 rad^2 (single realized volume)
     lags = np.arange(1, 25)
     dphi_curve = [float(np.mean((phi_path[lag:, :] - phi_path[:-lag, :]) ** 2)) for lag in lags]
-    r_c_over_dx = float(np.interp(6.88, dphi_curve, lags)) if dphi_curve[-1] >= 6.88 else float("nan")
+    r_c_over_dx = (
+      float(np.interp(6.88, dphi_curve, lags)) if dphi_curve[-1] >= 6.88 else float("nan")
+    )
     r_c_mm = r_c_over_dx * dx * 1e3 if np.isfinite(r_c_over_dx) else float("nan")
 
     # Unbinned propagation on 12 realizations for LG_{0,1} at the shard's true resolution
@@ -365,7 +377,7 @@ def compute_shard_and_phase_metrics(manifest_path: Path = HRMIX_MANIFEST) -> lis
     print(
       f"  [{idx:02d}] cn2={cn2:.1e} N={sim_res} r0/dx={r0_over_dx:.2f} "
       f"unbin_SI={unbin_si:.3f} bin_SI={bin_si:.3f} cos={mean_within_cos:.4f} "
-      f"LOO={100*loo_acc:.2f}% plain={100*plain_mean_curve[idx]:.2f}%",
+      f"LOO={100 * loo_acc:.2f}% plain={100 * plain_mean_curve[idx]:.2f}%",
       flush=True,
     )
   return rows
@@ -391,7 +403,13 @@ def compute_resolution_control() -> list[dict]:
     (
       "1.5x Transverse ($N=1500, \\Delta x=0.033\\text{ mm}, n_z=200$)",
       GenerateConfig(
-        resolution=1500, dx=0.05 / 1500, dz=1.25e-2, nz=200, pml_width=120, n_pilots=0, sensor_pool=1
+        resolution=1500,
+        dx=0.05 / 1500,
+        dz=1.25e-2,
+        nz=200,
+        pml_width=120,
+        n_pilots=0,
+        sensor_pool=1,
       ),
       30,
     ),
@@ -428,14 +446,10 @@ def compute_resolution_control() -> list[dict]:
       unbin_arr = np.stack(unbin_list, axis=0)
       bin_arr = np.stack(bin_list, axis=0)
       u_si = float(
-        np.mean(
-          unbin_arr.var(axis=0)[mask_u] / (unbin_arr.mean(axis=0)[mask_u] ** 2 + 1e-20)
-        )
+        np.mean(unbin_arr.var(axis=0)[mask_u] / (unbin_arr.mean(axis=0)[mask_u] ** 2 + 1e-20))
       )
       b_si = float(
-        np.mean(
-          bin_arr.var(axis=0)[mask_b] / (bin_arr.mean(axis=0)[mask_b] ** 2 + 1e-20)
-        )
+        np.mean(bin_arr.var(axis=0)[mask_b] / (bin_arr.mean(axis=0)[mask_b] ** 2 + 1e-20))
       )
       flat = bin_arr.reshape(len(bin_arr), -1)
       z = (flat - flat.mean(axis=1, keepdims=True)) / (flat.std(axis=1, keepdims=True) + 1e-8)

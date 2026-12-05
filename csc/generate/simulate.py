@@ -138,7 +138,9 @@ class Propagator:
       inten = (jnp.abs(field) ** 2).reshape(*lead, h // pool, pool, w // pool, pool)
       return jnp.sqrt(inten.mean(axis=(-3, -1))).astype(jnp.complex64)
 
-    def _pilot_volume(cn2: float, seed: jnp.ndarray, volume: jnp.ndarray | None = None) -> jnp.ndarray:
+    def _pilot_volume(
+      cn2: float, seed: jnp.ndarray, volume: jnp.ndarray | None = None
+    ) -> jnp.ndarray:
       seed_indep = seed ^ jnp.uint32(0x9E3779B9)
       if pilot_rho <= 0.0:
         return build_volume(sim_config, cn2, turbulence, seed_indep)

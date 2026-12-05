@@ -107,7 +107,7 @@ def plot_rho_curves(zeroshot: dict, retrained: dict, plain_base: dict, out_dir: 
   palette = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"]
   fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.45), sharey=True)
 
-  for ax_idx, (arm, title) in enumerate(
+  for ax_idx, (arm, _title) in enumerate(
     [
       ("same_real_spatial", "Same-realization channel concat"),
       ("same_real_global", "Same-realization global (FiLM/AdaLN-Zero)"),
@@ -162,7 +162,9 @@ def plot_rho_curves(zeroshot: dict, retrained: dict, plain_base: dict, out_dir: 
       )
 
     ax.set_title(f"({'ab'[ax_idx]})", fontsize=7, fontweight="bold", loc="left")
-    ax.set_xlabel(r"Channel correlation $\rho$ ($\delta n_p = \rho\,\delta n + \sqrt{1-\rho^2}\,\delta n'$)")
+    ax.set_xlabel(
+      r"Channel correlation $\rho$ ($\delta n_p = \rho\,\delta n + \sqrt{1-\rho^2}\,\delta n'$)"
+    )
     ax.set_xticks([0.0, 0.25, 0.5, 0.75, 0.9, 1.0])
     ax.set_xlim(-0.04, 1.04)
     ax.set_ylim(10, 101.5)

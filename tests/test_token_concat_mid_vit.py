@@ -81,4 +81,3 @@ def test_mid_ignores_masked_reference_content() -> None:
   a = model(x, cond=a_cond, cond_mask=mask, cond_chars=chars).logits
   b = model(x, cond=b_cond, cond_mask=mask, cond_chars=chars).logits
   np.testing.assert_allclose(a, b, rtol=1e-5, atol=1e-5)
-

@@ -23,7 +23,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from optics_letters.scripts._common import (  # noqa: E402
+from optics_letters.scripts._common import (
   BACKBONES,
   ROOT,
   RUNS,
@@ -50,7 +50,13 @@ def load(backbone: str, arm: str, cn2: str) -> dict:
       modes = f["meta/mode_pl"][()].tolist()
       accs.append(float(f[f"scalars/{PREFIX}/cn2_{cn2}/accuracy"][()]) * 100)
     counts = c if counts is None else counts + c
-  return {"counts": counts, "labels": labels, "modes": modes, "acc": np.array(accs), "n_seeds": len(runs)}
+  return {
+    "counts": counts,
+    "labels": labels,
+    "modes": modes,
+    "acc": np.array(accs),
+    "n_seeds": len(runs),
+  }
 
 
 def main() -> None:
@@ -64,12 +70,13 @@ def main() -> None:
 
   set_style()
   fig = plt.figure(figsize=(7.0, 2.5))
-  gs = fig.add_gridspec(1, 4, width_ratios=[1, 1, 1, 0.05], wspace=0.12, left=0.075, right=0.94,
-                        bottom=0.2, top=0.93)
+  gs = fig.add_gridspec(
+    1, 4, width_ratios=[1, 1, 1, 0.05], wspace=0.12, left=0.075, right=0.94, bottom=0.2, top=0.93
+  )
   ticks = np.arange(len(labels))
   im = None
   summary = {}
-  for k, (arm, title) in enumerate(ARMS):
+  for k, (arm, _title) in enumerate(ARMS):
     ax = fig.add_subplot(gs[k])
     d = data[arm]
     c = d["counts"].astype(float)
@@ -85,8 +92,12 @@ def main() -> None:
       ax.set_ylabel("Transmitted class", fontsize=6, labelpad=2)
     acc = d["acc"]
     ax.set_title(f"({'abc'[k]})", fontsize=7, fontweight="bold", loc="left")
-    summary[arm] = {"row_norm": norm.tolist(), "counts": d["counts"].tolist(), "acc_per_seed": acc.tolist(),
-                    "n_seeds": d["n_seeds"]}
+    summary[arm] = {
+      "row_norm": norm.tolist(),
+      "counts": d["counts"].tolist(),
+      "acc_per_seed": acc.tolist(),
+      "n_seeds": d["n_seeds"],
+    }
   cax = fig.add_subplot(gs[3])
   cb = fig.colorbar(im, cax=cax)
   cb.set_label("Fraction of transmitted class", fontsize=6)
@@ -97,20 +108,32 @@ def main() -> None:
   fig.savefig(OUT / f"{stem}.pdf")
   fig.savefig(OUT / f"{stem}.png", dpi=300)
   plt.close(fig)
-  summary["meta"] = {"backbone": args.backbone, "backbone_label": BACKBONES[args.backbone], "cn2": args.cn2,
-                     "class_labels": labels, "mode_pl": data["plain"]["modes"]}
+  summary["meta"] = {
+    "backbone": args.backbone,
+    "backbone_label": BACKBONES[args.backbone],
+    "cn2": args.cn2,
+    "class_labels": labels,
+    "mode_pl": data["plain"]["modes"],
+  }
   # Bit-level view: each symbol is a 4-bit on/off word over the LG modes in meta/mode_pl.
   bits = np.array([[int(ch) for ch in s] for s in labels])
   ham = (bits[:, None, :] != bits[None, :, :]).sum(-1)
   for arm, title in ARMS:
     c = data[arm]["counts"].astype(float)
-    ber = [float((c * (bits[:, None, m] != bits[None, :, m])).sum() / c.sum()) for m in range(bits.shape[1])]
+    ber = [
+      float((c * (bits[:, None, m] != bits[None, :, m])).sum() / c.sum())
+      for m in range(bits.shape[1])
+    ]
     err = (c * (ham > 0)).sum()
     one_bit = float((c * (ham == 1)).sum() / err)
     summary[arm].update(per_mode_ber=ber, ber=float(np.mean(ber)), frac_errors_one_bit=one_bit)
-    modes = ", ".join(f"LG{p},{l}: {b * 100:.1f}%" for (p, l), b in zip(data["plain"]["modes"], ber))
-    print(f"{title:45s} acc {data[arm]['acc'].mean():5.1f} +- {data[arm]['acc'].std(ddof=1):.1f}  N={data[arm]['n_seeds']}"
-          f" | BER {np.mean(ber) * 100:.1f}% ({modes}) | 1-bit errors {one_bit * 100:.0f}%")
+    modes = ", ".join(
+      f"LG{p},{l}: {b * 100:.1f}%" for (p, l), b in zip(data["plain"]["modes"], ber, strict=False)
+    )
+    print(
+      f"{title:45s} acc {data[arm]['acc'].mean():5.1f} +- {data[arm]['acc'].std(ddof=1):.1f}  N={data[arm]['n_seeds']}"
+      f" | BER {np.mean(ber) * 100:.1f}% ({modes}) | 1-bit errors {one_bit * 100:.0f}%"
+    )
   (OUT / f"{stem}_data.json").write_text(json.dumps(summary, indent=1))
   print("wrote", OUT / f"{stem}.pdf")
 

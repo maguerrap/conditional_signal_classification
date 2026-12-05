@@ -116,4 +116,3 @@ def test_the_library_does_not_set_device_environment_variables() -> None:
           ):
             offenders.append(f"{relative}:{node.lineno}")
   assert not offenders, f"these modules mutate the environment: {offenders}"
-

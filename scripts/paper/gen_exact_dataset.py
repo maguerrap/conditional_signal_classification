@@ -29,10 +29,10 @@ import h5py
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from csc.cn2 import CN2_GRID  # noqa: E402
-from csc.data.manifest import DatasetManifest, build_manifest  # noqa: E402
-from csc.data.registry import resolve_dataset  # noqa: E402
-from csc.generate.run import plan_shards  # noqa: E402
+from csc.cn2 import CN2_GRID
+from csc.data.manifest import DatasetManifest, build_manifest
+from csc.data.registry import resolve_dataset
+from csc.generate.run import plan_shards
 
 PY = sys.executable
 OUT_DIR = ROOT / "data" / "v2" / "study50_pilots_hrmix"
@@ -194,7 +194,10 @@ def main() -> int:
         if proc.returncode == 0:
           print(f"[{done:>2}/{total}] ok   {name:<24s} gpu={gpu} ({dt:.1f} min)", flush=True)
         else:
-          print(f"[{done:>2}/{total}] FAIL {name:<24s} gpu={gpu} rc={proc.returncode} ({dt:.1f} min)", flush=True)
+          print(
+            f"[{done:>2}/{total}] FAIL {name:<24s} gpu={gpu} rc={proc.returncode} ({dt:.1f} min)",
+            flush=True,
+          )
           rc_all = 1
         del running[gpu]
 
@@ -202,7 +205,9 @@ def main() -> int:
     return rc_all
 
   verify_and_build_manifest(out_dir)
-  print(f"All 39 shards generated & verified in {(time.time() - t_start) / 60.0:.1f} min!", flush=True)
+  print(
+    f"All 39 shards generated & verified in {(time.time() - t_start) / 60.0:.1f} min!", flush=True
+  )
   return 0
 
 

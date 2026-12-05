@@ -29,7 +29,7 @@ import numpy as np
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from optics_letters.scripts._common import ROOT, set_style  # noqa: E402
+from optics_letters.scripts._common import ROOT, set_style
 
 OUT = ROOT / "optics_letters" / "figures" / "diagrams"
 DATA = ROOT / "data" / "v2" / "study50_pilots_hrmix" / "test"
@@ -44,25 +44,47 @@ def load(cn2: str, row: int, symbol: int):
     pil = np.abs(f["psi_pilot"][row, symbol]) ** 2
   # Same central crop for signal and pilots (display only), so the shared pixel grid is preserved.
   c, h = sig.shape[0] // 2, 13
-  return sig[c - h:c + h, c - h:c + h], pil[:, c - h:c + h, c - h:c + h]
+  return sig[c - h : c + h, c - h : c + h], pil[:, c - h : c + h, c - h : c + h]
 
 
 def thumb(ax, img, x, y, s, edge="none", lw=0.0):
-  ax.imshow(np.sqrt(img / img.max()), cmap="inferno", extent=(x, x + s, y, y + s), origin="lower",
-            interpolation="nearest", zorder=3)
-  ax.add_patch(FancyBboxPatch((x, y), s, s, boxstyle="square,pad=0", fill=False, ec=edge, lw=lw,
-                              zorder=4))
+  ax.imshow(
+    np.sqrt(img / img.max()),
+    cmap="inferno",
+    extent=(x, x + s, y, y + s),
+    origin="lower",
+    interpolation="nearest",
+    zorder=3,
+  )
+  ax.add_patch(
+    FancyBboxPatch((x, y), s, s, boxstyle="square,pad=0", fill=False, ec=edge, lw=lw, zorder=4)
+  )
 
 
 def box(ax, x, y, w, h, text, fc=C_NET, ec="0.35", fs=6.5, color="k", lw=0.6):
-  ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.06", fc=fc,
-                              ec=ec, lw=lw, zorder=2))
+  ax.add_patch(
+    FancyBboxPatch(
+      (x, y), w, h, boxstyle="round,pad=0,rounding_size=0.06", fc=fc, ec=ec, lw=lw, zorder=2
+    )
+  )
   ax.text(x + w / 2, y + h / 2, text, ha="center", va="center", fontsize=fs, color=color, zorder=5)
 
 
 def arrow(ax, x0, y0, x1, y1, color="0.25", lw=0.8, ls="-"):
-  ax.add_patch(FancyArrowPatch((x0, y0), (x1, y1), arrowstyle="-|>", mutation_scale=6, color=color,
-                               lw=lw, ls=ls, shrinkA=0, shrinkB=0, zorder=1))
+  ax.add_patch(
+    FancyArrowPatch(
+      (x0, y0),
+      (x1, y1),
+      arrowstyle="-|>",
+      mutation_scale=6,
+      color=color,
+      lw=lw,
+      ls=ls,
+      shrinkA=0,
+      shrinkB=0,
+      zorder=1,
+    )
+  )
 
 
 def panel_concat(ax, sig, pil):
@@ -73,9 +95,18 @@ def panel_concat(ax, sig, pil):
   ax.text(x0 + s / 2, y0 + 0.62 + s + 0.07, r"signal $Y$", ha="center", va="bottom", fontsize=6.5)
   for k in range(4):
     thumb(ax, pil[k], x0 + 0.72 * k, y0 - 0.12, 0.5, edge=C_PIL, lw=0.8)
-    ax.text(x0 + 0.72 * k + 0.25, y0 - 0.2, MODES[k], ha="center", va="top", fontsize=5.5, color=C_PIL)
-  ax.text(x0 + 1.3, y0 - 0.42, r"pilots $Y^{\mathrm{ref},k}$: slot $k$ = mode $k$ (index)", ha="center", va="top",
-          fontsize=6.5, color=C_PIL)
+    ax.text(
+      x0 + 0.72 * k + 0.25, y0 - 0.2, MODES[k], ha="center", va="top", fontsize=5.5, color=C_PIL
+    )
+  ax.text(
+    x0 + 1.3,
+    y0 - 0.42,
+    r"pilots $Y^{\mathrm{ref},k}$: slot $k$ = mode $k$ (index)",
+    ha="center",
+    va="top",
+    fontsize=6.5,
+    color=C_PIL,
+  )
   # stacked tensor
   sx, sy = 3.55, 0.55
   for k in range(4, -1, -1):
@@ -91,8 +122,16 @@ def panel_concat(ax, sig, pil):
   arrow(ax, 5.57, 1.07, 5.73, 1.07)
   arrow(ax, 8.12, 1.07, 8.55, 1.07)
   ax.text(8.62, 1.07, r"$\hat{s}$", ha="left", va="center", fontsize=8)
-  ax.text(6.92, 0.4, "pilots and signal share the same pixel grid", ha="center", va="top",
-          fontsize=5.8, color="0.35", style="italic")
+  ax.text(
+    6.92,
+    0.4,
+    "pilots and signal share the same pixel grid",
+    ha="center",
+    va="top",
+    fontsize=5.8,
+    color="0.35",
+    style="italic",
+  )
 
 
 def panel_film(ax, sig, pil):
@@ -133,12 +172,25 @@ def panel_film(ax, sig, pil):
       arrow(ax, x + 0.77, 0.59, xs[i + 1] - 0.02, 0.59)
   # z -> (gamma, beta) bus
   ax.plot([4.82, xs[-1] + 0.375], [1.32, 1.32], color=C_MOD, lw=0.7, zorder=1)
-  ax.text((xs[0] + xs[-1]) / 2 + 0.375, 1.88,
-          r"$(\gamma_i,\beta_i)=W_i\,\mathbf{z}+\mathbf{b}_i$,   $h\leftarrow(1+\gamma_i)\odot h+\beta_i$  (per block or stage)",
-          ha="center", va="center", fontsize=6.0, color=C_MOD)
-  ax.text((xs[0] + xs[-1]) / 2 + 0.375, 1.63,
-          "(AdaLN-Zero in transformer / state-space backbones)",
-          ha="center", va="center", fontsize=5.6, color=C_MOD, style="italic")
+  ax.text(
+    (xs[0] + xs[-1]) / 2 + 0.375,
+    1.88,
+    r"$(\gamma_i,\beta_i)=W_i\,\mathbf{z}+\mathbf{b}_i$,   $h\leftarrow(1+\gamma_i)\odot h+\beta_i$  (per block or stage)",
+    ha="center",
+    va="center",
+    fontsize=6.0,
+    color=C_MOD,
+  )
+  ax.text(
+    (xs[0] + xs[-1]) / 2 + 0.375,
+    1.63,
+    "(AdaLN-Zero in transformer / state-space backbones)",
+    ha="center",
+    va="center",
+    fontsize=5.6,
+    color=C_MOD,
+    style="italic",
+  )
   arrow(ax, xs[-1] + 0.77, 0.59, 8.55, 0.59)
   ax.text(8.62, 0.59, r"$\hat{s}$", ha="left", va="center", fontsize=8)
 
@@ -154,7 +206,7 @@ def main() -> None:
   set_style()
   fig, axes = plt.subplots(2, 1, figsize=(7.0, 3.45))
   fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.0, hspace=0.02)
-  for ax, draw, lab in zip(axes, (panel_concat, panel_film), ("(a)", "(b)")):
+  for ax, draw, lab in zip(axes, (panel_concat, panel_film), ("(a)", "(b)"), strict=False):
     ax.set_xlim(0, 9.0)
     ax.set_ylim(0, 2.25)
     ax.set_aspect("equal")

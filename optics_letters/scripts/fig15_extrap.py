@@ -58,10 +58,11 @@ def _read_extrap_run(run: Path) -> dict:
     overall = float(np.nanmean(acc))
   return {"val": val, "acc": acc, "xent": xent, "overall": overall}
 
+
 OUT_DIR = ROOT / "optics_letters" / "figures" / "extrap"
 TABLES_DIR = ROOT / "optics_letters" / "figures" / "tables"
-SEEN_SLICE = slice(0, 10)     # 4.4e-10 .. 6.0e-8 (10 levels)
-HELDOUT_SLICE = slice(10, 13) # HELDOUT_EXTRAP = {7.0e-8, 7.5e-8, 8.0e-8} (3 levels)
+SEEN_SLICE = slice(0, 10)  # 4.4e-10 .. 6.0e-8 (10 levels)
+HELDOUT_SLICE = slice(10, 13)  # HELDOUT_EXTRAP = {7.0e-8, 7.5e-8, 8.0e-8} (3 levels)
 
 EXTRAP_ARMS = [
   ("plain", "No pilots", "#000000", "-", "o"),

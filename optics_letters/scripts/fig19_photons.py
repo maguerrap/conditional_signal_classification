@@ -111,15 +111,63 @@ def plot_photon_curves(zeroshot: dict, retrained: dict, out_dir: Path) -> None:
   fig, axes = plt.subplots(1, 4, figsize=(7.0, 2.3), sharey=True)
   zs_specs = [
     ("plain", "per_frame", "No pilots ($K=0$, zero-shot)", "#000000", "-", "o", 0.55),
-    ("same_real_global", "per_frame", "Global (FiLM/AdaLN-Zero), per-frame (zero-shot)", "#0072B2", "-", "^", 1.0),
-    ("same_real_global", "equal_total", "Global (FiLM/AdaLN-Zero), equal-total (zero-shot)", "#0072B2", "--", "v", 0.85),
-    ("same_real_spatial", "per_frame", "Channel concat, per-frame (zero-shot)", "#D55E00", "-", "o", 0.65),
-    ("same_real_spatial", "equal_total", "Channel concat, equal-total (zero-shot)", "#D55E00", "--", "o", 0.55),
+    (
+      "same_real_global",
+      "per_frame",
+      "Global (FiLM/AdaLN-Zero), per-frame (zero-shot)",
+      "#0072B2",
+      "-",
+      "^",
+      1.0,
+    ),
+    (
+      "same_real_global",
+      "equal_total",
+      "Global (FiLM/AdaLN-Zero), equal-total (zero-shot)",
+      "#0072B2",
+      "--",
+      "v",
+      0.85,
+    ),
+    (
+      "same_real_spatial",
+      "per_frame",
+      "Channel concat, per-frame (zero-shot)",
+      "#D55E00",
+      "-",
+      "o",
+      0.65,
+    ),
+    (
+      "same_real_spatial",
+      "equal_total",
+      "Channel concat, equal-total (zero-shot)",
+      "#D55E00",
+      "--",
+      "o",
+      0.55,
+    ),
   ]
   ret_specs = [
     ("plain", "per_frame", "No pilots ($K=0$, retrained)", "#000000", "--", "s", False),
-    ("same_real_spatial", "per_frame", "Channel concat, per-frame (retrained)", "#D55E00", "-", "D", False),
-    ("same_real_spatial", "equal_total", "Channel concat, equal-total (retrained)", "#D55E00", "--", "s", True),
+    (
+      "same_real_spatial",
+      "per_frame",
+      "Channel concat, per-frame (retrained)",
+      "#D55E00",
+      "-",
+      "D",
+      False,
+    ),
+    (
+      "same_real_spatial",
+      "equal_total",
+      "Channel concat, equal-total (retrained)",
+      "#D55E00",
+      "--",
+      "s",
+      True,
+    ),
   ]
 
   for idx, bb in enumerate(BB4):
@@ -318,12 +366,36 @@ def main() -> int:
     rows_spec = [
       ("plain", "per_frame", "No pilots", "Total=Frame (zero-shot)", zeroshot),
       ("plain", "per_frame", "No pilots", "Total=Frame (retrained)", retrained),
-      ("same_real_global", "per_frame", "Global (FiLM/AdaLN-Zero)", "Per-Frame (zero-shot)", zeroshot),
-      ("same_real_global", "equal_total", "Global (FiLM/AdaLN-Zero)", "Equal-Total $N_{\\mathrm{phot}}/5$ (zero-shot)", zeroshot),
+      (
+        "same_real_global",
+        "per_frame",
+        "Global (FiLM/AdaLN-Zero)",
+        "Per-Frame (zero-shot)",
+        zeroshot,
+      ),
+      (
+        "same_real_global",
+        "equal_total",
+        "Global (FiLM/AdaLN-Zero)",
+        "Equal-Total $N_{\\mathrm{phot}}/5$ (zero-shot)",
+        zeroshot,
+      ),
       ("same_real_spatial", "per_frame", "Channel concat", "Per-Frame (zero-shot)", zeroshot),
-      ("same_real_spatial", "equal_total", "Channel concat", "Equal-Total $N_{\\mathrm{phot}}/5$ (zero-shot)", zeroshot),
+      (
+        "same_real_spatial",
+        "equal_total",
+        "Channel concat",
+        "Equal-Total $N_{\\mathrm{phot}}/5$ (zero-shot)",
+        zeroshot,
+      ),
       ("same_real_spatial", "per_frame", "Channel concat", "Per-Frame (retrained)", retrained),
-      ("same_real_spatial", "equal_total", "Channel concat", "Equal-Total $N_{\\mathrm{phot}}/5$ (retrained)", retrained),
+      (
+        "same_real_spatial",
+        "equal_total",
+        "Channel concat",
+        "Equal-Total $N_{\\mathrm{phot}}/5$ (retrained)",
+        retrained,
+      ),
     ]
     for arm, mode, a_label, m_label, src in rows_spec:
       cells = [fmt1(src.get((bb, arm, mode, p)), "strong") for p in PHOTON_TAGS]

@@ -67,9 +67,7 @@ def _read_metrics(run_dir: Path) -> dict:
     strong_vals = [
       float(row["value"]) * 100.0
       for row in f["table"][:]
-      if b"/cn2_" in row["dataset"]
-      and row["metric"] == b"accuracy"
-      and float(row["cn2"]) >= 5.9e-8
+      if b"/cn2_" in row["dataset"] and row["metric"] == b"accuracy" and float(row["cn2"]) >= 5.9e-8
     ]
   return {
     "run_dir": str(run_dir.relative_to(ROOT)),
@@ -111,7 +109,9 @@ def main() -> int:
         if (not args.from_lrsweep_only) and abs(float(lr_str) - float(old_lr_str)) < 1e-12:
           seed_dir = RUNS / "all_per_image_zscore_10k_hrmix" / bb / arm / "seed0"
         else:
-          seed_dir = RUNS / f"all_per_image_zscore_10k_hrmix_lrsweep_lr{lr_str}" / bb / arm / "seed0"
+          seed_dir = (
+            RUNS / f"all_per_image_zscore_10k_hrmix_lrsweep_lr{lr_str}" / bb / arm / "seed0"
+          )
         rd = _latest_done_run(seed_dir)
         if rd is None:
           missing.append(f"{key}@lr={lr_str}")
@@ -153,7 +153,9 @@ def main() -> int:
         )
 
   print("-" * 110)
-  print(f"Total pairs evaluated: {len(results)}/30 | Missing LR runs: {len(missing)} | Changed: {len(changed)}")
+  print(
+    f"Total pairs evaluated: {len(results)}/30 | Missing LR runs: {len(missing)} | Changed: {len(changed)}"
+  )
   if missing:
     print("Missing:", missing[:10], "..." if len(missing) > 10 else "")
 

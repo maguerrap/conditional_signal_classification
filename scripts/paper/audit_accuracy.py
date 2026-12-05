@@ -63,18 +63,18 @@ def part_a(all_runs: bool = False) -> None:
       with h5py.File(path, "r") as f:
         names = [n.decode() if isinstance(n, bytes) else n for n in f["meta/dataset_names"][:]]
         counts = f["meta/n_samples"][:]
-        for name, n in zip(names, counts):
+        for name, n in zip(names, counts, strict=False):
           sizes[int(n)] = sizes.get(int(n), 0) + 1
           conf = f[f"confusion/{name}/counts"][:]
           acc = float(f[f"scalars/{name}/accuracy"][()])
           if conf.sum() != n:
             problems.append(f"{path}: {name} confusion sum {conf.sum()} != n {n}")
           if abs(np.trace(conf) / conf.sum() - acc) > 1e-9:
-            problems.append(f"{path}: {name} acc {acc} != trace/sum {np.trace(conf)/conf.sum()}")
+            problems.append(f"{path}: {name} acc {acc} != trace/sum {np.trace(conf) / conf.sum()}")
           rows = conf.sum(1)
           if len(set(rows.tolist())) != 1:
             problems.append(f"{path}: {name} unequal class supports {rows.tolist()}")
-        per = [(n, c) for n, c in zip(names, counts) if "/cn2_" in n]
+        per = [(n, c) for n, c in zip(names, counts, strict=False) if "/cn2_" in n]
         alln = [n for n in names if n.endswith("/all_cn2")]
         if per and alln:
           w = np.array([c for _, c in per], float)
@@ -82,7 +82,7 @@ def part_a(all_runs: bool = False) -> None:
           a_all = float(f[f"scalars/{alln[0]}/accuracy"][()])
           n_all = int(counts[names.index(alln[0])])
           if n_all == int(w.sum()) and abs((a * w).sum() / w.sum() - a_all) > 1e-9:
-            problems.append(f"{path}: all_cn2 {a_all} != weighted mean {(a*w).sum()/w.sum()}")
+            problems.append(f"{path}: all_cn2 {a_all} != weighted mean {(a * w).sum() / w.sum()}")
         attrs = dict(f.attrs)
       run = path.parents[2]
       summ = run / "summary.json"
@@ -91,9 +91,11 @@ def part_a(all_runs: bool = False) -> None:
         if best is not None and int(attrs["checkpoint_step"]) != int(best):
           step_mismatch += 1
           if step_mismatch <= 5:
-            problems.append(f"{path}: checkpoint_step {attrs['checkpoint_step']} != best_step {best}")
+            problems.append(
+              f"{path}: checkpoint_step {attrs['checkpoint_step']} != best_step {best}"
+            )
       n_checked += 1
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
       problems.append(f"{path}: unreadable ({exc})")
   print(f"[A] results.h5 files checked: {n_checked}")
   print(f"[A] dataset sizes seen (n_samples: count): {dict(sorted(sizes.items()))}")
@@ -154,7 +156,7 @@ def reevaluate(run: Path, eval_name: str = "best", k_eval: int | None = None) ->
   out = {}
   for s in tests:
     with h5py.File(mroot / s["path"], "r") as f:
-      sym = np.abs(f["psi_symbol"][:]) ** 2                 # (R, 15, H, W)
+      sym = np.abs(f["psi_symbol"][:]) ** 2  # (R, 15, H, W)
       pil = np.abs(f["psi_pilot"][:]) ** 2 if mech != "none" else None
       seeds = f["seeds"][:]
     r, c, h, w = sym.shape
@@ -167,17 +169,20 @@ def reevaluate(run: Path, eval_name: str = "best", k_eval: int | None = None) ->
       mask = np.zeros((r * c, k_slots), bool)
       chars = np.full((r * c, k_slots), -1, np.int32)
       if k > 0:
-        cond[:, :k] = _zscore(p[:, :k])                     # first K pilots, fixed order
+        cond[:, :k] = _zscore(p[:, :k])  # first K pilots, fixed order
         mask[:, :k] = True
         chars[:, :k] = np.arange(k, dtype=np.int32)
     logits = []
     for i in range(0, r * c, 250):
       sl = slice(i, i + 250)
-      o = model(x[sl],
-                cond=None if cond is None else cond[sl],
-                cond_mask=None if mask is None else mask[sl],
-                cond_chars=None if chars is None else chars[sl],
-                cond_scalar=None, train=False)
+      o = model(
+        x[sl],
+        cond=None if cond is None else cond[sl],
+        cond_mask=None if mask is None else mask[sl],
+        cond_chars=None if chars is None else chars[sl],
+        cond_scalar=None,
+        train=False,
+      )
       logits.append(np.asarray(o.logits))
     pred = np.concatenate(logits).argmax(-1)
     acc = float((pred == y).mean())
@@ -195,15 +200,55 @@ def part_b() -> None:
 
   cases = [
     ("hrmix resnet plain", "all_per_image_zscore_10k_hrmix/resnet/plain/seed0/*", "best", None),
-    ("hrmix resnet concat", "all_per_image_zscore_10k_hrmix/resnet/same_real_spatial/seed0/*", "best", None),
-    ("hrmix resnet FiLM", "all_per_image_zscore_10k_hrmix/resnet/same_real_global/seed0/*", "best", None),
+    (
+      "hrmix resnet concat",
+      "all_per_image_zscore_10k_hrmix/resnet/same_real_spatial/seed0/*",
+      "best",
+      None,
+    ),
+    (
+      "hrmix resnet FiLM",
+      "all_per_image_zscore_10k_hrmix/resnet/same_real_global/seed0/*",
+      "best",
+      None,
+    ),
     ("hrmix vit plain", "all_per_image_zscore_10k_hrmix/vit/plain/seed1/*", "best", None),
-    ("hrmix vit concat", "all_per_image_zscore_10k_hrmix/vit/same_real_spatial/seed1/*", "best", None),
-    ("hrmix vit AdaLN-Zero", "all_per_image_zscore_10k_hrmix/vit/same_real_global/seed1/*", "best", None),
-    ("hrmix fno concat", "all_per_image_zscore_10k_hrmix/fno/same_real_spatial/seed2/*", "best", None),
-    ("hrmix kfix1 resnet concat", "all_per_image_zscore_10k_hrmix_kfix1/resnet/same_real_spatial/seed0/*", "best", None),
-    ("hrmix kuni resnet concat @K=2", "all_per_image_zscore_10k_hrmix_kuni/resnet/same_real_spatial/seed0/*", "best_k2", 2),
-    ("hrmix kuni resnet concat @K=0", "all_per_image_zscore_10k_hrmix_kuni/resnet/same_real_spatial/seed0/*", "best_k0", 0),
+    (
+      "hrmix vit concat",
+      "all_per_image_zscore_10k_hrmix/vit/same_real_spatial/seed1/*",
+      "best",
+      None,
+    ),
+    (
+      "hrmix vit AdaLN-Zero",
+      "all_per_image_zscore_10k_hrmix/vit/same_real_global/seed1/*",
+      "best",
+      None,
+    ),
+    (
+      "hrmix fno concat",
+      "all_per_image_zscore_10k_hrmix/fno/same_real_spatial/seed2/*",
+      "best",
+      None,
+    ),
+    (
+      "hrmix kfix1 resnet concat",
+      "all_per_image_zscore_10k_hrmix_kfix1/resnet/same_real_spatial/seed0/*",
+      "best",
+      None,
+    ),
+    (
+      "hrmix kuni resnet concat @K=2",
+      "all_per_image_zscore_10k_hrmix_kuni/resnet/same_real_spatial/seed0/*",
+      "best_k2",
+      2,
+    ),
+    (
+      "hrmix kuni resnet concat @K=0",
+      "all_per_image_zscore_10k_hrmix_kuni/resnet/same_real_spatial/seed0/*",
+      "best_k0",
+      0,
+    ),
   ]
   worst = 0.0
   for label, pattern, eval_name, k in cases:
@@ -213,20 +258,22 @@ def part_b() -> None:
       continue
     try:
       res = reevaluate(run, eval_name, k)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
       print(f"[B] {label}: ERROR {type(exc).__name__}: {exc}")
       continue
     diffs = [abs(a - s) for a, s, *_ in res.values()]
     mine = np.mean([a for a, *_ in res.values()])
     stored = np.mean([s for _, s, *_ in res.values()])
     strong = [c for c in sorted(res)][-4:]
-    print(f"[B] {label:32s} manifest={_manifest_of(run).parent.name:22s} "
-          f"overall mine={100*mine:6.2f} stored={100*stored:6.2f}  "
-          f"strong mine={100*np.mean([res[c][0] for c in strong]):6.2f} "
-          f"stored={100*np.mean([res[c][1] for c in strong]):6.2f}  "
-          f"max|diff|={100*max(diffs):.3f} pp  n/level={sorted({v[2] for v in res.values()})}")
+    print(
+      f"[B] {label:32s} manifest={_manifest_of(run).parent.name:22s} "
+      f"overall mine={100 * mine:6.2f} stored={100 * stored:6.2f}  "
+      f"strong mine={100 * np.mean([res[c][0] for c in strong]):6.2f} "
+      f"stored={100 * np.mean([res[c][1] for c in strong]):6.2f}  "
+      f"max|diff|={100 * max(diffs):.3f} pp  n/level={sorted({v[2] for v in res.values()})}"
+    )
     worst = max(worst, max(diffs))
-  print(f"[B] largest per-level discrepancy over all audited checkpoints: {100*worst:.3f} pp")
+  print(f"[B] largest per-level discrepancy over all audited checkpoints: {100 * worst:.3f} pp")
 
 
 if __name__ == "__main__":
@@ -243,4 +290,3 @@ if __name__ == "__main__":
     part_a(all_runs=args.all_runs)
   if "B" in args.part:
     part_b()
-

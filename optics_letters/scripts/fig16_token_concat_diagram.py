@@ -23,8 +23,8 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Rectangle
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from optics_letters.scripts._common import ROOT, set_style  # noqa: E402
-from optics_letters.scripts.fig08_conditioning_diagram import (  # noqa: E402
+from optics_letters.scripts._common import ROOT, set_style
+from optics_letters.scripts.fig08_conditioning_diagram import (
   C_PIL,
   C_SIG,
   MODES,
@@ -53,7 +53,15 @@ def sequence(ax, x, y, w=0.075, n=4, with_pilots=True):
     for k in range(4):
       xk = xe + 0.06 + k * (n * w + 0.06)
       token_row(ax, xk, y, n, w, FACE_PIL, C_PIL)
-      ax.text(xk + n * w / 2, y + 0.13, f"$k={k + 1}$", ha="center", va="bottom", fontsize=5.0, color=C_PIL)
+      ax.text(
+        xk + n * w / 2,
+        y + 0.13,
+        f"$k={k + 1}$",
+        ha="center",
+        va="bottom",
+        fontsize=5.0,
+        color=C_PIL,
+      )
     xe = xe + 4 * (n * w + 0.06)
   return xe
 
@@ -65,11 +73,20 @@ def tokenizer(ax, sig, pil, x0=0.25):
   for k in range(4):
     thumb(ax, pil[k], x0 + 0.62 + 0.4 * k, 1.44, 0.34, edge=C_PIL, lw=0.7)
     ax.text(x0 + 0.79 + 0.4 * k, 1.36, MODES[k], ha="center", va="top", fontsize=4.6, color=C_PIL)
-  ax.text(x0 + 1.4, 1.93, r"pilots $Y^{\mathrm{ref},k}$", ha="center", va="bottom", fontsize=6.2,
-          color=C_PIL)
+  ax.text(
+    x0 + 1.4,
+    1.93,
+    r"pilots $Y^{\mathrm{ref},k}$",
+    ha="center",
+    va="bottom",
+    fontsize=6.2,
+    color=C_PIL,
+  )
   arrow(ax, x0 + 1.15, 1.2, x0 + 1.15, 1.03)
   box(ax, x0 - 0.05, 0.62, 2.4, 0.4, r"shared patch embedding $+\,p(\mathbf{x})$", fs=6.0)
-  ax.text(x0 + 1.15, 0.5, r"pilot tokens: $+\,m+e(k)$", ha="center", va="top", fontsize=6.0, color=C_PIL)
+  ax.text(
+    x0 + 1.15, 0.5, r"pilot tokens: $+\,m+e(k)$", ha="center", va="top", fontsize=6.0, color=C_PIL
+  )
 
 
 def panel_input(ax, sig, pil):
@@ -78,7 +95,17 @@ def panel_input(ax, sig, pil):
   xe = sequence(ax, 2.9, 0.78)
   ax.text((2.9 + xe) / 2, 1.08, "joint token sequence", ha="center", va="bottom", fontsize=6.0)
   arrow(ax, xe + 0.05, 0.82, xe + 0.25, 0.82)
-  box(ax, xe + 0.27, 0.55, 1.35, 0.55, "blocks $1\\ldots L$\njoint mixing", fs=6.0, fc="#D5EFE6", ec=C_TOK)
+  box(
+    ax,
+    xe + 0.27,
+    0.55,
+    1.35,
+    0.55,
+    "blocks $1\\ldots L$\njoint mixing",
+    fs=6.0,
+    fc="#D5EFE6",
+    ec=C_TOK,
+  )
   arrow(ax, xe + 1.64, 0.82, xe + 1.85, 0.82)
   box(ax, xe + 1.87, 0.6, 0.95, 0.45, "pool signal\n(+ registers)", fs=5.5)
   arrow(ax, xe + 2.84, 0.82, xe + 3.05, 0.82)
@@ -101,11 +128,22 @@ def panel_mid(ax, sig, pil):
   arrow(ax, xs + 1.54, 1.29, xj, 0.95)
   arrow(ax, 2.9 + 1.45, 0.42, xj, 0.75, color=C_PIL)
   ax.add_patch(plt.Circle((xj + 0.1, 0.85), 0.09, fc="white", ec=C_TOK, lw=0.8, zorder=3))
-  ax.text(xj + 0.1, 0.85, r"$\oplus$", ha="center", va="center", fontsize=6.5, color=C_TOK, zorder=4)
+  ax.text(
+    xj + 0.1, 0.85, r"$\oplus$", ha="center", va="center", fontsize=6.5, color=C_TOK, zorder=4
+  )
   ax.text(xj + 0.1, 0.71, "append\nat $L/2$", ha="center", va="top", fontsize=5.4, color=C_TOK)
   arrow(ax, xj + 0.2, 0.85, xj + 0.4, 0.85)
-  box(ax, xj + 0.42, 0.6, 1.35, 0.5, "blocks $L/2{+}1\\ldots L$\njoint mixing", fs=6.0, fc="#D5EFE6",
-      ec=C_TOK)
+  box(
+    ax,
+    xj + 0.42,
+    0.6,
+    1.35,
+    0.5,
+    "blocks $L/2{+}1\\ldots L$\njoint mixing",
+    fs=6.0,
+    fc="#D5EFE6",
+    ec=C_TOK,
+  )
   arrow(ax, xj + 1.79, 0.85, xj + 2.0, 0.85)
   box(ax, xj + 2.02, 0.63, 0.95, 0.45, "pool signal\n(+ registers)", fs=5.5)
   arrow(ax, xj + 2.99, 0.85, xj + 3.18, 0.85)
@@ -122,7 +160,7 @@ def main() -> None:
   set_style()
   fig, axes = plt.subplots(2, 1, figsize=(7.0, 2.9))
   fig.subplots_adjust(left=0.01, right=0.99, top=0.99, bottom=0.0, hspace=0.04)
-  for ax, draw, lab in zip(axes, (panel_input, panel_mid), ("(a)", "(b)")):
+  for ax, draw, lab in zip(axes, (panel_input, panel_mid), ("(a)", "(b)"), strict=False):
     ax.set_xlim(0, 9.4)
     ax.set_ylim(0.15, 2.1)
     ax.set_aspect("equal")

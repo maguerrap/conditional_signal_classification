@@ -42,7 +42,11 @@ def test_core_guides_are_present() -> None:
 
 def test_the_readme_links_to_agent_guides() -> None:
   body = README.read_text()
-  for target in ("AGENTS.md", ".agents/skills/csc-codebase/SKILL.md", ".agents/skills/reproduce-paper/SKILL.md"):
+  for target in (
+    "AGENTS.md",
+    ".agents/skills/csc-codebase/SKILL.md",
+    ".agents/skills/reproduce-paper/SKILL.md",
+  ):
     assert target in body, f"the README never mentions {target}"
 
 
@@ -82,7 +86,9 @@ def test_referenced_source_paths_exist(path: Path) -> None:
         missing.append(candidate)
     elif not (ROOT / candidate).exists():
       missing.append(candidate)
-  assert not missing, f"{path.relative_to(ROOT)} names paths that do not exist: {sorted(set(missing))}"
+  assert not missing, (
+    f"{path.relative_to(ROOT)} names paths that do not exist: {sorted(set(missing))}"
+  )
 
 
 def test_referenced_entrypoints_are_registered() -> None:

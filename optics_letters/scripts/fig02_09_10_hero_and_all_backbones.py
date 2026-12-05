@@ -60,7 +60,9 @@ def select_hrmix_curves(min_seeds: int = 5) -> dict:
       run_dirs = _latest_finished_run_per_seed(arm_dir)
       recs = [_read_run(r) for r in run_dirs]
       if len(recs) < min_seeds:
-        raise RuntimeError(f"Expected >={min_seeds} seeds for {bb}/{key} in {arm_dir}, found {len(recs)}")
+        raise RuntimeError(
+          f"Expected >={min_seeds} seeds for {bb}/{key} in {arm_dir}, found {len(recs)}"
+        )
       lr = best_lrs.get(f"{bb}/{key}", _read_lr_from_run(run_dirs[0], "1e-3"))
       out[(bb, key)] = {
         "run_arm": key,
@@ -121,7 +123,9 @@ def plot_hrmix(
   n_leg_items = len(arms) + (1 if (metric == "acc" and classical is not None) else 0)
   extra_top = 0.22 if n_leg_items > 3 else 0.0
   height = 1.55 * nrow + 0.5 + extra_top
-  fig, axes = plt.subplots(nrow, ncol, figsize=(7.0, height), sharex=True, sharey=True, squeeze=False)
+  fig, axes = plt.subplots(
+    nrow, ncol, figsize=(7.0, height), sharex=True, sharey=True, squeeze=False
+  )
   fig.subplots_adjust(
     left=0.075,
     right=0.985,
@@ -187,7 +191,9 @@ def plot_hrmix(
     if idx // ncol == nrow - 1:
       ax.set_xlabel(r"$C_n^2$ (m$^{-2/3}$)")
     if idx // ncol == 0:
-      top = ax.secondary_xaxis("top", functions=(lambda x: x * RYTOV_COEF, lambda s: s / RYTOV_COEF))
+      top = ax.secondary_xaxis(
+        "top", functions=(lambda x: x * RYTOV_COEF, lambda s: s / RYTOV_COEF)
+      )
       top.tick_params(direction="in", which="both", labelsize=6)
       if idx % ncol == ncol // 2:
         top.set_xlabel(r"Rytov variance $\sigma_R^2$", labelpad=2)
@@ -258,13 +264,18 @@ def main() -> int:
 
   if args.artifact_dir is not None and args.artifact_dir.exists():
     for ext in ("pdf", "png"):
-      shutil.copy2(hero_dir / f"hero_hrmix.{ext}", args.artifact_dir / f"hero_optics_letters_2x3_hrmix.{ext}")
-      shutil.copy2(supp_dir / f"supp_acc_all_hrmix.{ext}", args.artifact_dir / f"supp_acc_all_2x5_hrmix.{ext}")
+      shutil.copy2(
+        hero_dir / f"hero_hrmix.{ext}", args.artifact_dir / f"hero_optics_letters_2x3_hrmix.{ext}"
+      )
+      shutil.copy2(
+        supp_dir / f"supp_acc_all_hrmix.{ext}", args.artifact_dir / f"supp_acc_all_2x5_hrmix.{ext}"
+      )
 
-  print("Wrote hero_hrmix.{pdf,png}, supp_acc_all_hrmix.{pdf,png}, and supp_xent_all_hrmix.{pdf,png}.")
+  print(
+    "Wrote hero_hrmix.{pdf,png}, supp_acc_all_hrmix.{pdf,png}, and supp_xent_all_hrmix.{pdf,png}."
+  )
   return 0
 
 
 if __name__ == "__main__":
   raise SystemExit(main())
-

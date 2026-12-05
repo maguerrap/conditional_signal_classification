@@ -145,7 +145,9 @@ def test_the_run_copy_is_used_when_the_original_is_gone(tmp_path: Path) -> None:
   assert marker.read_text() == "copy"
 
 
-def test_eval_loads_norm_stats_from_artifacts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_eval_loads_norm_stats_from_artifacts(
+  tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
   """csc-eval must pass the training split's recorded norm_stats.json to evaluate_checkpoint."""
   import csc.eval.evaluator as evaluator_mod
   import csc.models.build as build_mod
@@ -193,6 +195,3 @@ def test_eval_loads_norm_stats_from_artifacts(tmp_path: Path, monkeypatch: pytes
   main(["--run", str(run), "--manifest", str(manifest_path), "--quiet"])
   assert len(captured_stats) == 1
   assert captured_stats[0] == expected_stats
-
-
-

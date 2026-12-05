@@ -342,4 +342,6 @@ def test_dict_conditioning_input_equivalence() -> None:
   out_dict = model(x, cond=cond_dict)
 
   np.testing.assert_allclose(out_kwargs.logits, out_dict.logits, rtol=1e-5, atol=1e-6)
-  np.testing.assert_allclose(out_kwargs.cond_embedding, out_dict.cond_embedding, rtol=1e-5, atol=1e-6)
+  np.testing.assert_allclose(
+    out_kwargs.cond_embedding, out_dict.cond_embedding, rtol=1e-5, atol=1e-6
+  )

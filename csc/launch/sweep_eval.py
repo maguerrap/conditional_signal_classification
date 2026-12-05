@@ -106,6 +106,7 @@ def find_completed_runs(
       if k is not None or pilot_char is not None or target_fed_oracle:
         try:
           import json
+
           cfg = json.loads((run_dir / "config.json").read_text())
           cond_mech = cfg.get("model", {}).get("conditioning", {}).get("mechanism", "none")
           if cond_mech == "none":
@@ -241,7 +242,9 @@ def main(argv: list[str] | None = None) -> int:
   results = scheduler.run(jobs)
 
   failures = [r for r in results if r.status != JobStatus.DONE]
-  print(f"\nEvaluation summary: {len(results) - len(failures)}/{len(results)} succeeded.", flush=True)
+  print(
+    f"\nEvaluation summary: {len(results) - len(failures)}/{len(results)} succeeded.", flush=True
+  )
 
   if failures:
     for f in failures:
@@ -253,4 +256,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
   raise SystemExit(main())
-

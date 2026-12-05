@@ -50,11 +50,19 @@ def build_parser() -> argparse.ArgumentParser:
     "task, and the natural easy control for the superposition study",
   )
   parser.add_argument("--resolution", type=int, default=None, help="override the solver grid")
-  parser.add_argument("--dx", type=float, default=None,
-                      help="override the transverse grid spacing, metres (keep resolution*dx "
-                           "and sensor_pool*dx fixed to keep the same aperture and detector pixel)")
-  parser.add_argument("--pml-width", type=int, default=None,
-                      help="override the absorbing-boundary width, pixels per side")
+  parser.add_argument(
+    "--dx",
+    type=float,
+    default=None,
+    help="override the transverse grid spacing, metres (keep resolution*dx "
+    "and sensor_pool*dx fixed to keep the same aperture and detector pixel)",
+  )
+  parser.add_argument(
+    "--pml-width",
+    type=int,
+    default=None,
+    help="override the absorbing-boundary width, pixels per side",
+  )
   parser.add_argument("--nz", type=int, default=None, help="override the number of z steps")
   parser.add_argument(
     "--dz",

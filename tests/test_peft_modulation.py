@@ -20,10 +20,10 @@ from csc.train.checkpoint import CheckpointManager
 
 def test_train_config_serialization():
   cfg = TrainConfig(
-      num_epochs=None,
-      num_steps=1000,
-      pretrained_checkpoint="/tmp/ckpt/best",
-      freeze_backbone=True,
+    num_epochs=None,
+    num_steps=1000,
+    pretrained_checkpoint="/tmp/ckpt/best",
+    freeze_backbone=True,
   )
   d = dataclasses.asdict(cfg)
   assert d["pretrained_checkpoint"] == "/tmp/ckpt/best"
@@ -35,30 +35,30 @@ def test_train_config_serialization():
 
 def test_experiment_config_hash_distinguishes_freeze():
   cond = ConditioningConfig(
-      mechanism="film",
-      encoder="cnn_deepsets",
-      encoder_channels=(8, 16),
-      k_max=4,
-      embed_dim=64,
+    mechanism="film",
+    encoder="cnn_deepsets",
+    encoder_channels=(8, 16),
+    k_max=4,
+    embed_dim=64,
   )
   model = ResNetConfig(
-      channels=(16, 32),
-      blocks_per_stage=(1, 1),
-      norm_groups=4,
-      conditioning=cond,
+    channels=(16, 32),
+    blocks_per_stage=(1, 1),
+    norm_groups=4,
+    conditioning=cond,
   )
   data = DataConfig(dataset="synthetic", val_dataset="synthetic_val")
   c1 = ExperimentConfig(
-      name="test",
-      model=model,
-      data=data,
-      train=TrainConfig(num_epochs=None, num_steps=500, freeze_backbone=False),
+    name="test",
+    model=model,
+    data=data,
+    train=TrainConfig(num_epochs=None, num_steps=500, freeze_backbone=False),
   )
   c2 = ExperimentConfig(
-      name="test",
-      model=model,
-      data=data,
-      train=TrainConfig(num_epochs=None, num_steps=500, freeze_backbone=True),
+    name="test",
+    model=model,
+    data=data,
+    train=TrainConfig(num_epochs=None, num_steps=500, freeze_backbone=True),
   )
   assert c1.config_hash != c2.config_hash
 
@@ -66,19 +66,19 @@ def test_experiment_config_hash_distinguishes_freeze():
 def test_strict_backbone_freezing():
   """Verify that optimizer wrt=is_modulation_param strictly freezes backbone weights."""
   cond = ConditioningConfig(
-      mechanism="film",
-      encoder="cnn_deepsets",
-      encoder_channels=(8, 16),
-      k_max=4,
-      embed_dim=32,
-      init_scale=0.0,
+    mechanism="film",
+    encoder="cnn_deepsets",
+    encoder_channels=(8, 16),
+    k_max=4,
+    embed_dim=32,
+    init_scale=0.0,
   )
   model_cfg = ResNetConfig(
-      channels=(16, 32),
-      blocks_per_stage=(1, 1),
-      norm_groups=4,
-      dropout=0.0,
-      conditioning=cond,
+    channels=(16, 32),
+    blocks_per_stage=(1, 1),
+    norm_groups=4,
+    dropout=0.0,
+    conditioning=cond,
   )
   model = build_model(model_cfg, rngs=nnx.Rngs(0))
 
@@ -130,11 +130,11 @@ def test_partial_checkpoint_restore_and_identity_match():
     manager = CheckpointManager(ckpt_dir)
 
     plain_cfg = ResNetConfig(
-        channels=(16, 32),
-        blocks_per_stage=(1, 1),
-        norm_groups=4,
-        dropout=0.0,
-        conditioning=ConditioningConfig(mechanism="none"),
+      channels=(16, 32),
+      blocks_per_stage=(1, 1),
+      norm_groups=4,
+      dropout=0.0,
+      conditioning=ConditioningConfig(mechanism="none"),
     )
     plain_model = build_model(plain_cfg, rngs=nnx.Rngs(42))
 
@@ -143,18 +143,18 @@ def test_partial_checkpoint_restore_and_identity_match():
 
     # Build conditioned model with init_scale=0.0
     cond_cfg = ResNetConfig(
-        channels=(16, 32),
-        blocks_per_stage=(1, 1),
-        norm_groups=4,
-        dropout=0.0,
-        conditioning=ConditioningConfig(
-            mechanism="film",
-            encoder="cnn_deepsets",
-            encoder_channels=(8, 16),
-            k_max=4,
-            embed_dim=32,
-            init_scale=0.0,
-        ),
+      channels=(16, 32),
+      blocks_per_stage=(1, 1),
+      norm_groups=4,
+      dropout=0.0,
+      conditioning=ConditioningConfig(
+        mechanism="film",
+        encoder="cnn_deepsets",
+        encoder_channels=(8, 16),
+        k_max=4,
+        embed_dim=32,
+        init_scale=0.0,
+      ),
     )
     cond_model = build_model(cond_cfg, rngs=nnx.Rngs(99))
 
@@ -170,4 +170,6 @@ def test_partial_checkpoint_restore_and_identity_match():
     logits_cond = cond_model(x, cond=pilots, cond_chars=chars, train=False).logits
 
     diff = jnp.max(jnp.abs(logits_plain - logits_cond))
-    assert diff < 1e-5, f"Step 0 logits differ between plain and identity-conditioned: {float(diff)}"
+    assert diff < 1e-5, (
+      f"Step 0 logits differ between plain and identity-conditioned: {float(diff)}"
+    )

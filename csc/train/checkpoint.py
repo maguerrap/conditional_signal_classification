@@ -292,14 +292,8 @@ class CheckpointManager:
               s1, b1 = flat_restored[s1_k][...], flat_restored[b1_k][...]
               s2, b2 = flat_restored[s2_k][...], flat_restored[b2_k][...]
               ones = jnp.ones_like(s1)
-              target_var[...] = jnp.concatenate(
-                [b1, s1 - 1.0, ones, b2, s2 - 1.0, ones], axis=-1
-              )
-          elif (
-            len(k) >= 3
-            and k[-3] in ("adaln1", "adaln2")
-            and k[-2:] == ("modulation", "bias")
-          ):
+              target_var[...] = jnp.concatenate([b1, s1 - 1.0, ones, b2, s2 - 1.0, ones], axis=-1)
+          elif len(k) >= 3 and k[-3] in ("adaln1", "adaln2") and k[-2:] == ("modulation", "bias"):
             prefix = k[:-3]
             norm_name = "norm1" if k[-3] == "adaln1" else "norm2"
             s_k = (*prefix, norm_name, "scale")

@@ -20,6 +20,7 @@ testable without a GPU and what lets the same loop drive local subprocesses or S
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import time
 from collections.abc import Callable, Iterable, Sequence
@@ -224,11 +225,9 @@ class Scheduler:
         if running and not finished:
           time.sleep(self.poll_interval)
     except (KeyboardInterrupt, SystemExit):
-      for slot, (job, handle, started, devices) in list(running.items()):
-        try:
+      for _slot, (_job, handle, _started, _devices) in list(running.items()):
+        with contextlib.suppress(Exception):
           handle.terminate()
-        except Exception:
-          pass
       raise
 
     return results

@@ -101,7 +101,7 @@ def plot_k_curves(fixed_k: dict, var_k: dict, out_dir: Path) -> None:
   palette = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9"]
   fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.4), sharey=True)
 
-  for ax_idx, (arm, title) in enumerate(
+  for ax_idx, (arm, _title) in enumerate(
     [
       ("same_real_spatial", "Same-realization channel concat"),
       ("same_real_global", "Same-realization global (FiLM/AdaLN-Zero)"),
@@ -139,11 +139,27 @@ def plot_k_curves(fixed_k: dict, var_k: dict, out_dir: Path) -> None:
       ax.legend(loc="lower right", ncol=2, frameon=False)
     else:
       from matplotlib.lines import Line2D
-      ax.legend(handles=[Line2D([], [], color="0.3", ls="-", marker="o", ms=3.0, lw=1.1,
-                                label="Separate model per $K$"),
-                         Line2D([], [], color="0.3", ls="--", marker="s", ms=2.2, lw=0.8, alpha=0.65,
-                                label="One model, random $K$ in training")],
-                loc="lower right", frameon=False)
+
+      ax.legend(
+        handles=[
+          Line2D(
+            [], [], color="0.3", ls="-", marker="o", ms=3.0, lw=1.1, label="Separate model per $K$"
+          ),
+          Line2D(
+            [],
+            [],
+            color="0.3",
+            ls="--",
+            marker="s",
+            ms=2.2,
+            lw=0.8,
+            alpha=0.65,
+            label="One model, random $K$ in training",
+          ),
+        ],
+        loc="lower right",
+        frameon=False,
+      )
 
   fig.tight_layout()
   out_dir.mkdir(parents=True, exist_ok=True)

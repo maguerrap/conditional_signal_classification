@@ -348,9 +348,7 @@ class ViT(ConditionedBackbone):
     self_valid = None
     mid_reference = mid_self_valid = None
     if self.mechanism in ("token_concat", "token_concat_mid"):
-      reference, reference_valid = self._reference_tokens(
-        cond, cond_mask, cond_chars=cond_chars
-      )  # type: ignore[arg-type]
+      reference, reference_valid = self._reference_tokens(cond, cond_mask, cond_chars=cond_chars)  # type: ignore[arg-type]
       joint_valid = None
       if reference_valid is not None:
         joint_valid = jnp.concatenate(

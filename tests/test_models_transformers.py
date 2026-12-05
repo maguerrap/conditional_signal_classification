@@ -130,14 +130,15 @@ def test_token_concat_reuses_the_patch_embedding() -> None:
       mechanism="token_concat", k_max=K, scope="same_cn2", pilot_char_type="none"
     )
   ).build(rngs=nnx.Rngs(0))
-  assert parameter_count(concat_none) - parameter_count(plain) == 32, "one modality vector of dim 32"
+  assert parameter_count(concat_none) - parameter_count(plain) == 32, (
+    "one modality vector of dim 32"
+  )
   concat_idx = vit(
     conditioning=ConditioningConfig(
       mechanism="token_concat", k_max=K, scope="same_cn2", pilot_char_type="index", num_modes=15
     )
   ).build(rngs=nnx.Rngs(0))
   assert parameter_count(concat_idx) - parameter_count(plain) == 32 + 16 * 32
-
 
 
 def test_token_concat_ignores_masked_reference_content() -> None:

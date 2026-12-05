@@ -82,8 +82,7 @@ class MyNetConfig(ModelConfig):
     super().validate_for_input(height, width)
     if min(height, width) // self.downsample_factor < 2:
       raise ValueError(
-        f"{self.name} downsamples by {self.downsample_factor}x; "
-        f"{height}x{width} is too small."
+        f"{self.name} downsamples by {self.downsample_factor}x; {height}x{width} is too small."
       )
 
   def build(self, *, rngs: nnx.Rngs) -> MyNet:

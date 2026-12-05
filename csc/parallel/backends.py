@@ -56,6 +56,7 @@ def job_environment(
   return environment
 
 
+import contextlib
 import signal
 
 
@@ -85,10 +86,8 @@ class ProcessHandle:
       os.killpg(self.process.pid, signal.SIGTERM)
       self.process.wait(timeout=3.0)
     except (ProcessLookupError, subprocess.TimeoutExpired):
-      try:
+      with contextlib.suppress(ProcessLookupError):
         os.killpg(self.process.pid, signal.SIGKILL)
-      except ProcessLookupError:
-        pass
     except Exception:
       self.process.terminate()
 

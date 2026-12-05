@@ -138,9 +138,7 @@ def test_requires_reference_images() -> None:
 
 
 def test_sequence_budget() -> None:
-  funnel(
-    resolution=50, patch_size=5, conditioning=token_concat(k_max=4)
-  ).validate_for_input(50, 50)
+  funnel(resolution=50, patch_size=5, conditioning=token_concat(k_max=4)).validate_for_input(50, 50)
   with pytest.raises(ValueError, match="attention cost"):
     funnel(resolution=50, patch_size=5, conditioning=token_concat(k_max=8)).validate_for_input(
       50, 50

@@ -172,4 +172,3 @@ def make_fast_eval_step(state: TrainState, head, conditioning):
     return jax.tree_util.tree_leaves(ps)
 
   return _step, leaves, sync_to_state, pull_from_state
-

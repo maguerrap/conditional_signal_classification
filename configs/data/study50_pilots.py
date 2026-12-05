@@ -38,4 +38,3 @@ def get_config() -> DataConfig:
     prefetch=4,
     memmap_dir=None,
   )
-
