@@ -19,9 +19,6 @@ classifiers = [
   "Intended Audience :: Science/Research",
 ]
 
-# Core runtime. Deliberately excludes `torch` and `equinox`: the former was used only for
-# `DataLoader` and one `avg_pool2d`, the latter is replaced by `flax.nnx`. See
-# docs/plan/PRODUCTION_PLAN.md section 4.
 dependencies = [
   "jax>=0.5",
   "flax>=0.10",
@@ -72,23 +69,14 @@ include = ["csc*"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-# Two spaces, matching the solver this project is a companion to.
 indent-width = 2
-# legacy/ is kept as a document, not as maintained code: it is the numerical reference for the
-# ported CNN and the evidence behind several regression tests. Reformatting it would change the
-# thing those tests cite.
-exclude = ["legacy"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
 ignore = [
-  "E741",   # ambiguous name `l` -- it is the azimuthal mode index throughout this codebase
+  "E741",   # ambiguous name `l` -- azimuthal mode index throughout this codebase
   "B008",   # function call in default argument; dataclasses.field handles our cases
-  # jaxtyping puts shape specifications inside the annotation string (`Float[Array, "B H W C"]`).
-  # Ruff parses those as forward references and objects; and UP037 would strip the quotes from
-  # single-axis ones like `Float[Array, " B"]`, silently turning a shape spec into an undefined
-  # name.  Both rules have to be off for shape-annotated code.
-  "F722",   # syntax error in forward annotation -- these are jaxtyping shape specs
+  "F722",   # syntax error in forward annotation -- jaxtyping shape specs
   "UP037",  # remove quotes from type annotation -- would break jaxtyping shape specs
 ]
 
@@ -110,7 +98,7 @@ filterwarnings = ["error::DeprecationWarning:csc.*"]
 
 [tool.pyright]
 include = ["csc"]
-exclude = ["**/__pycache__", "legacy"]
+exclude = ["**/__pycache__"]
 typeCheckingMode = "basic"
 pythonVersion = "3.11"
 reportMissingImports = "warning"
