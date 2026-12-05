@@ -40,6 +40,7 @@ dependencies = [
 [project.optional-dependencies]
 cuda = ["jax[cuda12]>=0.5"]
 dev = [
+  "paraxial_wave_solver @ git+https://github.com/Forgotten/paraxial_wave_solver.git",
   "pytest>=8.0",
   "pytest-xdist>=3.5",
   "ruff>=0.6",
