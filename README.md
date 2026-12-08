@@ -1,5 +1,9 @@
 # Conditional Signal Classification
 
+[![Run Tests](https://github.com/maguerrap/conditional_signal_classification/actions/workflows/ci.yml/badge.svg)](https://github.com/maguerrap/conditional_signal_classification/actions/workflows/run_tests.yml)
+[![Dataset DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24984631.svg)](https://doi.org/10.5281/zenodo.24984631)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/maguerrap/conditional_signal_classification/blob/main/LICENSE)
+
 Official JAX / Flax NNX codebase for *"Conditional Classification of Structured Light Propagating in Turbulent Media"* ([manuscript PDF](optics_letters/arxiv/arxiv_main.pdf)).
 
 We study optical receivers that classify 15 Laguerre–Gaussian ($\mathrm{LG}_{p,\ell}$) modal superpositions propagated through simulated 3D Von Kármán turbulence across 13 turbulence strengths ($C_n^2 \in [4.4\times 10^{-10},\, 8.0\times 10^{-8}]\,\mathrm{m}^{-2/3}$) when given $K$ co-propagating pilot beams that probe the same turbulent channel realization.
@@ -169,6 +173,27 @@ JAX_PLATFORMS=cpu pytest -q tests/test_docs.py tests/test_shipped_configs.py tes
 # Lint with ruff:
 ruff check --select F,E9,W,I --ignore F722 csc/ configs/ scripts/ optics_letters/scripts/ tests/
 ```
+
+---
+
+## Dataset and Pretrained Weights
+
+The full HDF5 turbulence dataset shards and pretrained model checkpoints for the ShuffleNet-V2 with channel concatenation used in the paper are archived on Zenodo:
+
+* **Dataset & Weights DOI:** [10.5281/zenodo.24984631](https://doi.org/10.5281/zenodo.24984631)
+
+### Setup
+
+1. Download the files from the Zenodo record above into the repository root.
+2. Unpack the dataset shards and checkpoints into `data/` and `checkpoints/` (adjust filenames if you downloaded individual `.h5` shards):
+
+```bash
+mkdir -p data checkpoints
+tar -xf study50_pilots_hrmix.tar -C data/
+tar -xzf shufflenet_same_real_spatial_seed0.tar.gz -C checkpoints/
+```
+
+See [`docs/data_format.md`](docs/data_format.md) and [`docs/results_format.md`](docs/results_format.md) for the expected shard schemas and checkpoint directory layout.
 
 ---
 
