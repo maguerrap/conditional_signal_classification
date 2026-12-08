@@ -193,8 +193,6 @@ tar -xf study50_pilots_hrmix.tar -C data/
 tar -xzf shufflenet_same_real_spatial_seed0.tar.gz -C checkpoints/
 ```
 
-See [`docs/data_format.md`](docs/data_format.md) and [`docs/results_format.md`](docs/results_format.md) for the expected shard schemas and checkpoint directory layout.
-
 ---
 
 ## License
